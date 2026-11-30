@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Figuren.dat: the moving figures of Anno 1503 (people, soldiers, animals, ships) and their
+// animations. Built like Anlagen.dat (see anlagen_file.hpp):
+//
+//   ANNO
+//     FIGUREN    368 ENTRY chunks: uint32 0, uint32 figure id, then chunks:
+//       PATH       folder of the graphics, e.g. "Schiffe\KleinesSchiff\" or "SoldatReiter\"
+//       COLORS     ENTRY chunks with the figure's own palettes (uint32 0, uint32 index, BODY ...)
+//       HAEUSER    one ENTRY per animation: uint16 action (0 standing, 4 walking/sailing, ...),
+//                  14 more bytes, then chunks:
+//         ANIM       uint16 ?, uint16 frames per direction, uint16 milliseconds per frame, ...
+//         GFXDATA    source name, e.g. "Stehen\..." or "Maeher gehe leer\..."
+//         TEXTURES   per zoom level, records as in Anlagen.dat
+//     TEXTURES   three blocks of pixels, zoom 0, 1, 2
+//
+// An animation's sprites are directions x frames, direction after direction (presumed): ships
+// have 16 directions of 1 frame, people 8 directions of 16 frames.
+// FigurenHeader.dat is only the first part of this file (its root chunk claims the whole length).
+#pragma once
+
+#include "o1503/assets/anlagen_file.hpp"
+
+#include <array>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace o1503::assets {
+
+struct FigureAnimation {
+    int action = 0;
+    int frames = 1;  // per direction
+    int milliseconds = 0;
+    std::string source;  // GFXDATA name
+    std::array<std::vector<SpriteInfo>, kAnlagenZoomLevels> sprites;
+
+    int directions() const {
+        return frames > 0 ? static_cast<int>(sprites[0].size()) / frames : 0;
+    }
+};
+
+struct FigureInfo {
+    std::uint32_t id = 0;
+    std::string path;
+    std::vector<Palette> palettes;
+    std::vector<FigureAnimation> animations;
+
+    // The animation for `action`, else the first one; nullptr without any.
+    const FigureAnimation* animation(int action) const;
+};
+
+class FigurenFile {
+public:
+    static FigurenFile open(const std::filesystem::path& path);
+
+    const FigureInfo* find(std::uint32_t id) const;
+    const std::map<std::uint32_t, FigureInfo>& figures() const { return figures_; }
+
+    // Sprite `index` (direction * frames + frame) of an animation, in the palette its record names
+    // (the figure's palettes in the order of their COLORS entries; 70 figures have more than one,
+    // and e.g. the lansquenet's sprites all use the second), or in `palette` if given.
+    RgbaImage decode(const FigureInfo& figure, const FigureAnimation& animation, int zoom, std::size_t index,
+                     std::optional<std::size_t> palette = std::nullopt) const;
+
+private:
+    std::filesystem::path path_;
+    std::map<std::uint32_t, FigureInfo> figures_;
+    std::array<std::uint64_t, kAnlagenZoomLevels> block_offset_{};
+    std::array<std::uint64_t, kAnlagenZoomLevels> block_size_{};
+};
+
+}  // namespace o1503::assets

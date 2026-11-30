@@ -1,0 +1,9 @@
+# Original game files: never in the repository (they belong to the player's own copy).
+/Anno 1503 - History Edition/
+/Anno 1503/
+
+# Build output and local tools
+/build/
+/bin/
+/.venv/
+.DS_Store

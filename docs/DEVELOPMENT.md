@@ -1,0 +1,1101 @@
+# Dokumentacja rozwoju a1503
+
+Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instrukcja na start jest w [README](../README.md), a zasady aktualizacji w [SOP](SOP.md).
+
+## Changelog
+
+- [x] Odczyt załóg `CREW`, wartości `SLICE` i dodatkowych pól handlu `VK` i `EK`. Znaczenie części
+  pól nadal jest w planie.
+- [x] Odblokowanie budynków na podstawie progu mieszkańców w dowolnym własnym mieście.
+- [x] Założenie miasta z ładunku pobliskiego statku i zgodność ze starszymi zapisami.
+- [x] Rozszerzanie terytorium przez rynki oraz cofanie rozszerzenia przy ich rozbiórce.
+- [x] Budowa i rozbiórka drewnianych oraz kamiennych pomostów narzędziem drogi, z zapisem i odtworzeniem.
+- [x] Drewniane i ozdobne mosty nad krótkim przęsłem na jednej wyspie, z podglądem, rozbiórką i zapisem.
+- [x] Badanie mostu kamiennego w szkole lub uniwersytecie, z odtworzeniem postępu z zapisu.
+- [x] Rozbudowa kontoru do poziomów II i III na miejscu, z odtworzeniem z zapisu.
+- [x] Lokalne zapasy produkcji, odbiór przez kontor lub rynek i odbiór surowca w zasięgu warsztatu.
+- [x] Sprawdzenie reguły rozbiórki. Materiały wydane na budowę nie są zwracane.
+- [x] Sprzedaż mieszkańcom przez stragany i karczmy, ceny z premiami klimatycznymi i bilans dochodów.
+- [x] Wymaganie odpowiedniego pola uprawnego lub drzewa w zasięgu producenta, z odtworzeniem z zapisu.
+- [x] Odbiór towarów przez rynek lub kontor po ciągłej drodze, także przez mosty.
+- [x] Czas kursów wozów po drogach, limit ładunku i odtwarzanie kursów z zapisu.
+- [x] Animowane wozy na mapie izometrycznej, poruszające się po trasach kursów.
+- [x] Tempo gry ×8 pod klawiszem 4 i w opcjach.
+- [x] Dojrzewanie zasianych pól i tempo produkcji zależne od liczby dojrzałych pól w zasięgu.
+- [x] Sprzedaż alkoholu w karczmie bezpośrednio z zapasu pobliskiego producenta.
+- [x] Przewijanie przy krawędziach widoku, przeciąganie po minimapie i klikalny lewy róg nad mapą.
+- [x] Kursy tragarzy, własny zapas alkoholu w karczmie i wznowienie dostawy po wczytaniu.
+- [x] Rysowanie odcinka drogi przeciągnięciem, z podglądem kosztu i przeszkód, oraz przycisk burzenia.
+- [x] Zbiory i wycinka z odrastaniem surowców, wspólnymi zasobami w zasięgu i odtworzeniem z zapisu.
+- [x] Czyszczenie roślin i dróg prostokątem oraz usuwanie pojedynczych roślin.
+- [x] Wypas owiec i bydła, dwa produkty małego gospodarstwa i dojrzewanie zasadzonego lasu.
+- [x] Pauza zakładu i przełączniki produktów małego gospodarstwa, z odtworzeniem ustawień z zapisu.
+- [x] Sadzenie pól i lasu prostokątem z podglądem kosztu.
+- [x] Podpowiedź anulowania podczas rysowania drogi i skrótowa instrukcja sadzenia obszarowego.
+- [x] Ikony i ilości materiałów w kosztorysie wybranego budynku.
+- [x] Sprawdzenie miejsc `CREW`, obrotów punktu `SLICE` dla budynków prostokątnych i porównanie
+  parametrów `VK`/`EK` z zapasem miasta we wszystkich 55 scenariuszach.
+- [x] Podgląd kursu i celu wybranego statku na mapie oraz zatrzymanie jego animowanej pozycji na pauzie.
+- [x] Odczyt znaczników `HIRSCH` i animowane jelenie na wyspach Nord w scenariuszach z tymi danymi.
+- [x] Strona **Saved games** w Opcjach.
+- [x] Wspólna lista szybkich i ręcznych zapisów z folderu gry.
+- [x] Kolejność zapisów według ostatniej modyfikacji.
+- [x] Nazwa scenariusza i czas rozgrywki przy każdym zapisie.
+- [x] Przewijanie listy i wybór zapisu myszą oraz klawiaturą.
+- [x] Ręczny zapis z nazwą wpisywaną w grze, także z polskimi znakami.
+- [x] Ochrona przed ponownym użyciem nazwy ręcznego zapisu.
+- [x] Oznaczenie uszkodzonych plików i zapisów bez dostępnego scenariusza.
+- [x] Zapis składa się w pliku tymczasowym i trafia na miejsce po ukończeniu zapisu.
+- [x] Wczytanie wybranego pliku z listy oraz zachowanie obsługi F5 i F9.
+- [x] Edytor szlaku handlowego między dwoma własnymi miastami.
+- [x] Cykliczne kursy, dokładny rozładunek zabranej partii i oczekiwanie na zapas, miejsce lub kontor.
+- [x] Zatrzymanie automatu, przejęcie sterowania ręcznym kursem i wznawianie rejsu z zapisu.
+- [x] Osobne zakładki przeglądu miasta, magazynu i handlu.
+- [x] Pełne przewijane listy towarów oraz ustawienia kupna i sprzedaży wybranego towaru.
+- [x] Panel domu z warunkami awansu, stanem potrzeb w mieście i zasięgiem usług dla danego domu.
+- [x] Bilans faktycznych wpływów i wydatków operacyjnych oraz handlowych w ostatnich 60 sekundach gry.
+- [x] Nazwa `a1503` w aplikacji, launcherze, narzędziu i dokumentacji.
+- [x] Skrócenie README i przeniesienie historii zmian, planu oraz szczegółów do dokumentacji rozwoju.
+
+- [x] Automatyczne odtworzenie konfiguracji kompilacji po przeniesieniu katalogu projektu.
+- [x] Przewijane zakładki ładowni i magazynu statku z nazwami towarów, ilościami i informacją o przeładunku.
+- [x] Ikony skarbca i mieszkańców oraz przyciski pauzy i tempa na pasku stanu.
+- [x] Badanie tkalni w szkole lub na uniwersytecie, blokada budowy i odtwarzanie postępu z zapisu.
+
+## Następne kroki
+
+1. Miasta: potwierdzić funkcję punktu `SLICE` i znaczenie parametrów `VK`/`EK` na zapisach
+   porównawczych oraz sprawdzić bajt koloru w działającej instalacji oryginalnej gry.
+2. Postaci w ruchu po mapie: ruch pozostałych postaci po drogach (akcja 4) i zwierzęta w innych klimatach.
+3. Zestawy grafik: znaczenie trybu `ANIM`, głębokość pikseli (`Z`) zamiast stałej kolejności,
+   gdzie gra stawia rzeki i przybój.
+4. Ustalić prawdziwą skalę wysokości, teksturę morza, znaczenie bajtów krycia i orientację świata.
+5. Budowanie dalej: kolejne badania i zapis stanu świata.
+6. Gra dalej: wejścia do budynków i ustalenie modyfikatorów `PreisLevel`.
+
+## Uruchamianie
+
+Jeśli masz dostępne polecenie `brew`, zainstaluj zależności:
+
+```sh
+brew install cmake ninja sdl3
+```
+
+Otwórz **`a1503.command`** z menedżera plików albo uruchom go w terminalu:
+
+```sh
+./a1503.command
+```
+
+Skrypt buduje grę (gdy nic się nie zmieniło, trwa to sekundę) i uruchamia `bin/a1503.app`
+z danymi ze wskazanej instalacji. Jeśli brakuje programów `cmake` i `ninja`, skrypt instaluje
+je przez `pip` do `.venv`. Brakującą bibliotekę SDL3 konfiguracja może pobrać i skompilować.
+
+Inne opcje (skrypt przekazuje je do gry):
+
+```sh
+./a1503.command --scenario S01_01_01.sze          # od razu przeglądarka scenariuszy (kampania 1)
+./a1503.command --island Nord/N_064x064_0001_0B.scp   # od razu przeglądarka wysp
+./a1503.command --island --top-down             # wyspy widziane z góry
+./a1503.command --island Dschungel/D_128x128_0028_2B.scp --zoom 28 --center 69,61   # zbliżenie
+./a1503.command --island --no-relief            # bez wysokości (płasko, jak w 0.2.0)
+./a1503.command --island --no-objects           # bez drzew i skał (jak w 0.3.0)
+./a1503.command --scenario S01_03_01.sze --zoom 100 --center 133,258 --time 1500   # wiatrak, animacje zatrzymane w 1,5 s
+./a1503.command --scenario S01_07_01.sze --city Hypatia --zoom 12   # miasto zaznaczone, z magazynem
+./a1503.command --scenario S01_07_01.sze --zoom 40 --center 105,330 --click 395,400   # klik w budynek (punkt okna)
+./a1503.command --scenario S01_07_01.sze --zoom 40 --center 118,338 --turn 2   # widok obrócony o 180°
+./a1503.command --scenario single39.sze --zoom 24 --center 186,168 --build 2,6 --click 300,470   # menu budowy: mała farma w mieście gracza
+./a1503.command --scenario single39.sze --zoom 24 --center 186,168 --build 1,0 --click 380,250 --click 368,256   # droga polna, pole po polu
+./a1503.command --scenario single39.sze --zoom 24 --center 201,151 --build 4,3 --click 470,405   # chata rybaka na brzegu
+./a1503.command --game                         # gra (jak Singleplayer w menu): pierwszy scenariusz „single…”
+./a1503.command --scenario single39.sze --play-seconds 600 --click 400,380   # 10 minut gry od razu, panel miasta
+./a1503.command --scenario single39.sze --save gra.o1503save   # zapis do pliku po każdej akcji (i F5)
+./a1503.command --load gra.o1503save --zoom 24 --center 186,168 --build -1 --click 212,336   # wczytanie i burzenie
+./a1503.command --browse ToolGfx/Startup.tex   # od razu przeglądarka grafik
+./a1503.command --data "/ścieżka/do/instalacji"   # inny folder gry
+./a1503.command --screenshot menu.bmp           # jedna klatka do pliku, potem wyjście
+./a1503.command --build-only                    # tylko budowanie
+./a1503.command --help
+```
+
+Gra szuka danych w tej kolejności: `--data`, zmienna środowiskowa `A1503_DATA`, folder wybrany
+poprzednim razem, folder programu i foldery nad nim, folder bieżący. W każdym z tych miejsc sprawdza
+też podfoldery o typowych nazwach instalacji. Jeśli nic nie znajdzie, pyta o folder.
+
+Klawisze:
+- **Menu:** strzałki i Enter albo mysz, Esc kończy.
+- **Przeglądarki wysp i scenariuszy:** przeciąganie myszą albo WASD/strzałki przesuwa widok.
+  Kursor przy krawędzi widoku przewija mapę. Kółko albo +/− zmienia
+  powiększenie, PgUp/PgDn zmienia wyspę lub scenariusz, Tab przełącza widok izometryczny i z
+  góry, R włącza i wyłącza rzeźbę terenu, [ i ] zmniejszają i zwiększają wysokości, O włącza
+  i wyłącza obiekty (drzewa, skały; tylko w widoku izometrycznym), H włącza i wyłącza cienie drzew,
+  U włącza i wyłącza ramę ekranu gry (kliknięcie lub przeciąganie lewym przyciskiem po minimapie przenosi widok, „+”/„−” przy niej
+  powiększają mapę świata, lupa „+”/„−” widok, złote strzałki obracają widok), Q i E obracają widok o
+  90° w lewo i w prawo, kliknięcie w budynek otwiera jego panel (strzałki
+  obracają obrazek, krzyżyk zamyka),
+  C otwiera i zamyka menu budowy (zakładki z ikonami gry, lista budynków, kółko nad listą ją
+  przewija; pola wybranego budynku idą za myszą, zielone tam, gdzie może stanąć, czerwone z
+  powodem, gdzie nie; kliknięcie stawia budynek, T go obraca, prawy klik odkłada wybór, Esc zamyka
+  menu). Dla drogi przytrzymaj lewy przycisk i przeciągnij do celu. Puszczenie przycisku buduje
+  odcinek, Shift zmienia stronę zakrętu, a Esc lub prawy klik anuluje podgląd. Pola uprawne i las
+  można sadzić przez przeciągnięcie prostokąta. Przycisk
+  **Demolish (X)** u góry panelu budowy i klawisz X włączają burzenie. Kliknij obiekt, aby go
+  usunąć, albo przeciągnij ramkę, aby usunąć drogi i rośliny we własnym mieście. F5 zapisuje grę,
+  F9 ją wczytuje, spacja przełącza pauzę,
+  a klawisze 1–4 ustawiają szybkość ×1, ×2, ×4 i ×8 (czas i szybkość są na pasku stanu),
+  N włącza i wyłącza nazwy miast, B granice miast, a kliknięcie w terytorium miasta otwiera jego
+  przegląd, magazyn i handel. Listy towarów przewija się kółkiem lub strzałkami pod listą,
+  Home dopasowuje wyspę do okna,
+  Esc wraca do menu.
+- **Przeglądarka grafik:** Lewo/Prawo zmienia teksturę, PgUp/PgDn przeskakuje o 10, Góra/Dół zmienia
+  plik, Esc wraca do menu.
+- **Wszędzie:** F12 zapisuje zrzut ekranu.
+
+Ustawienia, log (`a1503.log`) i zrzuty ekranu są w `~/Library/Application Support/a1503/`.
+Istniejące profile zachowują poprzedni katalog danych.
+
+## Budowanie ręcznie
+
+Wymagane: CMake ≥ 3.25, Ninja, kompilator C++20 i SDL3 (`brew install cmake ninja sdl3`). Jeśli
+SDL3 nie ma w systemie, CMake pobiera go i kompiluje razem z projektem.
+
+```sh
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+```
+
+Gra i `a1503-tool` trafiają do `bin/`. Po przeniesieniu katalogu projektu uruchom
+`./a1503.command --build-only`. Skrypt zachowuje poprzednią kompilację obok nowej i odtwarza
+konfigurację z aktualnymi ścieżkami.
+
+## a1503-tool
+
+```sh
+A1503_DATA="/ścieżka/do/instalacji"
+bin/a1503-tool chunks "$A1503_DATA/Figuren.dat" 3        # drzewo chunków
+bin/a1503-tool textures "$A1503_DATA/ToolGfx/Startup.tex" # palety i tekstury
+bin/a1503-tool export "$A1503_DATA/ToolGfx/Startup.tex" 2 menu.png
+bin/a1503-tool text "$A1503_DATA/Languages/Texte.dat" STARTUP:SPLASH
+bin/a1503-tool island "$A1503_DATA/Scenes/Islands/Nord/N_064x064_0001_0B.scp" wyspa.png 32
+bin/a1503-tool anlage "$A1503_DATA/Anlagen.dat" 501 pionierhaus.png 0   # obiekt i jego sprite'y
+bin/a1503-tool scenario "$A1503_DATA/Languages/Eng/Scenes/0100Kampagne01/S01_07_01.sze"   # świat, jednostki, miasta i ich załogi
+bin/a1503-tool figure "$A1503_DATA/Figuren.dat" 1502 statek.png 0   # postać i jej animacja
+bin/a1503-tool font "$A1503_DATA/ToolGfx/MainMedium.zei" napis.png "Größe 1503"   # czcionka i napis nią
+```
+
+## Formaty plików (rozpoznane do tej pory)
+
+Pliki binarne (`.tex`, `.inc`, `Figuren*.dat`, `Anlagen*.dat`) to drzewo chunków. Każdy chunk ma
+nagłówek: 12 bajtów nazwy (ASCII zakończone zerem; w starszych plikach po zerze są śmieci) i
+4 bajty długości (little-endian). Cały plik to chunk `ANNO`.
+
+| Chunk | Zawartość |
+|---|---|
+| `COLOR` | `u32 0, u32 id`, potem `BODY` z 256 kolorami po 4 bajty: **B, G, R**, 0 |
+| `TEXTURE` | `u32 0, u32 id`, potem `HEAD` (36 B) i `BODY` |
+| `HEAD` | `u16 szer, u16 wys, u16 id palety, u16 bity (8), u16 ?, char[10] format, u32 ?, i16 hotX?, i16 hotY?`. Znaczenie pól ze znakiem zapytania jest tylko przypuszczeniem: `u32` to zwykle `0x00FF00FF` (kolor-klucz?), dwa `i16` wyglądają na punkt zaczepienia |
+| `ACCESS` (`.inc`) | wpisy `"nazwa,id"` zakończone zerem, które nazywają tekstury |
+
+Formaty pikseli:
+- `TEX_RGB`: `szer × wys` indeksów palety, bez przezroczystości (tekstury terenu w `Textures/`).
+- `BSH_RGB`: RLE. Bajt `s`: `0xFF` to koniec obrazu, `0xFE` to koniec wiersza, w innym wypadku
+  pomija się `s` przezroczystych pikseli, czyta bajt `n` i kopiuje `n` indeksów.
+
+`Texte.dat` (CP1252, CRLF) dzieli się na sekcje `[NAZWA]` z wierszami `id:tekst` albo wierszami
+w ustalonej kolejności. `Languages/Texte.dat` zawiera język instalacji.
+
+### Ekran gry (`ToolGfx/Fenster.tex`)
+
+`Fenster.tex` ma grafiki interfejsu gry, a `Fenster.inc` ich nazwy (opis źródeł jest w
+`Data/Fenster.dat`). Gdzie co stoi na ekranie, pliki nie mówią: układ a1503 wynika z rozmiarów
+grafik, które pasują do ekranu 1024×768.
+
+| Nazwa | Rozmiar | Co to jest |
+|---|---|---|
+| `STATUSBAR` | 780×43 | pasek stanu u góry (780 = 1024 − 245) |
+| `BOTTOM_BAR_TILEABLE`, `BOTTOM_BAR_END` | 895×35, 2×35 | dolny pasek |
+| `SIDE_BAR_TILEABLE`, `SIDE_BAR_TOP` | 245×681, 245×6 | tło paska bocznego |
+| `WELTKARTE` | 245×248 | pergamin z przezroczystym rombem na mapę świata (wierzchołki 117/11, 244/75, 117/138, 0/75; proporcje 2:1 jak rzut izometryczny), przyciski zoomu i obrotu |
+| `MAINUNTERGRUND`, `MAX_PIC`, `MAX_PIC2` | 245×524 | kamienny panel pod mapą (`MAX_PIC` ma zdjęcie zespołu twórców) |
+| `WARENICONS_ROHSTOFF`, `_BEDARF`, `_BAUMATERIAL`, `_WAFFEN` | 50×50 | ikony towarów: nazwana tekstura i kolejne, tyle ile `Texte.dat` ma nazw towarów w grupie (21, 14, 4, 8; za nimi zaczyna się następna nazwana grupa, np. `_GREY`) |
+| `INFOUNTERGRUND` | 220×466 | panel budynku: pole nazwy (16/13, 188×22), okno obrazka (42/53, 136×146) ze strzałkami obrotu, pola kosztów z ikonami narzędzi, drewna, cegieł, marmuru (16/260, 120/260, 16/290, 120/290; po 84×22) i złota (16/320, 188×22), pole utrzymania (16/380), krzyżyk (≈184/428) |
+| `STADT_BILANZ_BK`, `VKEK_HINTERGRUND`, `WOHNHAUS_PLATTE`, … | ok. 245×468 | panele bilansu miasta, handlu i domu (jeszcze nie używane) |
+
+- **Pasek stanu.** Ikony skarbca i mieszkańców pochodzą z wpisów `STATUSBAR_GELDSYMBOL` i
+  `STATUSBAR_EINWOHNER` w opcjonalnym arkuszu `statusbar*.tex`. Jeśli ikon brak, liczniki używają etykiet
+  tekstowych. W trakcie gry obok zegara są przyciski pauzy i tempa ×1, ×2, ×4 i ×8. Wybór tempa
+  wznawia grę i działa tak samo jak klawisze 1–4 oraz ustawienia w Opcjach.
+
+- **Rama:** pasek stanu u góry, dolny pasek, pasek boczny 245 px po prawej z mapą świata na górze i
+  panelem pod nią; reszta to mapa. Większe okna rysują ramę w całkowitej wielokrotności (×2 na
+  ekranie Retina).
+- **Mapa świata** to jeden piksel na pole: średni kolor tekstury pola z `Felder.tex`, morze, a
+  terytoria miast w połowie w kolorze właściciela. Biała ramka pokazuje widoczną część mapy;
+  kliknięcie w mapę świata przenosi tam widok. Przytrzymanie lewego przycisku pozwala płynnie
+  przesuwać widok po minimapie także przy powiększeniu. Lewy róg minimapy zachodzi na główną mapę
+  i działa tak samo jak reszta minimapy.
+- **Pasek stanu** pokazuje scenariusz i złoto człowieka. **Panel** pokazuje wybrane miasto: nazwę,
+  właściciela, terytorium, budynki, magazyn jako ikony gry z tonami oraz sprzedaż i kupno.
+- **Przyciski** to złote znaki na pergaminie (znalezione na jego pikselach): „+” (184/15) i „−”
+  (207/28) w prawym górnym rogu powiększają mapę świata (×1, ×2, ×4: wtedy pokazuje okolicę widoku),
+  lupa „+” (21/144) i „−” (50/163) zmienia zoom widoku, a strzałki (191–220/145–165) obracają
+  widok (niżej).
+- **Panel budynku** (kliknięcie w budynek; w ramie) ma nazwę z `Texte.dat`, obrazek (pierwszy
+  zestaw grafik, w obrocie budynku; strzałki go obracają), koszty budowy z `Anlagen.dat`, rozmiar,
+  miasto, w którego terytorium stoi, i dla domów liczbę mieszkańców z `BGruppen.dat`. Utrzymania
+  jeszcze nie znamy. Budynek wybiera pole pod kursorem (bez wysokości terenu).
+- **Panel miasta** pokazuje też wartość magazynu w cenach z `BGruppen.dat`.
+- Bez `Fenster.tex` mapa zajmuje całe okno, jak wcześniej.
+
+### Ceny i mieszkańcy (`Data/BGruppen.dat`)
+
+Plik tekstowy (CP1252, komentarze po `;`):
+- `[WAREN]`: pary `Id: EISENERZ` / `Preis: 15`, czyli cena towaru w złocie (48 towarów);
+- `[BGRUPPE]`: pięć klas mieszkańców (`BGruppeNr: PIONIER`, `SIEDLER`, `BUERGER`, `KAUFLEUTE`,
+  `ARISTOKRATEN`, te same nazwy co rodzaje domów w `PRODTYPE`), `Wohnmax` (ilu mieszkańców mieści
+  dom: 8, 15, 28, 42, 30), tabele nastroju `NahrungTab`, `BedarfTab`, `InfraTab` (po 21 wartości od
+  −2 do 2), `VermehrTab` (5 liczb) i potrzeby: `Ware` (towar albo budynek: `WIRTSHAUS`, `KAPELLE`,
+  `SCHULE`, `KIRCHE`, `BADEHAUS`, `HOCHSCHULE`, `THEATER`, `PARK`), `Menge`, `Priority` (`HIGH`,
+  `NORMAL`, `LOW`) i `Force` (`TRUE`: potrzebne; `FALSE`: tylko do awansu, w komentarzach pliku
+  „Aufstieg !!”);
+- `[BAUSTUFEN]`: poziomy, na których klasa odblokowuje budynki (jeszcze nie odczytane).
+
+### Czcionki (`*.zei`)
+
+31 plików w `ToolGfx/`, `Textures/` i `Languages/<język>/`: czcionki bitmapowe z obrysem i cieniem,
+po jednym znaku na kod CP1252 (są więc ä, ö, ü, ß, é, €, –).
+
+| Chunk | Zawartość |
+|---|---|
+| `CHARSET` | cały plik |
+| `HEAD` | 2064 B: `u16 a, u16 b` (22 i 24 w `Startup.zei`, 11 i 17 w `MainSmall.zei`; znaczenie niejasne, żadna nie jest dokładnie linią bazową), 12 B zer, potem 256 rekordów po 8 B: `u32 przesunięcie do następnego znaku, u32 rozmiar danych` (0: brak znaku; kody 0–31 nie mają znaków, 32–255 mają wszystkie) |
+| `BODY` | dane znaków po kolei, w RLE jak sprite'y: bajt `s`, `0xFF` koniec, `0xFE` następny wiersz, inaczej pomiń `s` pikseli, czytaj licznik `n` i `n` bajtów pikseli |
+
+- **Piksel** to 1 (litera), 2 (ciemny obrys) albo 3 (cień w prawo w dół). Kolor nadaje gra: a1503
+  maluje literę kolorem tekstu, obrys na czarno, a cień czernią o kryciu 43%.
+- **Wysokość:** każdy znak czcionki ma tyle samo wierszy (13–37).
+- **Szerokość:** piksele są tak szerokie jak przesunięcie, ale w `MainSmall8` i `MainMedium8` o jedną
+  kolumnę szersze (wszystkie 223 znaki z pikselami), czyli wchodzą na następny znak.
+- **Linię bazową** i górę wielkich liter a1503 wylicza z liter „x” i „H”.
+- **Rozmiary.** a1503 rysuje tekst czcionkami `MainSmall`, `MainMedium` i `MainLarge` z
+  `ToolGfx/` (wielkie litery wysokie na 10, 14 i 20 px). Bierze tę, która najbliżej pasuje do
+  potrzebnej wielkości, i rysuje ją 1:1, jeśli różnica jest mała. Bez tych plików wraca do czcionki
+  SDL, która ma tylko ASCII. W `Languages/Eng/` `MainSmall` i `MainMedium` są identyczne (25
+  wierszy), więc a1503 używa wersji z `ToolGfx/`.
+
+### Wyspy (`Scenes/Islands/<klimat>/*.scp`)
+
+`ANNO` zawiera `WARETYPE` (nazwy towarów) i `INSEL5`: `u32 0, u16 szer, u16 wys, u32 0`, a w środku
+chunki wyspy. Po chunkach niektóre pliki mają jeszcze bajty, które nie są chunkami. W 21 pustych
+szablonach `*_DUMMY.scp` występuje starszy `INSEL4` (8 bajtów: `u16 szer, u16 wys, u32 0`); jego
+chunki leżą wtedy obok, a nie w środku. Rozmiary wysp: 64, 80, 128 i 256 pól.
+
+| Chunk | Zawartość | Pewność |
+|---|---|---|
+| `GFXID` | blok: `u16 x, u16 y, u8 szer, u8 wys`, potem `szer×wys` wartości `u16` (grafika pola, niżej) | sprawdzone |
+| `HEIGHT` | blok jak wyżej, wartości `u8`: wysokość terenu (niżej) | struktura i znaczenie sprawdzone, położenie próbki i skala to przypuszczenie |
+| `INFO` | 12 B; bajt 0 to klimat: 0 Polar, 1 Tundra, 2 Nord, 3 Praerie, 4 Dschungel, 5 Steppe (zgadza się z folderem we wszystkich plikach); pozostałe bajty nieznane | bajt 0 sprawdzony |
+| `GELAENDE` | blok jak wyżej, potem rekordy po 6 B: `u16` obiekt (bity 0–13 id w `Anlagen.dat`, bity 14–15 obrót), `u8` licznik wzrostu (0–19), `u8` wysokość, `u8 x`, `u8 y` w bloku | sprawdzone (niżej) |
+| `PROD2` | te same bloki i rekordy co `GELAENDE`, ale dla tego, co zbudowali ludzie: drogi, mury, pomosty, place, domy, farmy (w scenariuszach; w plikach wysp puste) | sprawdzone (niżej) |
+| `HIRSCH` | 13 919 rekordów po 8 B w 9 scenariuszach: `u16 x, u16 y` (nieparzyste współrzędne lokalne, interpretowane jako środki kwadratów 2×2), `u16 0`, `u16` 0, 137, 138 albo 255 | układ sprawdzony, znaczenie ostatniego pola pozostaje otwarte |
+| `FRUCHTBAR`, `FLUESSE`, `BERGWERK2`, `OCCUR`, `ANBAU`, … | żyzność, rzeki, surowce | jeszcze nie odczytane |
+
+Bloki mają 32×32 pola (16 na brzegu wysp 80×80) i razem pokrywają całą wyspę.
+
+a1503 traktuje `HIRSCH` jako znaczniki dla animowanych jeleni na wyspach Nord. Na każde
+16×16 pól przypada najwyżej jeden jeleń, który chodzi między dwoma sąsiednimi polami lądu
+i zatrzymuje się na końcach. Wybór odcinka uwzględnia wysokość terenu oraz obrysy budynków
+i obiektów. Jeleń korzysta z akcji 4 i 1 figury `501` z `Figuren.dat`. Jest widoczny z bliska,
+a podczas rozgrywki porusza się w rytmie czasu gry. To animacja otoczenia.
+
+**Grafika pola (`GFXID`)** wskazuje fragment tekstury z `Textures/Felder.tex`:
+- **bity 8–15:** id tekstury (11–157). Wartość 0 to otwarte morze: jego komórki mają ten sam
+  schemat 3×3 co ląd. Daleko od brzegu cały `GFXID` wynosi 0, więc komórka jest wyliczana z pozycji
+  pola. Tekstura 32 „Meer01” dla morza to na razie zastępstwo, dopóki nie wiadomo, czym oryginał
+  rysuje morze;
+- **bity 2–7:** numer komórki `n`, gdzie kolumna to `n / 8`, a wiersz `n % 8`, oba w zakresie 0–5.
+  Każda tekstura 256×256 to siatka 6×6 komórek (`Data/Wachstum.dat`: `Size: 6, 6`) złożona z 2×2
+  ćwiartek po 3×3 komórki. Komórka ma 256/6 ≈ 42,7 teksela;
+- **bity 0–1:** obrót. Sąsiednie pola idą przez teksturę tak (policzone na 6,2 mln pól wszystkich wysp):
+  - r0: w prawo kolumna +1, w dół wiersz +1;
+  - r1: w prawo wiersz +1, w dół kolumna −1;
+  - r2: w prawo kolumna −1, w dół wiersz −1;
+  - r3: w prawo wiersz −1, w dół kolumna +1.
+
+  Komórka jest obrócona tak samo, więc sąsiednie pola łączą się bez szwu.
+
+Sprawdzone są siatka 6×6 i obroty: statystyka jest w testach, a obrazy łączą się bez szwów. Tylko
+przypuszczeniem jest to, że „kolumna” to oś x tekstury, a nie y, bo transponowana siatka wyglądałaby
+tak samo. 54 z 6,2 mln pól wychodzi poza siatkę 6×6, a 9 pól wskazuje nieistniejącą teksturę 205;
+takie pola nie są rysowane.
+
+**Wysokości (`HEIGHT`).** Każde pole ma jedną wartość: morze 0, płycizna 0–24, plaża 16–48, zwykły
+ląd 48, skały i góry 64–208. Sąsiednie pola różnią się zwykle o 0, 4, 8 albo 16, więc to płynna mapa
+wysokości.
+- **Położenie próbki (przypuszczenie):** a1503 traktuje wartość pola jako wysokość jego lewego
+  górnego narożnika. Sprawdziłem cztery możliwe ułożenia na wszystkich wyspach. To ułożenie daje
+  najwięcej płaskich łąk (97,5%) i najwięcej pochyłych skał (70,8%), ale przewaga nad pozostałymi
+  wynosi tylko 1–2 punkty procentowe.
+- **Skala (nasz wybór):** wysokość 64 podnosi punkt o połowę szerokości pola w rzucie izometrycznym.
+  Można ją zmieniać klawiszami [ i ].
+- **Cieniowanie (nasz wybór, nie oryginału):** światło pada z północnego zachodu.
+
+**Obiekty (`GELAENDE`).** Wszystkie ok. 2 mln rekordów z wysp wskazują istniejące obiekty
+`Anlagen.dat`.
+- **Wysokość:** bajt wysokości w 90% równa się `HEIGHT` w tym polu.
+- **Kolejność osi:** dla obiektów poza zwykłym poziomem lądu wysokość pasuje do pola w 53% przy
+  (x, y), a tylko w 18% przy zamienionych osiach.
+- **Punkt zaczepienia:** obiekt stoi w środku swoich pól. Dla obiektów większych niż 1×1 to
+  przypuszczenie.
+
+### Obiekty (`Anlagen.dat`)
+
+| Chunk | Zawartość |
+|---|---|
+| `COLORS` | wpisy `ENTRY`: `u32 0, u32 id palety`, potem mini-chunki (6 B nazwy, `u16` długość): `BODY` (256 kolorów **B, G, R**, 0) i `NAME` (np. `Farbtabellen\Laubbaum01.pcx`); 423 palety |
+| `ANLAGEN` | 909 wpisów `ENTRY` (`u32 0, u32 id`): `HEAD` (bajty 0, 1 to rozmiar w polach; bajty 3, 4, 5, 6 to materiały budowy: cegły, drewno, narzędzia, marmur; `u16` pod 8 to złoto, niżej), `COLORS` (lista id palet, często z zerami, np. `[0, 0, 9]`; którą bierze sprite, mówi jego rekord), `WARE` (np. `BAUM`), `PRODTYPE` (rodzaj, niżej), `HAEUSER` |
+| `PRODTYPE` | czym jest obiekt (70 rodzajów): `PIONIER`, `SIEDLER`, `BUERGER`, `KAUFLEUTE`, `ARISTOKRATEN` (domy pięciu klas mieszkańców), `HANDWERK`, `PLANTAGE`, `MARKT`, `KONTOR`, `WACHTURM`, `STRASSE`, `ROHSTOFF` (rośliny), … |
+| `HAEUSER` | zestawy grafik `ENTRY`, rysowane wszystkie (niżej): `u16 numer, u16 typ, float ×3` (przesunięcie), potem `TITLE` (np. `GrosseFichte02`), `ANIM`, `SHADOW` i `TEXTURES` dla zoomów 0, 1, 2: `u32 zoom, u32 liczba`, potem rekordy po 36 B: `u16 szer, u16 wys, u16 paleta (pozycja na liście COLORS), u16 bity, char[12] format, i16 hotX, i16 hotY, u32 przesunięcie, u32 rozmiar, u32 ?` |
+| `ANIM` | `u16 0, u16 klatki, u16 ms na klatkę, u16 tryb` (0, 1 albo 2, znaczenie nieznane), 16 B zer |
+| `SHADOW` | `u32 3, u32 0`, potem chunki zestawu (`ANIM`, `TEXTURES`, `TITLE`) ze sprite'ami `BSH_ALPHA`: cień każdego sprite'a zestawu |
+| `BODY2`, `GFXDATA`, `SOUND2` | jeszcze nie używane (`GFXDATA` zaczyna się nazwą pliku `.tga` grafika) |
+| `TEXTURES` (3×) | piksele sprite'ów zoomu 0, 1, 2 (147, 39 i 10 MB): `u32 zoom, u32 liczba`, potem dane; przesunięcie z rekordu liczy się od końca tych 8 bajtów |
+
+**Piksele sprite'ów (`BSH_RGB` + przyrostek)** są kodowane wierszami (RLE). Bajt `s`: `0xFF` to
+koniec, `0xFE` to następny wiersz, a w innym wypadku pomija się `s` przezroczystych pikseli i czyta
+licznik `n`.
+- **Przyrostek zaczynający się od `A`:** licznik ma długość w bitach 0–5, a krycie w bitach 6–7
+  (0–3, rysowane jako (v+1)/4; to przypuszczenie).
+- **`Z` w przyrostku (`Z`, `AZ`, `WZ`, `ZM`):** piksel ma 2 bajty, głębokość i indeks koloru.
+- **Pozostałe (`V`, `AV`, `H`, `AH`):** piksel to 1 bajt.
+- **`BSH_ALPHA` (cienie):** te same pary „pomiń, licznik”, ale bez bajtów pikseli: `n` pikseli to
+  cień. Wiersz sumuje się do szerokości albo kończy wcześniej, nigdy nie jest dłuższy (sprawdzone na
+  wszystkich 2998 wierszach zoomu 2). Jak ciemny jest cień, plik nie mówi: a1503 rysuje czerń
+  o kryciu 45% (nasz wybór).
+- **Wyjątki:** 17 obiektów ma sprite'y bez znacznika końca albo z wierszem dłuższym o 1–3 piksele.
+  Są przycinane.
+
+**Koszty budowy (`HEAD`).** `u16` pod bajtem 8 to złoto: 12 000 za katedrę, 2500 za teatr, 300 za
+młyn, 10 za drogę brukowaną. Bajt 6 mają tylko budowle arystokratów (katedra 30, teatr 20, łaźnia
+10, domy arystokratów 5), czyli to marmur. Bajty 3, 4, 5 to pozostałe materiały: domy pionierów mają
+tylko bajt 4 (3, drewno), drogi brukowane i kamienne mury tylko bajt 3 (1, cegły), więc bajt 5 to
+narzędzia. Kolejność cegły / drewno / narzędzia jest przypuszczeniem. Bajt 2 jest nieznany.
+
+**Wybór sprite'a.** Dla 1×1 zoom 0 rysuje pole o szerokości 80 px (zoomy 1 i 2: 40 i 20 px), co
+potwierdza też „Pionierhaus” 4×4 o szerokości 318 px. Sprite'y zestawu idą obrót po obrocie, po
+`klatki` (z `ANIM`) na każdy: indeks = obrót × klatki + klatka. Zestaw, który ma tyle sprite'ów co
+klatek, się nie obraca (dym, flagi). Liczba sprite'ów jest wielokrotnością liczby klatek we
+wszystkich 1006 zestawach. Klatka to:
+- **u roślin (typ 1):** faza wzrostu z licznika `GELAENDE`, licznik × klatki / 20, czyli licznik / 4
+  dla zwykłych 5 faz (policzone na wszystkich wyspach);
+- **gdy `ANIM` podaje czas:** klatka animacji, która zmienia się co tyle milisekund. Sąsiednie flagi
+  i dymy zaczynają w różnych chwilach (nasz wybór), rzeki i przybój idą równo, żeby woda płynęła
+  z pola na pole;
+- **w pozostałych:** klatka 0 (np. stos drewna drwala ma 5 klatek bez czasu, pewnie zapas).
+
+**Zestawy grafik.** Obiekt ma od 0 do 3 zestawów (766 obiektów jeden, 106 więcej). Typ zestawu
+(policzone na wszystkich 1006):
+
+| Typ | Zawartość |
+|---|---|
+| 1 | rośliny (drzewa, trawa; klatki to fazy wzrostu) |
+| 2 | budynki i inne nieruchome obrazki |
+| 5 | drogi |
+| 8 | skały, kopalnie |
+| 9 | animacje na obiekcie: dym, flagi, śmigła wiatraka, palenisko kowala |
+| 10 | animacje wody: rzeki, przybój (rzadko w scenariuszach, pewnie stawiane przez grę) |
+
+- **Przesunięcie:** trzy liczby to punkt w układzie 3D (x, wysokość, y) liczony w polach od pozycji
+  obiektu: pierwsza idzie wzdłuż osi x świata, druga w górę (w połowach szerokości pola), trzecia
+  wzdłuż osi y. Przy obrocie obiektu przesunięcie obraca się z nim: (dx, dy) → (dy, −dx) na każdy
+  krok, tak samo jak ramiona narożników murów (niżej). Sprawdzone na kominach domów, destylarni i
+  masztach flag we wszystkich czterech obrotach.
+- **Palety:** każdy rekord sprite'a mówi, której pozycji listy `COLORS` używa (wszystkie 3018 list
+  sprite'ów wskazują niezerową pozycję, tę samą dla całego zestawu). Kolejność listy nie jest
+  kolejnością zestawów: w warsztacie płatnerza (`[88, 107]`) 88 to paleta dymu, a 107 budynku.
+- **Kolejność rysowania:** najpierw zestawy innych typów, potem typ 9. Wiatrak ma śmigła w pierwszym
+  zestawie, a budynek w drugim, więc kolejność z pliku zasłoniłaby śmigła. Głębokość pikseli
+  (formaty z `Z`) mogłaby to rozstrzygać lepiej, ale jeszcze jej nie używamy.
+- **Cienie** leżą na ziemi pod wszystkimi obiektami, więc a1503 rysuje je przed obiektami.
+  Przy dwóch zestawach jest mniej cieni niż sprite'ów (brzoza ma 6 faz i 5 cieni, pole ziół
+  4 obroty i 1 cień): te rysujemy bez cienia.
+
+### Scenariusze (`*.sze`)
+
+Scenariusze leżą w `Scenes/` (multiplayer) i `Languages/<język>/Scenes/` (kampania, gry pojedyncze,
+gra bez końca, samouczek): 55 plików. Główny chunk to `ANNO` albo `ANNOADDON1` (pliki dodatku).
+
+| Chunk (w `SCENE`) | Zawartość |
+|---|---|
+| `HEAD` | 32 B; `u32` szerokość i `u32` wysokość świata w polach (256, 512, 608, 768, 800 albo 1024) |
+| `INSEL5` | wyspa jak w plikach wysp; nagłówek to `u16 x, u16 y, u16 szer, u16 wys, u32 numer`, czyli w plikach wysp pozycja (0, 0). Wyspy kampanii i gier pojedynczych są wbudowane (669) |
+| `INSELLNK` | `u16 x, u16 y, u16 szer, u16 wys, u32 ?`, potem ścieżka pod `Scenes/`, np. `islands\dschungel\d_128x128_dummy.scp`: wyspa, którą gra losuje przy starcie (360 takich linków, wszystkie wskazują puste szablony) |
+| `SPIELER` | gracz: `u32 0, u32 numer gracza`, potem mini-chunki (6 B nazwy, `u16` długość; zamiast niej `0xFF00`, potem długość `u16`, a treść zaczyna się 10 bajtów od nazwy). Gracz ma kilka chunków `SPIELER` z tym samym numerem: pierwszy zawiera `HEAD`, `VOLK`, `ALIAS`, …, kolejne `SEL_0`…`SEL_7`, miasta (`STADT2`), statki (`SCHIFF`), żołnierzy (`SOLDAT`), … |
+| `HEAD` (w `SPIELER`) | 108 B: `u32 rodzaj` (8 człowiek, 11 i 12 komputer, 14–17 plemiona, 2 gracz-atrapa 31; przypuszczenie), `u32 pieniądze` (złoto, przypuszczenie: 29 137 człowieka w kampanii 7, 100 000 komputera, 10 000 plemion), `char[64] nazwa`, …, bajt 76: kolor 1–8 (niżej), 0 albo 255, gdy gracz wybiera go na starcie |
+| `VOLK`, `ALIAS` | lud (`SPIELER` to osadnicy, `INDIANER`, `MONGOLEN`, `AZTEKEN`, `AFRIKANER`, …) i druga nazwa (`HUMAN`, `COMPUTERPLAYER02`, …) |
+| `STADT2` (w `SPIELER`) | miasto: `u16 numer, u16 x, u16 y` (pola świata), potem mini-chunki `HEAD2` (`u32 0, char[32] nazwa`, …, pod 48 maska graczy z bitem właściciela), `ID3` (terytorium), `WARE`, `BAUMAT`, `VK`, `EK`, `PROD` (niżej), `STAT2`, `STST2` (statystyki: zera we wszystkich miastach poza 7, wypełnia je gra) |
+| `PROD` (w `STADT2`) | budynki miasta (domy, warsztaty, farmy, rynki, wieże, …): mini-chunki `ENTRY` z `u16 x, u16 y` (pierwsze pole budynku na wyspie; tak jest w 8592 z 8615 wpisów), potem mini-chunki `KONTID` (`u16`, numer magazynu rynku albo kantoru: 1, 2, …, bez powtórzeń w mieście), `CREW` (załoga), `SLICE` (dwie liczby `float` o nieustalonym znaczeniu) |
+| `CREW` (w `PROD/ENTRY` lub `PRIVAT` członka załogi) | lista mini-chunków `ENTRY`. Każdy zaczyna się od trzech `u16`: numer jednostki, identyfikator postaci z `Figuren.dat` i prawdopodobnie numer miejsca (0 lub 1). Dalej są mini-chunki, np. `HEAD`, `TASK`, `PRIVAT`. W `PRIVAT` może być zagnieżdżona lista `CREW`. |
+| `WARE` (w `STADT2`) | magazyn: 56 rekordów po 8 B, `u16 towar` (zawsze równy numerowi rekordu), `u16 ilość` (tony, przypuszczenie; 1–190 w grze), `u32 0` |
+| `BAUMAT` (w `STADT2`) | materiały budowlane (narzędzia, drewno, cegły, marmur, nieużywany) w rekordach jak `WARE`; ilości prawie zawsze 0, zapas jest w `WARE` |
+| `VK`, `EK` (w `STADT2`) | sprzedaż i kupno (przypuszczenie): rekordy po 8 B, `u16 ?, u16 towar, u16 ?, u16 ?`, towar 0 to pusta pozycja |
+| `WARETYPE` | towary: dla każdego `u16 id` (0–55 po kolei) i niemiecka nazwa zakończona zerem („EISENERZ”, …; „UNUSED” dla wolnych numerów); taki sam we wszystkich 55 scenariuszach |
+| `ID3` (w `STADT2`) | terytorium miasta w blokach 8×8 pól jego wyspy: `u16 x, u16 y/2` (zapisana jest połowa numeru wiersza); gdy w drugim słowie jest bit 14, dalej idzie 8 bajtów, po jednym na wiersz, bit `c` to kolumna `c`; bez niego blok należy do miasta cały |
+| `SCHIFF`, `SOLDAT` (w `SPIELER`) | `u16 numer, u16 postać (Figuren.dat), u8 gracz, u8 kierunek` (0–15 u statków, 0–7 u żołnierzy; przypuszczenie), 2 B, `float x, float y` (w polach, w środku pola), potem mini-chunki `HEAD`, `WAREN`, `PRIVAT`; nazwa statku jest w jego `PRIVAT`, a `WAREN` to ładunek: na każdą ładownię 8 B, `u16` towar (`WARETYPE`), `u16` tony, 4 B zer |
+| `MAIN`, `GUID`, `ROHSTOFF`, `BIGBROTHER`, … | ustawienia, cele; jeszcze nie odczytane |
+
+Sprawdzone na wszystkich 55 scenariuszach: każda wyspa leży w świecie i żadne dwie się nie nakładają.
+- **Obiekty wielopolowe:** są zapisane wielokrotnie tym samym rekordem (obiekt 6×6 nawet 24 razy),
+  więc rysuję je raz.
+- **Wyspy losowe:** zamiast nich a1503 bierze prawdziwą wyspę o tym samym klimacie (z folderu w
+  ścieżce) i rozmiarze, zawsze tę samą dla danej pozycji. To nasz wybór, nie losowanie gry. Ich
+  liczbę widać w przeglądarce.
+- **Orientacja świata:** w widoku izometrycznym oś x świata biegnie w lewo w dół, a oś y w prawo w
+  dół (na mapie świata x prowadzi do lewego wierzchołka rombu, y do prawego). Pokazują to mury i
+  drogi. Proste odcinki wzdłuż x mają obrót 0 lub 2 (927 i 2 fragmenty muru w środku odcinka), wzdłuż
+  y obrót 1 lub 3 (817 i 11). Narożniki murów mają ramiona przy obrocie 0 w +x i +y, przy 1 w +x i
+  −y, przy 2 w −x i −y, przy 3 w −x i +y (488 narożników, bez wyjątku). Ich sprite'y łączą się tylko
+  w tym układzie: przy osi x w prawo w dół (a1503 do wersji 0.15.0) proste mury i drogi
+  rozpadały się na osobne kawałki obrócone o 90°, a żadne przesunięcie numeru sprite'a nie pasowało
+  do narożników. Wyspy polarne i tundrowe leżą u góry mapy.
+- **Budowle (`PROD2`):** 67 434 rekordy we wszystkich scenariuszach, 401 różnych obiektów, czyli
+  drogi polne i brukowane, mury, pomosty, place, domy, farmy i zamki. 86 rekordów ze scenariuszy
+  dodatku wskazuje obiekty, które są tylko w `Anlagen.addon` (np. „SiedlerHaus10”,
+  „Feldherrenhalle”). a1503 bierze obiekty z `Anlagen.dat` i uzupełnia brakujące z
+  `Anlagen.addon`.
+- **Zaczepienie obiektów wielopolowych:** budynki farm wypełniają dokładnie kwadratowe miejsca
+  między polami, co potwierdza, że obiekt stoi w środku swoich pól.
+- **Statki i żołnierze:** leżą na różnych głębokościach mini-chunków `SPIELER`, więc a1503 szuka
+  nagłówków `SCHIFF` i `SOLDAT` o znanym układzie (`HEAD` zaraz po pierwszych 16 bajtach). We
+  wszystkich scenariuszach jest ich 344 i 2748 (41 rodzajów postaci). Statki stoją na wodzie,
+  żołnierze na wysokości swojego pola. Statki na otwartym morzu są rysowane także w widoku z daleka.
+- **Miasta (`STADT2`):** jest ich 279 i każde leży na wbudowanej wyspie. Każde terytorium
+  zawiera środek swojego miasta i żadne dwa się nie nakładają. W terytoriach leży 67 355 z 67 430
+  budynków na wyspach z miastami (99,9%) i wszystkie 1808 flag. Inne odczyty osi y (bez mnożenia
+  przez 2, bloki 8×4) obejmują tylko 18–25% budynków przy środkach miast. a1503 szuka miast tak
+  jak statków, po nazwie `STADT2`. Nazwy miast stoją nad ich środkami w kolorze właściciela.
+- **Towary.** `Texte.dat` nazywa towary w sekcjach `WARE_ROHSTOFF`, `WARE_BEDARF`, `WARE_BAUMAT`
+  i `WARE_WAFFEN` (47 nazw) w kolejności towarów z `WARETYPE`, które nie są „UNUSED” (ids 1–23,
+  26–39, 41–44, 46–53, też 47). W magazynach miast jest łącznie 80 766 t. Odczyt `VK` i `EK` jako
+  sprzedaży i kupna wspiera to, że plemiona „sprzedają” to, czego mają dużo (Mohawk: 50 t wełny,
+  sprzedaje wełnę), a „kupują” alkohol, jak w grze. W 151 niepustych rekordach ostatnie słowo jest
+  zerem (75 rekordów `VK`, 76 `EK`). Pierwsze i trzecie słowo są jednocześnie niezerowe w 42
+  rekordach. Żadne z tych słów nie jest równe zapasowi danego towaru w `WARE` w tym mieście.
+  Narzędzie wypisuje je przy towarze. Ich znaczenie pozostaje otwarte.
+- **Budynki miasta.** Panel miasta liczy budynki z `PROD`: domy według klasy mieszkańców (z
+  `PRODTYPE`) i pozostałe według nazwy z sekcji `[ANLAGEN]` w `Texte.dat` (wiersze `id:nazwa`, np.
+  „501:Pioneer house”). Pomija ulice, mury, place, ozdoby, stragany, ruiny i przyrodę. Każdy dom i
+  warsztat w terytorium miasta jest na jego liście (brakuje 1 farmy na całą grę). Liczby
+  mieszkańców w danych scenariuszy nie znalazłem.
+- **Załogi i `SLICE`.** We wszystkich 55 scenariuszach jest 251 budynków z załogą (462 wpisy
+  bezpośrednio w budynkach i 292 w zagnieżdżonych listach) oraz 290 wpisów `SLICE`. Polecenie
+  `a1503-tool scenario` wypisuje te dane przy współrzędnych budynków na wyspie.
+  We wszystkich 211 dwuosobowych załogach budynków trzecie pole ma wartości 0 i 1, w tej
+  kolejności. W jednoosobowych załogach budynków występują obie wartości, a we wszystkich
+  zagnieżdżonych załogach jest jeden wpis z wartością 0. To wskazuje na numer miejsca w załodze.
+  Wartości `SLICE` są stałe dla danego typu i obrotu budynku z dokładnością do 0,0001 pola.
+  Dla 13 typów o kwadratowym obrysie i pałacu doży (`3957`, 6×5) tworzą punkt obracany wokół
+  środka obrysu w obrocie zerowym. Aztecki budynek wojskowy (`3402`, 5×4) ma dla obu par
+  przeciwnych obrotów ten sam środek (2,25, 2,25), przesunięty względem środka obrysu. Funkcja tego punktu
+  w grze pozostaje nieustalona.
+- **Granice** to krawędzie pól terytorium (przy polu spoza terytorium), rysowane na wysokości
+  narożników terenu w kolorze właściciela. Terytorium obejmuje też przybrzeżną wodę.
+- **Kolory graczy.** Gra pozwala wybrać jedną z 8 flag w kolejności z `Data/Startup.dat`: niebieski,
+  czerwony, żółty, turkusowy, pomarańczowy, zielony, fioletowy, biały. Wartości RGB są zmierzone na
+  tarczach wyboru koloru (`ToolGfx/Startup.tex`, `FARBSCHILDER_MULTI`) i rozjaśnione tak, żeby
+  najsilniejszy kanał miał 255. Bajt koloru w `HEAD` liczę od 1 (przypuszczenie): występuje
+  wartość 8, a małe tarcze mają 9 pól, z których pierwsze jest szare. 85 z 413 graczy ma kolor
+  zapisany w pliku. Pozostali (gry bez końca, plemiona) dostają kolor według numeru gracza (nasz
+  wybór).
+- **Kolor gracza na flagach:** w `Anlagen.dat` ma go tylko paleta „Flagge01_01” w postaci 25 czysto
+  zielonych odcieni. Używa jej 30 zestawów flag na kantorach, zamkach, murach i stoczniach. Żadna
+  inna paleta pliku nie ma więcej niż 4 takich odcieni, a same budynki koloru gracza nie mają.
+  Plemiona mają własne flagi w stałych kolorach. a1503 zastępuje zielenie kolorem gracza, w
+  którego terytorium stoi flaga, zachowując ich jasność. Statki i żołnierze biorą kolor swojego
+  gracza.
+
+### Postaci (`Figuren.dat`)
+
+Plik jest zbudowany jak `Anlagen.dat`. `FigurenHeader.dat` to tylko jego początek (główny chunk
+podaje długość całego pliku).
+
+| Chunk | Zawartość |
+|---|---|
+| `FIGUREN` | 368 wpisów `ENTRY` (`u32 0, u32 id postaci`) |
+| `PATH` | folder grafik, np. `Schiffe\KleinesSchiff\` albo `SoldatReiter\` |
+| `COLORS` | własne palety postaci (`ENTRY`: `u32 0, u32 numer`, `BODY`, …) |
+| `HAEUSER` | jeden `ENTRY` na animację: `u16 akcja` (0 stanie, 1–3 drobne ruchy w miejscu jak drapanie się albo kołysanie, 4 chodzenie albo płynięcie, 5 bieg albo pchanie, 7 pasienie się, 12–16 walka, 17 śmierć), 14 B, potem `ANIM` (`u16 ?, u16 klatki na kierunek, u16 ms na klatkę`, …), `GFXDATA` (nazwa źródła, np. `Stehen\…`) i `TEXTURES` dla zoomów 0, 1, 2 (rekordy jak w `Anlagen.dat`) |
+| `TEXTURES` (3×) | piksele zoomów 0, 1, 2 |
+
+- **Kolejność sprite'ów (przypuszczenie):** kierunek po kierunku, po `klatki` na każdy. Statki mają
+  16 kierunków po 1 klatce, ludzie 8 kierunków po 16 klatek.
+- **Palety:** rekord sprite'a wskazuje paletę postaci (pole pod bajtem 4, jak w `Anlagen.dat`).
+  75 postaci używa innej palety niż pierwsza, np. lancknecht ma wszystkie sprite'y w drugiej. Do
+  wersji 0.11.0 a1503 brał zawsze pierwszą, więc te postacie były kolorowym szumem.
+- **Ruch w miejscu (nasz wybór):** żołnierz stoi (akcja 0, zapętlona) przez 3–9 s, potem raz
+  odgrywa jeden ze swoich drobnych ruchów (akcje 1–3; ma je 52 postacie), i tak na zmianę. Każdy
+  żołnierz ma własny rytm. Jak często robi to gra, nie wiadomo. Statki mają po 1 klatce, więc
+  stoją.
+- **Zwierząt i mieszkańców** scenariusze nie zapisują (gra tworzy je w trakcie), choć ich postacie są
+  w `Figuren.dat`: jelenie, sarny, krowy, owce, wilki, wieloryby i inne.
+- **Kolor gracza:** części w kolorze gracza są czysto zielone. a1503 zastępuje je kolorem gracza
+  (wyżej, przy scenariuszach), zachowując jasność.
+
+**Obrót widoku.** Widok obraca się o ćwierć obrotu (Q, E albo złote strzałki przy mapie świata):
+przy każdej ćwiartce zgodnie z ruchem wskazówek zegara to, co leżało w prawo w dół, leży potem w
+lewo w dół. Wszystkie przeliczenia ekran ↔
+świat idą przez kamerę, więc mapa świata, kliknięcia, granice i nazwy działają w każdym obrocie.
+- **Teren:** tekstury pól leżą płasko na ziemi, więc obracają się razem z nią. Zmienia się tylko
+  kolejność rysowania od tyłu do przodu (głębokość to x + y po obróceniu), więc siatki terenu są
+  budowane na nowo (ok. 50 ms dla kampanii 7).
+- **Obiekty** pokazują sprite swojego obrotu plus obrót widoku: krok obrotu obiektu obraca go na
+  ekranie tak jak ćwiartka obrotu widoku. We wszystkich czterech obrotach mury, drogi i budynki
+  łączą się poprawnie, a dym wychodzi z kominów. Atlas sprite'ów powstaje na nowo
+  (ok. 0,5 s przy zoomie 0).
+- **Postacie** obracają się o ćwierć swoich kierunków (2 z 8 u żołnierzy, 4 z 16 u statków; kierunek
+  obrotu to przypuszczenie, jak kolejność kierunków).
+- `--turn N` zaczyna z widokiem obróconym o N ćwiartek.
+
+**Wydajność.** Daleko (pole węższe niż 12 px) każda wyspa jest rysowana jako jeden obrazek
+zrobiony raz przy zoomie 4, razem z obiektami. Bliżej teren dzieli się na kawałki 32×32 pól i tylko
+widoczne są przeliczane i rysowane. `--benchmark N` rysuje N klatek, przesuwając mapę, a
+`O1503_PROFILE=1` wypisuje czas CPU mapy co 60 klatek.
+
+### Budowanie (menu i reguły)
+
+**Menu budowy** pochodzi z `Texte.dat`:
+- **Zakładki:** `[TOOLTIP:BAUMENU_EX]` podaje ich nazwy w kolejności: budynki publiczne, place i
+  drogi, farmy, rzemiosło, wybrzeże, kopalnie, wojsko i ozdoby. Ozdoby nie mają własnej listy.
+- **Przyciski:** `[TOOLTIP:BAUMENU_<zakładka>]` wymienia je w kolejności menu, każdy wiersz
+  dwukrotnie. Wiersz może kończyć się na `\n%d0 Settlers`, czyli klasie, której budynek wymaga.
+- **Dopasowanie do obiektów:** nazwy przycisków dopasowuję do obiektów przez `[ANLAGEN]`, biorąc
+  tylko obiekty z `INFRAMIN` (progiem budowy) i grafiką. „<nazwa> II” i „<nazwa> III” to drugi i
+  trzeci obiekt o nazwie <nazwa> (poziomy kontoru i głównego rynku, w `[ANLAGEN]` nazwane tak samo).
+  Nazwa nieznaleziona trafia do jedynej nazwy z `[ANLAGEN]` o tym samym ostatnim słowie i podobnym
+  początku pierwszego („Fishing hut” → „Fisherman's hut”, „Sugarcane plantation” → „Sugar
+  plantation”). Tak dopasowuje się 104 ze 119 przycisków. 13 kolejnych ma w `[ANLAGEN]` całkiem inną
+  nazwę; przypisałem je ręcznie po rodzaju (`PRODTYPE`) i nazwie obiektu, według zakładki i miejsca w
+  menu (to samo w każdym języku): „House” → domy pionierów 501–509, „Aristocrat's house” → 580–583,
+  „Small tavern” → „Tavern” 1335, „Marketplace 1/2” → 2550/2551, „Medicinal herb plantation/field” →
+  823/744, „Sugarcane field” → 724, „Rum distillery” → „Distillery” 1013, „Tobacco manufactory” →
+  1008, „Rope maker” → 1030, „Whale oil manufactory” → 1028, „City wall” → „Wall” 2240 (stawiany
+  kawałek po kawałku; murów nie łączę jeszcze w narożniki). Papierni i drukarni nie ma w
+  `Anlagen.dat` ani w `Anlagen.addon`, więc tylko te dwa przyciski są szare (117 ze 119).
+- **Ikony:** `Data/Fenster.dat` (skrypt, z którego zbudowano `fenster.tex`) opisuje arkusze
+  `THUMBNAIL<zakładka>`: ikony 50×50, „Segments: 3, n”, czyli n wierszy po 3 stany (zwykły,
+  podświetlony, szary), w `fenster.tex` jeden po drugim. Część wierszy to puste cegły. Pozostałe
+  należą po kolei do przycisków zakładki, co sprawdziłem na oko na wszystkich 147 ikonach (garbarnia,
+  chata tkacza, tkalnia, farbiarnia, ...). Puste wiersze: drogi 2, 3, 7, 9–11; warsztaty 1–3, 10, 11,
+  15, 19, 23; wybrzeże 3, 6, 7; kopalnie 3, 7, 10, 11, 14, 15; wojsko 3, 10 (armata na wale, bez
+  przycisku), 11, 19; farmy 31 (fontanna, bez przycisku). Po odjęciu ich liczba ikon w każdej
+  zakładce równa się liczbie przycisków (program to sprawdza przy wczytaniu). Ikona zakładki to
+  pierwsza ikona jej arkusza.
+
+**Reguły stawiania** wyprowadziłem z 8615 budynków większych niż jedno pole we wszystkich
+scenariuszach:
+- **Pola budynku:** pozycja to pierwsze pole budynku. Budynek zajmuje `rozmiar_x × rozmiar_y` pól,
+  a po nieparzystym obrocie `rozmiar_y × rozmiar_x`. Przy tej regule budynki gry nakładają się tylko
+  na 48 polach, przy pozostałych na 308–957. Według niej teraz rysuję też obrócone budynki
+  nieprostokątne (wcześniej były przesunięte o pół pola).
+- **Teren:** budynki lądowe stoją na lądzie (`HEIGHT` ≥ 48) i na płaskim terenie, czyli wszystkie
+  pola mają jedną wysokość. Tak stoi 95% budynków gry.
+- **Przyroda:** pod żadnym budynkiem nie ma roślin, więc gra je usuwa (`ROHSTOFF`, `ROHSTWACHS`:
+  drzewa, trawa, zboże). Kamienie, skały, klify i jaskinie zwierząt (`STEIN`, `FELSEN`, `KLIPPE`,
+  `TIERHOEHLE`) blokują budowę: mimo że jest ich ponad 90 tysięcy, leżą pod budynkami gry tylko 92
+  razy.
+- **Inne budowle:** budynki i drogi (`PROD2`) się nie nakładają.
+- **Wybrzeże:** budynki przybrzeżne mają osobne reguły (niżej).
+- **Sprawdzenie na grze:** z 8241 budynków lądowych scenariuszy reguły pozwalają postawić 7567 (92%)
+  dokładnie tam, gdzie stoją. Pozostałe dotykają innych budowli (484), stoją na krawędzi płaskowyżu
+  (112) albo na kamieniach (77). Gra jest więc w tych miejscach łagodniejsza.
+
+**Drogi** (`PRODTYPE STRASSE`) ustaliłem na 33 000 polach dróg w scenariuszach. Element i obrót
+pola drogi wynikają z tego, którzy z czterech sąsiadów (+x, +y, −x, −y) są drogami. Tak samo jest dla
+dróg polnych (`Feldweg…`) i brukowanych (`Pflasterstrasse…`):
+
+| Sąsiedzi | Element | Obrót |
+|---|---|---|
+| +x i −x / +y i −y | prosty (kilka podobnych, wybór według pola) | 0 / 3 |
+| jeden: +x, +y, −x, −y | koniec (`Endstueck`) | 0, 3, 2, 1 |
+| narożnik: +x+y, +y−x, −x−y, −y+x | zakręt (`Kurve`) | 0, 3, 2, 1 |
+| trzech: bez −y, −x, +y, +x | skrzyżowanie T (`TKreuzung`) | 0, 1, 2, 3 |
+| czterech | skrzyżowanie (`Kreuzung`) | 0 |
+
+Każdy wiersz dotyczy co najmniej 90% pól drogi o takim sąsiedztwie, a cała tabela zgadza się
+z 93% pól dróg w grze (38 189 z 40 939). Nowe pole drogi i jego sąsiedzi tego samego rodzaju
+dostają elementy według tabeli.
+
+**Terytorium i koszty.**
+- **Terytorium:** budynek musi stać w całości na terytorium miasta gracza-człowieka (`HEAD` gracza:
+  rodzaj 8). Wcześniej stwierdziłem, że budynki gry leżą w terytoriach swoich miast.
+- **Koszty:** złoto (`HEAD` obiektu, `u16` od bajtu 8) pobiera się od gracza, a narzędzia, drewno,
+  cegły i marmur (bajty 3–6) z magazynu tego miasta. Towary znajduję po nazwach `WERKZEUG`, `HOLZ`,
+  `ZIEGEL` i `MAMOR` w `WARETYPE` scenariusza.
+- **Brak środków:** gdy czegoś brakuje, podgląd mówi, czego i ile.
+
+**Budynki przybrzeżne** (kontor `KONTOR`, chata rybaka `FISCHER`, stocznie `WERFT`, wielorybnik
+`WALFAENGER`) wyprowadziłem z 286 takich budynków w scenariuszach. Stoją częściowo na plaży,
+częściowo w morzu:
+- **Strona morza** zależy od obrotu: +y dla 0, +x dla 1, −y dla 2, −x dla 3.
+- **Ląd, potem woda:** idąc od tyłu ku morzu, każda linia pól to najpierw ląd, potem woda, nigdy
+  znów ląd (wszystkie poza jednym).
+- **Plaża:** ląd pod nimi to zawsze plaża, `HEIGHT` dokładnie 48.
+- **Przód w wodzie:** przedni rząd jest cały w wodzie (92%).
+- **Ląd za plecami:** pole tuż za tylnym rzędem jest lądem (wszystkie poza jednym). Niektóre stoją
+  więc całe na płyciźnie, tyłem do plaży.
+
+Z 286 budynków gry reguły pozwalają postawić 260 (91%) tam, gdzie stoją. W menu budynek sam obraca
+się przodem do morza, jeśli w wybranym obrocie nie pasuje.
+Kontor poza terytorium zakłada nowe miasto (niżej).
+
+**Rysowanie dróg.** Kliknij pierwsze pole i przeciągnij do celu. Podgląd pokazuje prosty odcinek
+lub trasę z jednym zakrętem. Przytrzymaj Shift, aby zmienić stronę zakrętu. Niebieskie pola to
+istniejąca droga, zielone można dobudować, a czerwone są za przeszkodą lub poza budżetem.
+Panel pokazuje łączny koszt zielonych pól. Puszczenie przycisku buduje ciągły, dostępny fragment
+i zapisuje go jako zwykłe akcje budowy.
+
+**Burzenie.** Kliknięcie usuwa podświetlony budynek, drogę albo roślinę na własnym terytorium.
+Przeciągnięcie zaznacza prostokąt i podświetla drogi i rośliny do usunięcia. Puszczenie przycisku
+zatwierdza operację. Budynki, skały, pomosty i mosty pozostają poza czyszczeniem obszarowym.
+Esc i prawy klik anulują zaznaczenie. [Instrukcja gry, s. 28](https://www.mogelpower.de/manuals/Anno_1503_Manual.pdf#page=26)
+
+**Sadzenie.** Wybierz pole uprawne albo las. Kliknięcie obsadza jedno pole, przeciągnięcie zaznacza
+prostokąt i pokazuje pola, które można obsadzić, wraz z kosztem. Puszczenie przycisku zatwierdza
+sadzenie na dostępnych polach. Przeszkody i granice terytorium mogą zostawić luki w prostokącie.
+Esc i prawy klik anulują podgląd.
+
+**Pomosty.** Przedłuż drogę polną lub brukowaną na sąsiednie pole wody w granicach miasta. Narzędzie
+stawia drewniany lub kamienny pomost, obraca go w stronę drogi albo poprzedniego pomostu i pokazuje
+jego koszt. Pomosty można stawiać po jednym polu, przeciągać jak drogi oraz burzyć. Zapis gry
+przechowuje wybrany element. W 55 scenariuszach wszystkie 870 drewnianych i 276 kamiennych
+pomostów ma pokład na wysokości `48`, niezależnie od wysokości terenu pod nimi.
+
+**Mosty.** Przedłuż drogę polną na pierwsze pole wody, aby narzędzie zaproponowało drewniany most,
+jeśli znajdzie drugi brzeg. W menu dróg można też wybrać „Grand bridge” i ustawić kierunek klawiszem
+T przed kliknięciem pierwszego pola wody. a1503 przyjmuje przęsła od 2 do 4 pól wody między
+brzegami o wysokości `48`, na tej samej wyspie i w granicach jednego miasta. Podgląd pokazuje
+pełny koszt. Gra stawia, rozbiera i odtwarza z zapisu cały nowo zbudowany most jako jedną akcję.
+[Instrukcja gry, s. 30](https://www.mogelpower.de/manuals/Anno_1503_Manual.pdf#page=28)
+
+### Badania cywilne
+
+W trybie gry kliknij własną szkołę lub uniwersytet. Miasto gromadzi wiedzę do limitu
+z `BGruppen.dat` (`Wissen`). Szkoła w mieście z 170 osadnikami ma limit 25 punktów, a przy
+200 mieszczanach limit wzrasta do 50. Koszt badania to 30 punktów wiedzy i 200 złota.
+[Poradnik, limity wiedzy](https://anno-capsu.netlify.app/1503/research) · [Koszty badań](https://anno-capsu.netlify.app/1503/research_trees)
+
+W a1503 miasto zdobywa punkt co 30 sekund gry, a opłacone badanie trwa 60 sekund.
+Usunięcie ostatniej szkoły lub uniwersytetu wstrzymuje pracę do czasu odbudowy. Ukończone badanie
+odblokowuje mosty kamienne we wszystkich miastach gracza. Przedłuż brukowaną drogę na wodę, aby
+narzędzie zaproponowało most kamienny, gdy po drugiej stronie jest brzeg w jego zasięgu.
+
+Tkalnia (`1005`) wymaga osobnego badania za 20 punktów wiedzy i 300 złota. W a1503 trwa ono
+60 sekund gry. Szkoła lub uniwersytet może prowadzić badanie tkalni albo mostu kamiennego.
+Po ukończeniu tkalnia staje się dostępna w warsztatach we wszystkich miastach gracza, z zachowaniem
+wymagań populacji i budowy. Chaty tkaczy pozostają dostępne według swoich zwykłych zasad.
+Pomoc dołączona do instalacji (`help/Weberei.htm`) opisuje wymóg zbadania tkalni.
+
+### Zakładanie miast
+
+Kontor postawiony na brzegu ziemi, która nie należy do żadnego miasta, na wyspie bez miasta gracza,
+zakłada nowe miasto. Terytorium ustaliłem na 43 miastach scenariuszy, które mają kontor i nie mają
+rynku. Pojedynczy kontor (I albo II) daje zwykle 1976 pól w ramce 50×50 (mniej tylko przy krawędzi
+wyspy), czyli:
+
+- **Koło:** należą do miasta wszystkie pola wyspy (także woda), których środek leży najwyżej 25 pól
+  od środka kontoru (1976 pól, 0 różnic).
+- **Sąsiedzi:** pola innych miast zostają przy nich.
+
+Tak wychodzi co do pola terytorium 36 z 43 takich miast; pozostałe mają po kilka pól więcej.
+
+Złoto płaci gracz, a materiały na pierwszy kontor dostarcza jego statek. a1503 wymaga, by statek
+z pełnym kompletem materiałów był w promieniu 16 pól od kontoru. Gdy ma za mało zapasów, podgląd
+budowy pokazuje, czego brakuje. Po budowie reszta ładunku trafia do nowego magazynu.
+[Poradnik gry, wymagania budowy](https://anno-capsu.netlify.app/1503/colony_buildings)
+
+**Na początku gry** (Singleplayer, `Single_01`) gracz nie ma miasta, tylko statek. Widok startuje
+nad statkiem, a panel boczny podpowiada, jak założyć miasto, i pokazuje ładunek statków gracza
+(np. „Jana: 60t Wood, 30t Food, 60t Tools”). Kliknięcie statku pokazuje jego stronę (nazwa, kurs,
+ładownie z ikonami towarów), a prawy klik w morze wysyła go tam.
+
+Miasto bierze pierwszą wolną nazwę z `Texte.dat [STAEDTE]` i kolejny numer wśród miast gracza.
+Pozycja to pierwsze pole kontoru. Kontoru nie można zburzyć.
+
+### Rozbudowa kontoru
+
+Kliknij własny kontor i wybierz rozbudowę o jeden poziom. Próg mieszkańców dla nowego
+poziomu może spełnić dowolne własne miasto. Kontor zachowuje pozycję, obrót i numer magazynu,
+a miasto zachowuje terytorium, ustawienia handlu i pozostałe zapasy. Statki nadal korzystają
+z tego samego miejsca przeładunku. Wyższe poziomy można też wybrać w menu budowy jako osobne
+budynki. [Poradnik, poziomy kontorów](https://timhowgego.wordpress.com/anno_1503/gameplay/roads_storage/)
+
+Reguła rozbudowy w a1503 to dopłata dodatniej różnicy kosztów z `Anlagen.dat` za złoto i każdy
+materiał osobno. Poziom II kosztuje 150 złota. Poziom III kosztuje kolejne 300 złota, 5 t narzędzi
+i 12 t cegieł. Materiały pobiera magazyn miasta rozbudowywanego kontoru.
+
+### Rozszerzanie terytorium
+
+Rynek główny stawiamy na terenie własnego miasta. Podgląd pokazuje wolne pola, które przyłączy,
+a po budowie granica i obszar dostępny pod kolejne budynki od razu się aktualizują. Cudze pola
+zostają przy swoim właścicielu. a1503 przyjmuje promień równy zasięgowi z danych budynku
+powiększonemu o jedno pole, czyli 25 pól od środka rynku głównego I.
+[Instrukcja gry, s. 26](https://www.mogelpower.de/manuals/Anno_1503_Manual.pdf#page=26)
+
+Rozbiórka nowego rynku zwalnia pola, których nie obejmują już inne nowe rynki ani pierwotna granica
+miasta. Gra blokuje rozbiórkę, jeśli istniejący budynek utraciłby w ten sposób część terytorium pod
+swoim obrysem. Granice zapisane w scenariuszu pozostają podstawą terytorium.
+
+### Statki
+
+Reguły są nasze, bo gra ich w plikach nie opisuje:
+- **Woda:** każde pole świata poza wyspami i każde pole wyspy niższe niż ląd (`HEIGHT` 48, plaża).
+- **Trasa:** najkrótsza droga po polach wody (A*, 8 sąsiadów, bez ścinania rogów lądu),
+  wyprostowana tam, gdzie woda pozwala. Cel na lądzie zamienia się na najbliższą wodę (do 12 pól).
+  Szukanie obejmuje prostokąt startu i celu poszerzony o 96 pól. Wybrany statek pokazuje pozostałą
+  trasę na wodzie i zaznacza cel rombem. Linia przesuwa się razem ze statkiem i zatrzymuje się na pauzie.
+- **Ruch:** 2 pola na sekundę czasu gry, w każdym kroku ekonomii (czyli także przy wczytywaniu
+  zapisu). Między sekundami statek jest rysowany pośrodku drogi, więc płynie płynnie.
+- **Kierunek:** statki mają 16 obrazków na kierunek. Obejrzałem je: kierunek 2 płynie w prawo
+  ekranu, 6 w dół, 10 w lewo, 14 w górę, co 22,5° zgodnie ze wskazówkami zegara. W ruchu używam
+  obrazków akcji 4 („Fahren”), na kotwicy akcji 0 („Stehen”).
+- **Zapis gry:** rozkaz to linia `sail <statek> <x> <y>` (numer w liście jednostek scenariusza, pole
+  świata).
+- **Ładownie:** `WAREN` statku ma po 8 bajtów na ładownię, także pustą. Liczba ładowni jest taka sama
+  dla każdego typu statku we wszystkich 55 scenariuszach (figury 1504: 2, 1506: 3, 1501/1502/1508/1509:
+  4, 1505: 6, 1503/1507: 8). Pełna ładownia ma w scenariuszach najwyżej 50 t, więc tyle mieści.
+- **Załadunek** (nasze reguły): statek gracza stojący najwyżej 8 pól od kontoru (`KONTOR`) jednego z
+  miast gracza handluje z jego magazynem. W zakładce **Cargo** wybierz towar do wyładowania.
+  Zakładka **Warehouse** pokazuje towary dostępne do załadunku. Obie listy przewijają się kółkiem
+  lub strzałkami pod listą. Wybór towaru lewym przyciskiem przenosi do 10 t, prawym do 50 t.
+  Towar idzie najpierw do ładowni z tym samym towarem, potem
+  do pustych. W zapisie gry to linie `load <statek> <towar> <t>` i `unload <statek> <towar> <t>`.
+- **Szlak handlowy.** Wybierz własny statek i otwórz **Trade route**. Ustaw miasto załadunku, miasto
+  rozładunku, towar i limit 10–50 t na rejs. Strzałki i kółko myszy zmieniają wartości.
+  **Start route** wyznacza miejsca postoju na wodzie w zasięgu własnych kontorów i sprawdza oba
+  odcinki. Statek płynie do miasta załadunku, zabiera tyle, na ile pozwalają zapasy i ładownie,
+  wyładowuje dostawę w drugim mieście i wraca. Przy pustym magazynie albo pełnych ładowniach czeka
+  u źródła. Jeśli kontor stanie się niedostępny, statek czeka przy wyznaczonym miejscu postoju.
+  **Stop route** i ręczne polecenie rejsu kończą automat, a towar pozostaje na pokładzie.
+- **Sprawdzone na grze:** w `Single_01` statek Jana płynie do najbliższego wolnego brzegu (106 miejsc
+  w promieniu 250 pól), zakłada tam miasto, płacąc z ładowni i wyładowując resztę, a potem ładuje i
+  wyładowuje drewno, a w nowym mieście staje dom pionierów (test na oryginalnych danych).
+
+### Burzenie i zapis gry
+
+**Burzenie** (klawisz X albo `--build -1`): znika budynek lub pole drogi miasta gracza-człowieka
+pod myszą, ze wszystkimi swoimi rekordami w `PROD2`. Sąsiednie pola dróg dostają nowe elementy
+według tabeli. Burzenie nie zwraca materiałów. a1503 chroni kontory przed rozbiórką.
+[Poradnik, rozbiórka](https://anno-capsu.netlify.app/1503/colony_development.html)
+
+**Zapis gry** nie kopiuje świata, tylko podaje scenariusz i listę akcji gracza w kolejności. Wczytanie
+otwiera scenariusz od nowa i wykonuje akcje jeszcze raz według tych samych reguł, więc złoto,
+magazyn i elementy dróg wychodzą takie same. Plik jest tekstowy, jedna akcja na wiersz:
+
+```text
+open1503-save 12
+scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
+build <wyspa> <id obiektu> <x> <y> <obrót>
+found <wyspa> <id kontoru> <x> <y> <obrót>
+market <wyspa> <id rynku> <x> <y> <obrót>
+demolish <wyspa> <x> <y>
+clear_area <wyspa> <x0> <y0> <x1> <y1>
+production <wyspa> <id obiektu> <x> <y> <pauza 0/1> <pierwszy produkt 0/1> <drugi produkt 0/1>
+ship_trade <statek> <miasto załadunku> <miasto rozładunku> <towar> <maks. t>
+stop_ship_trade <statek>
+wait <sekundy>
+research_stone_bridge <miasto>
+research_weaving_mill <miasto>
+upgrade_warehouse <wyspa> <nowe id kontoru> <x> <y>
+```
+
+Wyspy są numerowane w kolejności, w jakiej tworzy je przeglądarka scenariuszy: najpierw wbudowane,
+potem wylosowane. F5 zapisuje do katalogu profilu, przy uruchomieniu z pakietu `.app` domyślnie
+`~/Library/Application Support/a1503/saves/<scenariusz>.o1503save`
+(albo do pliku z `--save`), F9 wczytuje ten plik. Z `--save` lub po `--load` gra zapisuje się też
+po każdej akcji. Wiersz `wait` zapisuje czas gry, który upłynął przed następną akcją, więc
+wczytanie odtwarza też produkcję i koszty.
+
+W grze otwórz **Options → Saved games**, aby zobaczyć zapisane scenariusze i czas rozgrywki.
+Lista pokazuje najnowsze pliki na górze. Przewijaj ją kółkiem lub przyciskami u dołu, albo
+wybierz zapis klawiszami strzałek i PgUp/PgDn. **Load selected** lub Enter wczytuje zaznaczony plik.
+**New save** zapisuje grę pod własną nazwą w folderze `saves/manual`. Wpisz nazwę i naciśnij Enter
+lub **Save**. Esc anuluje wpisywanie i wraca z listy do Opcji. Pliki z błędami lub brakującym
+scenariuszem są opisane na liście. F5 i F9 nadal obsługują szybki zapis i wczytanie.
+
+Wersja 12 włącza badanie tkalni i wymóg jego ukończenia przed budową. Wersja 11 włącza sterowanie produkcją. Wersja 10 włącza wypas i podwójną
+produkcję małych gospodarstw.
+Wersja 9 włącza zbiory, wycinkę i odrastanie roślin. Wersja 8 włącza kursy
+tragarzy i osobne zapasy alkoholu w karczmach.
+Wersja 7 włącza dojrzewanie pól, wydajność zależną od liczby upraw i natychmiastowe
+zaopatrzenie karczm. Wersja 6 włącza czas przejazdu wozów. Wersja 5 wymaga ciągłej drogi
+do odbioru towarów przez rynek lub kontor i przekazuje je od razu po odbiorze.
+Wersja 4 odtwarza wymagania dotyczące pól i drzew. Wersja 3 odtwarza sprzedaż
+mieszkańcom według dotychczasowych zasad. Wersja 2 odtwarza zasięg zaopatrzenia,
+lokalne zapasy i poprzedni model dochodów. Wersja 1 odtwarza także produkcję bezpośrednio przez
+wspólny magazyn miasta.
+Wiersz `found` odtwarza założenie miasta z ładunku statku. Starsze zapisy z wierszem `build`
+dla pierwszego kontoru odtwarzają poprzednią kolejność finansowania: najpierw sprawdzają magazyny
+istniejących miast, potem ładownie pobliskich statków.
+Wiersz `market` odtwarza budowę rynku wraz z przyłączeniem pól. Wiersze `build` ze starszych
+zapisów nadal odtwarzają budowę rynku według reguł sprzed rozszerzania terytorium.
+Wiersze `research_stone_bridge` i `research_weaving_mill` zapisują rozpoczęcie badania w wybranym mieście.
+Wiersze `wait` odtwarzają naliczanie wiedzy i postęp badania.
+Wiersz `upgrade_warehouse` odtwarza rozbudowę istniejącego kontoru o jeden poziom.
+Wiersze `ship_trade`, `stop_ship_trade` i `wait` odtwarzają ustawienia szlaku, jego przebieg
+i ładunek w drodze. Szlaki korzystają z reguł gospodarki zapisanych w nagłówku gry.
+
+### Czas gry i produkcja
+
+**Dane** są w `Anlagen.dat`. Sprawdziłem je z opublikowanymi danymi budynków gry: zgadzają się dla
+wszystkich ośmiu porównanych budynków.
+
+| Chunk | Znaczenie |
+|---|---|
+| `PROD3` `u16` pod 0 i 2 | utrzymanie przy przestoju i przy pracy (złoto, zakładam, że na minutę) |
+| `PROD3` `float` pod 8 | sekundy pracy na tonę towaru |
+| `WARE` (pierwszy) | produkowany towar (u straganów: sprzedawany) |
+| `ROHSTOFF` (pierwszy) | surowiec: towar (np. `WOLLE`) albo roślina, zwierzę, złoże (`GETREIDE`, `FISCH`) |
+
+Przykłady:
+
+| Budynek | Sekundy na tonę | Utrzymanie (praca / przestój) |
+|---|---|---|
+| chata rybaka | 15 | 20 / 12 |
+| farma zboża | 7 | 10 / 5 |
+| plantacja przypraw | 40 | 40 / 20 |
+| tkacz | 43 | 15 / 10 |
+| powroźnik | 50 | 16 / 6 |
+
+**Reguły** są na razie nasze (`engine/assets` `economy.*`):
+- **Krok:** czas płynie krokami po jednej sekundzie gry przy zwykłej szybkości.
+- **Produkcja:** budynek produkcyjny odkłada tonę towaru do lokalnego zapasu po każdym cyklu
+  produkcji. Panel budynku pokazuje ten zapas. Producent musi stać w zasięgu rynku
+  lub kontoru, a krawędzie obu budynków musi łączyć ciągła droga. Sieć łączy polne i brukowane
+  odcinki bokami oraz prowadzi przez mosty wzdłuż ich osi.
+- **Wozy:** rynek główny i kontor obsługują po jednym wozie. Czas kursu liczy się po najkrótszej
+  drodze w obie strony, z prędkością jednego pola na sekundę. Po kursie do magazynu trafiają
+  maksymalnie cztery tony z zapasu producenta. Gdy połączenie zniknie podczas kursu, towar
+  czeka u producenta na następny kurs. W widoku izometrycznym widać animowany wóz jadący
+  po drodze. Gdy może skorzystać z objazdu, widok pokazuje nową trasę z dotychczasowym terminem dostawy.
+- **Przetwórnie:** warsztat pobiera tonę surowca od producenta w swoim zasięgu. Gdy jej tam
+  brakuje, może sięgnąć do magazynu przez rynek główny lub kontor w swoim zasięgu. Dostawy
+  odbywają się między budynkami tego samego miasta. Bezpośredni odbiór surowca przez warsztat
+  nadal opiera się na zasięgu. Konkretne wejścia do budynków pozostają w planie.
+  [Poradnik, zasięg i przewóz towarów](https://timhowgego.wordpress.com/anno_1503/started/)
+- **Pola i drzewa:** farma potrzebuje dojrzałego pola właściwej uprawy w zasięgu i na terytorium
+  miasta. Pola przechodzą stadia wzrostu przez czas zapisany w `Anlagen.dat`. Każde dojrzałe pole
+  zwiększa tempo pracy farmy o równy udział, aż do pełnej wydajności przy limicie danej uprawy
+  (np. 22 pola zboża). To liniowe przybliżenie oparte na tabeli efektywnej liczby pól. Drwal
+  potrzebuje przynajmniej jednego dojrzałego drzewa w zasięgu na swojej wyspie. Bez zasobu cykl
+  produkcji stoi, a budynek płaci za przestój. Panel pola pokazuje wzrost, panel farmy wydajność,
+  a panel drwala liczbę dojrzałych drzew w zasięgu.
+  [Tabela wydajności upraw](https://anno-capsu.netlify.app/1503/production_efficiency.html)
+- **Zbiory i wycinka:** w uproszczonym cyklu pole odrasta po oddaniu 3 ton produktu, pole trzciny
+  cukrowej po 1 tonie, a drzewo po wyprodukowaniu 1 tony drewna. Dojrzałe rośliny w zasięgu
+  kilku budynków są wspólnym zasobem. Wzrost korzysta z czasu wpisanego w `Anlagen.dat`.
+  Jeśli budowa usunie odrastające drzewo, nie odrośnie ono pod budynkiem.
+- **Wypas i małe gospodarstwa:** farmy owiec i bydła wykorzystują wolną trawę na płaskich polach
+  w zasięgu, na terytorium miasta. Drogi, drzewa, uprawy i budynki zajmują te pola. Małe gospodarstwo
+  produkuje żywność z pastwiska i alkohol z ziemniaków. Każdy produkt ma osobne tempo, lokalny zapas
+  i odbiór przez wozy. Panel pokazuje oba zapasy. Las zasiany ręcznie dorasta i może zaopatrywać
+  drwala. [Instrukcja gry, s. 29](https://www.mogelpower.de/manuals/Anno_1503_Manual.pdf#page=27)
+- **Sterowanie produkcją:** kliknij własny zakład i użyj **Pause production** albo **Resume production**.
+  Wstrzymany zakład zatrzymuje cykl i płaci stawkę przestoju. Wozy i inne zakłady mogą odebrać
+  istniejący zapas. Małe gospodarstwo ma osobne przełączniki żywności i alkoholu. Po wyłączeniu
+  jednej gałęzi druga przejmuje jej nominalne tempo, nadal zależne od dostępnych surowców.
+  [Instrukcja gry, s. 28–29](https://www.mogelpower.de/manuals/Anno_1503_Manual.pdf#page=26)
+- **Utrzymanie:** każdy budynek kosztuje 1/60 swojego utrzymania na sekundę, przy pracy albo przy
+  przestoju. Gracz płaci całymi monetami, w miarę jak się zbierają.
+- **Kto żyje:** tylko miasta gracza-człowieka. Gracze komputerowi stoją w miejscu.
+
+W teście starszych reguł `single39` przez 10 minut cztery farmy lnu dają 80 ton lnu, a utrzymanie
+miasta kosztuje 920 złota.
+W `Single_01` kontor (15 złota na minutę) i chata drwala (12) kosztują 27 złota na minutę, a chata
+dokłada tonę drewna co 18 sekund.
+`--play-seconds N` przewija czas gry od razu (600 sekund w kilka milisekund).
+
+### Mieszkańcy i sprzedaż
+
+**`Menge` to tony na 100 mieszkańców na minutę.** Tak wychodzą opublikowane liczby, ilu mieszkańców
+zaopatruje jeden budynek: saliny (6 t/min) 3000 pionierów (`Menge` soli 0,2), manufaktura tytoniu
+(2 t/min) 500 osadników (0,4), tkalnia (1,4 t/min) 349 pionierów (0,4), garbarnia (1,67 t/min) 417
+pionierów (0,4), piekarnia (6 t/min) 667 osadników (0,9). Rybak i myśliwy według tych liczb
+wyżywiają mniej więcej pięć razy mniej osób, niż wynikałoby z ich sekund na tonę (15 i 6). Pewnie
+ich czas nie obejmuje drogi do łowiska, więc u nas łowią na razie za szybko.
+
+**Reguły** (`economy.*`; jak gra łączy tabele, nie wiadomo, więc to nasze reguły):
+- **Domy:** dom klasy (jego `PRODTYPE`) mieści `Wohnmax` mieszkańców. Domy scenariusza są pełne
+  na starcie, nowo zbudowane mają jednego mieszkańca.
+- **Sprzedaż:** każdy dom nalicza popyt według `Menge`. Zakupy odbywają się całymi tonami ze
+  wspólnego magazynu miasta, jeśli odpowiedni stragan jest w zasięgu domu. Stragan sprzedaje oba
+  towary wymienione w `WARE`, np. żywność i sól. Domy kupują alkohol z osobnego zapasu karczmy
+  w swoim zasięgu.
+- **Dostawy do karczm:** tragarz chodzi po dostępnym lądzie i mostach, omijając budynki. Wybiera
+  producenta alkoholu w zasięgu karczmy, a gdy nie ma dostępnego producenta z zapasem, idzie do
+  rynku lub kontoru w zasięgu. Pobiera do 2 ton i dodaje je do zapasu karczmy po powrocie.
+  Karczma zleca kolejny kurs, gdy ma najwyżej 2 tony. Po zablokowaniu drogi powrotnej tragarz
+  szuka objazdu lub czeka z ładunkiem na otwarcie przejścia. Widać go na mapie izometrycznej,
+  a panel karczmy pokazuje zapas i przewidywany czas powrotu. Dokładne drzwi wejściowe pozostają
+  w planie. [Poradnik o straganach i karczmach](https://anno-capsu.netlify.app/1503/colony_buildings)
+- **Nastrój:** dla każdej potrzeby liczy się udział popytu zaspokojonego przez pobliskie stragany i
+  karczmy albo dostępność odpowiedniego budynku w zasięgu domu. `THEATER` to `BADEHAUS`, a
+  `PARK` to `PAVILLION` albo `ZIERDE`. Do nastroju liczą się potrzeby z `Force: TRUE`.
+  Udział zaspokojenia potrzeby w 21 krokach
+  (co 5%) wybiera wartość z `NahrungTab` dla żywności, `BedarfTab` dla średniej pozostałych
+  towarów i `InfraTab` dla budynków. Nastrój klasy to najgorsza z trzech wartości (od −2 do 2).
+- **Przyrost:** `VermehrTab[nastrój + 2]` mieszkańców na minutę wprowadza się do domu albo z niego
+  wyprowadza (pionierzy od −0,25 do +0,5, pusty dom zapełnia się więc w około 16 minut).
+- **Dochody:** za każdą sprzedaną tonę gracz dostaje cenę bazową `Preis` i sumę pasujących premii
+  klimatycznych `Bonus` z `BGruppen.dat`. Wpływ `PreisLevel` wymaga dalszego sprawdzenia. Panel
+  miasta i bilans gracza pokazują sprzedaż z ostatnich 60 sekund gry. Starsze zapisy w wersji 1 i 2
+  odtwarzają dotychczasowe podatki. [Poradnik o cenach](https://anno-capsu.netlify.app/1503/colony_development.html) · [Poradnik o dochodach](https://timhowgego.wordpress.com/anno_1503/started/)
+
+W **Overview** miasta widać mieszkańców każdej klasy, liczbę domów, nastrój i braki.
+Po wybraniu własnego domu przycisk **Household needs** pokazuje zajętość, nastrój, następną klasę
+i warunki awansu, w tym brakujące materiały. Kolumna **City %** podaje udział zaspokojenia
+potrzeby używany przez symulację dla całego miasta. Kolumna **Local** sprawdza, czy budynek
+usługowy obsługuje konkretny dom. Gwiazdka oznacza potrzebę liczoną przy awansie.
+
+Bilans gracza pokazuje stan skarbca, stawkę utrzymania i faktyczne przepływy z ostatnich 60 sekund
+gry (lub odkąd gra ruszyła). Wynik operacyjny uwzględnia dochód mieszkańców i pobrane utrzymanie.
+Przepływ uwzględnia również zakupy i sprzedaż u kupca. Budowa i badania są opłacane osobno.
+
+### Awans domów
+
+**Dane:** kolejność klas i potrzeby potrzebne tylko do awansu (`Force: FALSE`) są w `BGruppen.dat`.
+Kupcy mają `NoUpgrade` (arystokratów się buduje), a pionierzy `NoDowngrade`. Wszystkie domy mają
+4×4 pola. Koszt awansu pochodzi z opublikowanych danych gry: pionier → osadnik 1 narzędzie i 4
+drewna, osadnik → mieszczanin 2 narzędzia, 2 drewna i 4 cegły, mieszczanin → kupiec 5 narzędzi,
+5 drewna i 4 cegły. Lista identyfikatorów w `PROD3` domu to nie domy docelowe, tylko krzaki i
+rośliny ogródka („BuschSued05”, „OhrenKaktus01”).
+
+**Reguły** (nasze):
+- **Warunki:** dom awansuje, gdy jest pełny, jego klasa jest co najmniej „happy”, każda potrzeba
+  klasy (także ta do awansu) była zaspokojona przez co najmniej połowę ostatniej minuty, a
+  magazyn miasta ma materiały.
+- **Skutek:** dom zamienia się w dom następnej klasy (który z nich, zależy od pozycji),
+  zachowuje mieszkańców i może urosnąć do nowej pojemności.
+- **Tempo:** w każdym mieście awansuje najwyżej jeden dom na sekundę.
+- **Spadek:** gdy klasa jest „furious” (nastrój −2), mieszkańcy wyprowadzają się; dom, w którym
+  zostało ich nie więcej niż mieści dom klasy niższej, spada do niej (kupiec → mieszczanin →
+  osadnik → pionier; pionierzy mają `NoDowngrade`). Materiały nie wracają. W każdym mieście spada
+  najwyżej jeden dom na sekundę.
+
+W kampanii 4 w ciągu 20 minut awansuje 21 domów pionierów, a w kampanii 3 pięć. Wczytanie zapisu z
+20-minutowym czekaniem daje tę samą mapę co gra.
+
+### Panel boczny
+
+Wszystkie elementy pochodzą z `ToolGfx/Fenster.tex` (nazwy z `Fenster.inc`):
+- **Zakładki** `MAINTAB` (61×63): budowa, gracz, info, opcje; najpierw cztery szare, potem cztery
+  kolorowe (aktywne).
+- **Deska z tytułem** `PLANKEGROSS` (241×48), a pod nią tło strony `VIEWINFOPIONIERMAIN_BK` (szkic
+  miasta).
+- **Kategorie budowy** `VIEWBAUTAB` (42×46): osiem par (szara, kolorowa) w kolejności zakładek menu:
+  budynki publiczne, drogi, farmy, warsztaty, wybrzeże (Neptun), kopalnie, wojsko, ozdoby (tych
+  jeszcze nie ma).
+- **„?”** `NO_KLICK` (50×50, dwa stany) zastępuje ikonę budynku, na który żadne miasto gracza nie ma
+  jeszcze mieszkańców, jak w grze. Najechanie pokazuje nazwę i wymaganie („needs 30 settlers (12 now)”).
+- **Bilans gracza w starszych zapisach** `SPIELER_BILANZ_BK`: wiersze mieszkańców, podatków, utrzymania, sprzedaży,
+  zakupów, wojska i salda. Ramki wierszy zmierzyłem na obrazku (góra 18, 48, 78, 108, 138, 168 i 228,
+  prawa krawędź 237). Liczby są na minutę według ostatniej sekundy gry; sprzedaż i zakupy dotyczą
+  ostatnich wizyt kupca, a wojsko to na razie 0.
+- **Opcje:** zapis (F5), wczytanie (F9), pauza, tempo ×1/×2/×4/×8, powrót do menu.
+
+Rama była dotąd rysowana w całkowitej wielokrotności 1024×768, więc w większym oknie zostawała mała.
+Teraz skala to mniejszy ze stosunków szerokość/1024 i wysokość/768 (z wygładzaniem), czyli proporcje
+są te same co w grze w 1024×768.
+
+### Budynki odblokowywane progami mieszkańców
+
+**Dane:** każdy budynek w `Anlagen.dat` ma `INFRAMIN` (np. `INFRA_STUFE_2A`), a sekcja
+`[BAUSTUFEN]` w `BGruppen.dat` podaje dla każdego progu klasę i liczbę mieszkańców:
+`Stufe: INFRA_STUFE_2A, 1, 25` to 25 osadników (klasa 1) lub wyższych. `INFRA_EVER` (0, 0) jest
+dostępny zawsze.
+
+**Reguła:** wystarczy, że jedno miasto gracza osiągnie próg mieszkańców danej lub wyższej klasy.
+Odblokowany budynek można postawić na terytorium dowolnego własnego miasta, a materiały pobierane
+są z magazynu miasta, w którym budujemy. Założenie miasta kontorem ma osobne reguły.
+[Poradnik gry, wymagania budowy](https://anno-capsu.netlify.app/1503/colony_buildings)
+
+Menu budowy pokazuje „?” przy zablokowanych budynkach. Podgląd i próba budowy podają próg
+oraz stan pierwszego miasta gracza, np. „needs 25 settlers (12 now)”.
+
+### Zasięg budynków
+
+**Dane:** bajt 17 nagłówka `HEAD` obiektu w `Anlagen.dat` to obszar działania w polach od krawędzi
+budynku: domy, rynki i kościół 24, kaplica i mała karczma 20, rybak 7, myśliwy 8, studnie i farmy
+3–5, wielorybnik 60. To opublikowane wartości „Service Area” (np. dom 23, mała karczma 19, rybak 6,
+wielorybnik 60) z dokładnością do jednego pola. W scenariuszach gry 7600 z 7953 par dom – rynek,
+kaplica lub karczma jego miasta leży w zasięgu domu.
+
+**Reguła** (nasza): potrzeba budynku (karczma, kaplica, ...) jest spełniona w takiej części, w
+jakiej części domów, które jej potrzebują, budynek tego rodzaju stoi w obszarze działania domu
+(pole bliżej niż zasięg od najbliższego pola domu, w linii prostej). Ta część zastępuje
+dotychczasowe „jest w mieście albo nie” i jak wcześniej uśrednia się przez ostatnią minutę.
+Towary nadal są wspólne dla całego miasta. Przy stawianiu budynku jego obszar działania jest
+lekko podświetlony.
+
+### Handel z kupcem
+
+Reguły są nasze, bo gra ich w plikach nie opisuje:
+- **Ustawienie.** W zakładce **Trade** wybierz towar i kliknij przycisk sprzedaży. Przycisk
+  przełącza próg po kolei od wyłączonej sprzedaży przez pozostawienie 50 t i 20 t do sprzedaży
+  całego zapasu. W **Stock** ten sam skrót działa po kliknięciu ikony towaru.
+- **Kupiec:** co 5 minut gry wolny kupiec odwiedza każde miasto gracza z kontorem. Kupuje nadwyżkę
+  ponad ilość do zostawienia, najwyżej 30 t każdego towaru, po cenie z `[WAREN]` w `BGruppen.dat`.
+  Panel miasta pokazuje jego ostatnią wizytę.
+- **Zakup.** Przycisk zakupu w **Trade** oraz prawy przycisk na ikonie w **Stock** przełączają
+  uzupełnianie zapasu między wyłączeniem, 20 t i 50 t.
+  Kupiec dowozi to, czego brakuje do tej ilości, najwyżej 30 t każdego towaru na wizytę, za 5/4
+  ceny (żeby kupowanie i sprzedawanie tego samego towaru nic nie dawało), i tyle, ile złota gracza
+  starczy. Towar jest albo kupowany, albo sprzedawany: jedno ustawienie wyłącza drugie.
+- **Listy** obejmują także towary o zerowym stanie, które można zamówić. W cudzym mieście **Trade**
+  pokazuje oferty zapisane w scenariuszu. Listy przewija się również przyciskami pod tabelą.
+- **Zapis gry:** ustawienia to akcje `sell <miasto> <towar> <ile zostawić>` i `buy <miasto> <towar>
+  <do ilu>` (−1: koniec), więc wczytanie gry je odtwarza.
+
+W kampanii 7 Hypatia, sprzedając sól kamienną ponad 50 t i tkaniny ponad 20 t, dostaje przy
+pierwszej wizycie 1540 złota za 50 t. Kupując olej do lamp i tkaniny jedwabne do 50 t, płaci
+6420 złota za 60 t. Kupcy zjadają jednak 9 t jedwabiu na minutę, więc mimo zakupów po kwadransie
+brakuje im go, a do tego wyrobów tytoniowych, przypraw i tkanin.
+
+### Testy
+
+Testy (`ctest`) korzystają z lokalnej kopii gry, jeśli jest dostępna. Dekodują wszystkie 1212 plików
+`.tex` (5254 tekstury), wczytują wszystkie 464 pliki wysp (443 wyspy i 21 szablonów), sprawdzają na
+nich reguły obrotów i to, że bajt klimatu zgadza się z folderem. Wczytują też indeks `Anlagen.dat`,
+dekodują wszystkie sprite'y zoomu 2 i sprawdzają, czy każdy obiekt z wysp Nord istnieje, a w
+zestawach grafik: palety, pełne obroty animacji i długość wierszy cieni. Wczytują
+wszystkie 55 scenariuszy (669 wysp wbudowanych, 360 linków) i sprawdzają, czy wyspy się nie nakładają,
+a ich obiekty istnieją w `Anlagen.dat`. Wczytują wszystkie 31 czcionek i sprawdzają nazwy grafik ramy ekranu oraz liczby ikon towarów w `Fenster.tex`. Sprawdzają tabele i potrzeby pięciu klas z `BGruppen.dat` (każda potrzeba to towar z ceną albo istniejący rodzaj budynku) i jednostkę `Menge` na salinie i manufakturze tytoniu. Wczytują wszystkie 368 postaci z `Figuren.dat` i sprawdzają,
+czy każdy statek i żołnierz ze scenariuszy ma swoją postać i leży w świecie. Sprawdzają też miasta:
+wyspę, nazwę, gracza, terytorium (bez nakładania się) oraz to, że budynki i flagi leżą w
+terytoriach, a także 56 towarów z ich nazwami w `Texte.dat`, magazyny miast i ich listy budynków,
+oraz to, że wszystkie 500 narożników murów zgadza się z orientacją świata. Sprawdzają reguły budowy
+(budynki gry w swoich miejscach, co najmniej 90% dozwolonych), dopasowanie menu budowy, tabelę
+elementów dróg na wszystkich polach dróg scenariuszy, reguły brzegu na budynkach przybrzeżnych gry
+(co najmniej 85%), terytorium zakładanego miasta na miastach z jednym kontorem (co najmniej 80%) i
+liczenie brakujących kosztów. Na koniec
+budują w single39 farmę i drogę, burzą jej pole, odtwarzają założenie miasta na wyspie 9 według reguł
+starszych zapisów, puszczają 10 minut czasu gry, zapisują grę, wczytują ją od nowa i porównują
+budynki, złoto, magazyn i nowe
+miasto. Test gospodarki liczy produkcję, przestój przetwórni i utrzymanie co do monety.
+W `Single_01` testy stawiają też rynek główny, sprawdzają przyłączenie pola lądu i jego zwolnienie
+po rozbiórce.
+
+## Struktura
+
+| Folder | Zawartość |
+|---|---|
+| `engine/assets/` | odczyt plików gry: chunki, palety, tekstury, czcionki `.zei`, `.inc`, `Texte.dat`, wyspy, scenariusze, teren, `Anlagen.dat` (bez SDL) |
+| `engine/app/` | gra: wyszukiwanie danych, okno SDL3, menu główne, przeglądarka grafik, przeglądarka map (wyspy i scenariusze), kamera, warstwa obiektów, rama ekranu gry |
+| `tools/a1503-tool/` | narzędzie wiersza poleceń |
+| `tests/` | testy jednostkowe i testy na oryginalnych danych |
+
+## Licencja i znaki towarowe
+
+[GPL-3.0-or-later](../LICENSE)
+
+*Anno* jest znakiem towarowym Ubisoft. Projekt nie jest powiązany z Ubisoft, Max Design ani Sunflowers.

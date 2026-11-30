@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+add_executable(a1503-tool main.cpp)
+target_link_libraries(a1503-tool PRIVATE o1503_assets)
+target_compile_definitions(a1503-tool PRIVATE O1503_VERSION="${PROJECT_VERSION}")
+if(ZLIB_FOUND)
+    target_link_libraries(a1503-tool PRIVATE ZLIB::ZLIB)
+    target_compile_definitions(a1503-tool PRIVATE O1503_HAVE_ZLIB=1)
+endif()
+o1503_warnings(a1503-tool)
+o1503_set_output_dir(a1503-tool)

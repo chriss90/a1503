@@ -1,0 +1,463 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The map viewer: a single island (Scenes/Islands/*.scp) or a scenario's whole world (*.sze) with
+// its terrain (Textures/Felder.tex), relief (HEIGHT) and objects (Anlagen.dat). Isometric or
+// top-down view, camera with mouse and keyboard.
+#pragma once
+
+#include "camera.hpp"
+#include "o1503/assets/bgruppen_file.hpp"
+#include "o1503/assets/construction.hpp"
+#include "o1503/assets/economy.hpp"
+#include "o1503/assets/game.hpp"
+#include "hud.hpp"
+#include "draw.hpp"
+#include "object_layer.hpp"
+#include "o1503/assets/island_file.hpp"
+#include "o1503/assets/scenario_file.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <array>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace o1503::app {
+
+enum class MapSource { Islands, Scenarios };
+
+struct MapViewSettings {
+    bool isometric = true;
+    bool relief = true;
+    bool objects = true;
+    std::optional<float> zoom;    // --zoom
+    std::optional<Point> center;  // --center X,Y (fields)
+    int rotation = 0;             // --turn N: quarter turns of the view
+    std::optional<std::uint64_t> time_ms;  // --time MS: animations stand still at this moment
+    std::optional<std::string> city;       // --city NAME: select this city and look at it
+    std::optional<std::array<int, 3>> build;  // --build TAB,BUTTON,TURN: open the build menu there
+    std::optional<std::filesystem::path> save;  // --save FILE: the savegame (F5/F9, and kept after each action)
+    bool play = false;                          // --game (and Singleplayer): game time runs in scenarios
+    std::optional<int> play_seconds;            // --play-seconds N: run N seconds of game time once loaded
+};
+
+class MapView {
+public:
+    MapView(SDL_Renderer* renderer, SDL_Window* window, const std::filesystem::path& game_folder);
+
+    void configure(const MapViewSettings& settings);
+    // `start_file`: relative to Scenes/Islands (islands) or to the game folder (scenarios).
+    void enter(MapSource source, const std::string& start_file = {});
+    Screen handle(const SDL_Event& event);
+    void draw();
+    // Savegames (see o1503/assets/game.hpp): the player's actions in the open scenario.
+    bool save_game(const std::filesystem::path& file);
+    // Whether game time runs (a game rather than the scenario viewer).
+    void set_playing(bool playing) { settings_.play = playing; }
+    // Singleplayer: the first single player scenario (a file name starting with "single"), as a game.
+    void enter_game();
+    bool load_game(const std::filesystem::path& file);
+    // Moves the picture by (dx, dy) pixels (for --benchmark).
+    void pan(float dx, float dy) { camera_.pan(dx, dy); }
+
+private:
+    void draw_city_names(float ui, float lift);
+    void build_borders();
+    void draw_borders(float ui, float lift);
+    void draw_city_panel(float ui, float top);
+    // The game's screen frame around the map (key U): bars, world map, the city in the side bar.
+    bool hud_active() const { return hud_on_ && hud_.loaded(); }
+    void build_world_map();
+    void draw_hud(float lift);
+    void draw_city_side_panel();
+    std::string class_name(const std::string& people) const;
+    std::string english_classes(std::string text) const;
+    // Whether a city of the player has the inhabitants building `id` needs (cached).
+    bool unlocked(std::uint16_t id);
+    std::map<std::uint16_t, bool> unlocked_;
+    std::pair<std::int64_t, std::size_t> unlocked_stamp_{-1, 0};
+    enum class CityPage { Overview, Warehouse, Trade };
+    CityPage city_page_ = CityPage::Overview;
+    int city_ware_first_ = 0;
+    int city_ware_ = -1;
+    struct SideList {
+        SDL_FRect area, previous, next;
+        float row_height;
+        int rows;
+    };
+    void select_city(int city);
+    bool owns_city(int city) const;
+    bool city_panel_visible() const;
+    bool click_city_panel(float x, float y, bool right);
+    bool scroll_city_panel(float x, float y, int steps);
+    bool change_city_trade(int ware, bool buy);
+    SDL_FRect city_page_tab(CityPage page) const;
+    SideList side_list(float top, float row_height) const;
+    SideList city_ware_list() const;
+    std::vector<int> city_wares() const;
+    void draw_city_overview(const assets::City& city);
+    void draw_city_wares(const assets::City& city);
+    std::string need_label(const std::string& name) const;
+    void draw_building_side_panel();
+    bool house_details_ = false;
+    int house_need_first_ = 0;
+    SDL_FRect house_details_button() const;
+    bool click_house_details(float x, float y);
+    bool scroll_house_details(float x, float y, int steps);
+    SideList house_need_list() const;
+    void draw_house_details(const assets::HouseholdStatus& status, const std::string& title);
+    void draw_production_controls(const assets::AnlageInfo& info, const assets::IslandObject& site);
+    bool click_production_controls(float x, float y);
+    SDL_FRect production_button(int line) const;
+    void draw_paused_production(float lift);
+    // The building whose fields hold the ground under (sx, sy) in map coordinates.
+    struct SelectedBuilding {
+        int island = -1;
+        std::uint16_t id = 0;
+        int x = 0;  // its first field on the island
+        int y = 0;
+        int rotation = 0;
+    };
+    std::optional<SelectedBuilding> building_at(float sx, float sy) const;
+    void refresh_selected_building();
+    void make_building_picture();
+    void hud_click(Hud::Button button);
+    void turn_view(int quarters);
+
+    // Building (key C): the building's footprint follows the mouse; roads can be drawn in a stroke.
+    struct Build {
+        int tab = 0;
+        int button = -1;        // in the tab, -1 none
+        std::uint16_t id = 0;   // the building chosen
+        int rotation = 0;
+        int scroll = 0;         // first visible row of the tab's list
+        bool demolish = false;  // key X: clicks demolish instead
+        bool road = false;
+        bool plant = false;
+    };
+    struct Hover {
+        int island = -1;
+        int x = 0;  // the building's first field on the island
+        int y = 0;
+        int rotation = 0;  // the building's there: the chosen one, or the one facing the sea
+    };
+    struct RoadDrag {
+        Hover start;
+        Hover end;
+        bool alternate_turn = false;
+        assets::RoadLine preview{};
+        std::int64_t preview_second = -1;
+    };
+    struct AreaDrag {
+        Hover start;
+        Hover end;
+        bool moved = false;
+        std::vector<assets::ClearTarget> targets{};
+        assets::PlantArea planting{};
+        std::int64_t preview_second = -1;
+        assets::Footprint area() const;
+    };
+    struct PanelItem {
+        SDL_FRect rect;
+        int tab = -1;     // a tab's icon
+        int button = -1;  // a row of the list
+    };
+    static constexpr int kBuildColumns = 4;
+    struct BuildGrid {
+        float top = 0, tabs_left = 0, tab_w = 0, tab_h = 0, left = 0, cell = 0, gap = 0, info_top = 0;
+        int rows = 1;  // of icons that fit
+    };
+    // The side panel's tabs (MAINTAB, in the game's order) and pages.
+    enum class SideTab { Build, Player, Info, Options };
+    SideTab side_tab_ = SideTab::Info;
+    enum class OptionAction { Save, Load, Saves, Pause, Speed1, Speed2, Speed4, Speed8, Menu };
+    SDL_FRect side_tab_rect(int k) const;
+    float side_content_top() const;
+    void draw_side_page(const char* background, const std::string& title, SDL_Color colour);
+    void draw_side_tabs();
+    void draw_player_page();
+    int selected_research_city() const;
+    SDL_FRect research_button(assets::ResearchTopic topic) const;
+    void draw_research(int city);
+    bool click_research(float x, float y);
+    SDL_FRect warehouse_upgrade_button() const;
+    void draw_warehouse_upgrade(const assets::WarehouseUpgrade& check);
+    bool click_warehouse_upgrade(float x, float y);
+    void draw_options_page();
+    std::vector<std::pair<SDL_FRect, OptionAction>> option_buttons() const;
+    Screen option_clicked(OptionAction action);
+    std::vector<std::pair<SDL_FRect, OptionAction>> status_time_buttons() const;
+    bool click_status_bar(float x, float y);
+    void draw_status_bar(std::string title, const std::string& short_title);
+
+    struct SaveEntry {
+        std::filesystem::path file;
+        std::filesystem::file_time_type modified;
+        std::string detail;
+        bool loadable = false;
+    };
+    struct SaveBrowser {
+        std::vector<SaveEntry> entries;
+        int selected = -1;
+        int first = 0;
+        std::optional<std::string> name;
+        std::string message;
+    };
+    struct SaveLayout {
+        SDL_FRect back, create, prev, next, load;
+        float list_top, row_height;
+        int rows;
+    };
+    std::optional<SaveBrowser> save_browser_;
+    SaveLayout save_layout() const;
+    void refresh_saves();
+    void close_save_browser();
+    void draw_save_browser();
+    bool handle_save_browser(const SDL_Event& event);
+    void store_named_save();
+    bool scenario_available(const std::string& name) const;
+    bool write_save(const std::filesystem::path& file, bool replace);
+    BuildGrid build_grid() const;
+    void draw_founding_hint();
+    void load_build_menu();
+    float draw_wrapped(float x, float y, float width, float scale, SDL_Color colour, const std::string& text) const;
+    float mouse_x_ = -1;  // the mouse in render coordinates
+    float mouse_y_ = -1;
+    void toggle_build();
+    void toggle_demolition();
+    SDL_FRect demolition_button() const;
+    std::vector<PanelItem> build_panel_items() const;
+    void draw_build_panel();
+    void draw_build_ghost(float lift);
+    void update_hover(float mx, float my);
+    void select_build_button(int tab, int button);
+    void place_hovered();
+    void update_road_drag(float x, float y);
+    void finish_road_drag(float x, float y);
+    void update_area_drag(float x, float y);
+    void finish_area_drag(float x, float y);
+    std::optional<Hover> drag_field_at(float x, float y) const;
+    std::optional<Hover> field_at(float mx, float my) const;
+    void update_hover_at_mouse();
+    void after_change(int island, bool territory_changed = false, bool persist = true);
+    std::filesystem::path default_save_path() const;
+    assets::World world() {
+        return assets::World{islands_,  cities_, players_, ware_types_, texts_ ? texts_->section("STAEDTE") : nullptr, &units_,
+                             bgruppen_ ? &*bgruppen_ : nullptr, &object_ids_, &economy_, world_width_, world_height_};
+    }
+    assets::DemolishResult demolish_check_;
+    // Ships: the one selected (index into units_, -1 none), where the units stood a game second
+    // ago (drawn between that and now while sailing).
+    int selected_unit_ = -1;
+    std::vector<assets::Waypoint> units_before_;
+    int unit_at(float mx, float my) const;
+    void draw_ship_page();
+    struct TradeRouteEditor {
+        int unit;
+        assets::ShipTradeOrder draft;
+    };
+    std::optional<TradeRouteEditor> trade_route_editor_;
+    bool owns_selected_ship() const;
+    SDL_FRect ship_route_row(int row) const;
+    void draw_panel_button(SDL_FRect rect, const std::string& label, bool enabled = true, bool active = false);
+    void draw_ship_trade_route(const assets::Unit& unit);
+    bool click_ship_trade_route(float x, float y);
+    bool scroll_ship_trade_route(float x, float y, int direction);
+    void cycle_ship_trade_route(int row, int direction);
+    void apply_ship_trade_route();
+    void draw_sailing_ships(float lift);
+    void draw_collection_carts(float lift);
+    void draw_tavern_porters(float lift);
+    void sail_selected_to(float mx, float my);
+    struct ShipCargoPanel {
+        bool warehouse = false;
+        int first_hold = 0;
+        int first_ware = 0;
+        int dock = -1;
+        int count = 0;
+        std::vector<std::pair<SDL_FRect, int>> transfer_rows;
+        int& first() { return warehouse ? first_ware : first_hold; }
+    };
+    ShipCargoPanel ship_cargo_;
+    bool ship_cargo_visible() const;
+    int ship_cargo_dock();
+    SDL_FRect ship_cargo_tab(bool warehouse) const;
+    SideList ship_cargo_list() const;
+    void scroll_ship_cargo_rows(int delta);
+    bool scroll_ship_cargo(float x, float y, int steps);
+    bool click_ship_trade(float x, float y, bool right);
+    std::vector<assets::Action> actions_;             // the player's actions since the scenario was opened
+    assets::StepReport last_step_;                    // the economy's last second
+    std::set<int> plant_islands_changed_;              // refresh the affected maps once after a frame's ticks
+    std::vector<std::uint16_t> object_ids_;           // all objects (Anlagen.dat and .addon)
+    std::optional<std::filesystem::path> save_path_;  // --save
+    assets::ObjectLookup object_lookup() const;
+    std::optional<Build> build_;
+    std::vector<assets::BuildTab> build_menu_;
+    std::optional<Hover> hover_;
+    assets::PlacementCheck hover_check_;
+    std::uint16_t hover_building_id_ = 0;
+    std::string build_message_;
+    int placed_ = 0;
+    // Where the hovered building would stand: the human player's city that owns its ground (-1
+    // none), and what is missing to pay for it.
+    int hover_city_ = -1;
+    bool hover_founds_ = false;  // a warehouse there founds a city
+    std::string hover_missing_;
+    std::vector<assets::TerritoryBlock> hover_market_territory_;
+    std::vector<assets::IslandObject> hover_bridge_;
+    assets::Costs hover_bridge_cost_{};
+    int human_player() const;  // index into players_ of the human player, -1 none
+    std::optional<RoadDrag> road_drag_;   // left button held with a road selected
+    std::optional<AreaDrag> area_drag_; // left button held for clearing or planting
+    std::optional<std::array<int, 3>> pending_build_;  // --build, applied once the map is loaded
+    // Game time (see o1503/assets/economy.hpp).
+    void tick();
+    void advance_one_second();
+    void log_wait();  // the seconds since the last action, as a wait action
+    assets::Economy economy_;
+    bool paused_ = false;
+    int speed_ = 1;              // game seconds per real second
+    double clock_carry_ = 0;     // game seconds not yet run
+    Uint64 last_tick_ = 0;
+    int unlogged_seconds_ = 0;
+    std::optional<int> pending_play_;  // --play-seconds
+    // World point <-> point on the world map's diamond.
+    MinimapDiamond minimap_diamond() const;
+    SDL_FRect minimap_window() const;
+    SDL_FPoint to_world_map(float wx, float wy) const;
+    std::optional<Point> from_world_map(float sx, float sy, bool clamp_to_edge = false) const;
+    void scroll_at_edges(double seconds);
+    // The city whose territory holds the ground under (sx, sy), or -1.
+    int city_at(float sx, float sy) const;
+    int city_colour(const assets::City& city) const;  // index into assets::kPlayerColours
+
+    struct Slot {
+        float u = 0;  // top-left of the texture in the atlas, 0..1
+        float v = 0;
+    };
+    // A piece of an island's terrain, 32x32 fields: only pieces on the screen are computed and drawn.
+    struct Chunk {
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // world bounds in fields
+        std::vector<SDL_Vertex> vertices;
+        std::vector<float> world;              // per vertex: x, y, height
+        std::vector<int> indices;
+        std::uint64_t generation = 0;          // camera generation the screen positions belong to
+    };
+    // One island's terrain, its chunks in back-to-front order.
+    struct Mesh {
+        int x = 0;  // position in the world
+        int y = 0;
+        int width = 0;
+        int height = 0;
+        std::vector<Chunk> chunks;
+        int island = 0;                // index into islands_
+        // Far away the island is drawn as one picture rendered once (with its objects).
+        TexturePtr impostor;
+        std::string impostor_key;      // view settings the picture was made for
+        float impostor_w = 0;
+        float impostor_h = 0;
+        Point impostor_anchor;         // where the island's middle lies in the picture
+    };
+    struct Files {
+        std::vector<std::filesystem::path> paths;  // relative to `root`
+        std::filesystem::path root;
+        std::size_t current = 0;
+        bool loaded = false;
+    };
+
+    void load_textures();
+    Files& files() { return source_ == MapSource::Islands ? island_files_ : scenario_files_; }
+    void open_current();
+    void step(int delta);
+    void build_meshes();
+    void build_mesh(const assets::Island& island, Mesh& mesh);
+    // Draws a mesh's terrain with `camera`; `cache`: keep the screen positions for the next frame.
+    void draw_terrain(Mesh& mesh, const Camera& camera, float lift, bool cache);
+    void build_impostor(Mesh& mesh, const std::string& key);
+    void fit();
+    void update_screen_size();
+    float lift_per_height() const;
+
+    SDL_Renderer* renderer_;
+    SDL_Window* window_;
+    std::filesystem::path game_folder_;
+    MapSource source_ = MapSource::Islands;
+    Files island_files_;
+    Files scenario_files_;
+    bool textures_loaded_ = false;
+
+    // All Felder.tex textures in one atlas.
+    TexturePtr atlas_;
+    std::map<std::uint16_t, Slot> slots_;
+    float slot_size_ = 0;
+    SDL_FColor sea_color_{0.12f, 0.27f, 0.45f, 1};  // average of the sea texture, for the open world
+
+    std::vector<assets::Island> islands_;
+    std::vector<assets::Unit> units_;
+    std::vector<assets::City> cities_;     // refer to islands_ by index (the embedded islands come first)
+    std::vector<assets::Player> players_;
+    bool names_on_ = true;
+    Hud hud_;
+    bool hud_on_ = true;
+    Hud::Layout layout_;          // valid when hud_active()
+    SDL_FRect map_rect_{};        // where the map is drawn, in render coordinates
+    TexturePtr world_map_;        // one pixel per field
+    int world_map_zoom_ = 1;      // 1, 2, 4: the world map shows 1/zoom of the world, around the view
+    std::optional<SDL_FRect> minimap_drag_window_;  // the visible world region held fixed during a drag
+    std::optional<SelectedBuilding> selected_building_;
+    TexturePtr building_picture_;
+    float building_picture_w_ = 0;
+    float building_picture_h_ = 0;
+    std::optional<assets::BGruppen> bgruppen_;  // prices, house capacities
+    std::map<std::uint16_t, assets::Rgba> mean_colours_;  // of the Felder.tex textures, by id
+    std::vector<int> ware_icon_;  // per ware id: the icon index (Texte.dat order), -1 none
+    // The edges of the cities' territories: field corners (world) and their HEIGHT.
+    struct Border {
+        float x0, y0, h0, x1, y1, h1;
+        int city;
+    };
+    std::vector<Border> borders_;
+    std::size_t borders_cities_ = 0;  // how many cities borders_ was made for
+    bool borders_on_ = true;
+    int selected_city_ = -1;
+    float press_x_ = 0;  // where the mouse button went down: a click selects a city
+    float press_y_ = 0;
+    // What stands in a city: its houses by class, the other buildings by name.
+    struct CitySummary {
+        std::array<int, 5> houses{};  // pioneers, settlers, citizens, merchants, aristocrats
+        std::vector<std::pair<std::string, int>> buildings;  // most first
+        int warehouses = 0;
+        int total = 0;
+    };
+    std::vector<CitySummary> summaries_;  // per city
+    void summarise_cities();
+    std::vector<std::string> ware_names_;
+    std::vector<std::string> ware_types_;  // WARETYPE names (German), by ware id  // of the open scenario, in the installation's language
+    std::optional<assets::TextFile> texts_;
+    std::vector<Mesh> meshes_;
+    int world_width_ = 0;
+    int world_height_ = 0;
+    bool whole_world_ = false;  // scenario: draw the sea of the whole world
+    int substituted_ = 0;
+    int missing_ = 0;
+    std::uint64_t generation_ = 1;
+    Camera drawn_camera_{};
+    float drawn_lift_ = -1;
+
+    std::string info_;
+    std::string error_;
+
+    Camera camera_;
+    MapViewSettings settings_;
+    bool relief_ = true;
+    bool objects_on_ = true;
+    ObjectLayer objects_;
+    float relief_scale_ = 1.0f;
+    bool dragging_ = false;
+};
+
+}  // namespace o1503::app

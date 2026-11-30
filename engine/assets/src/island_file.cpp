@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "o1503/assets/island_file.hpp"
+
+namespace o1503::assets {
+
+namespace {
+
+constexpr int kMaxSize = 1024;
+
+// Copies one HEIGHT or GFXID block into the island's grid.
+template <class T>
+void read_block(const Chunk& chunk, int width, int height, std::vector<T>& grid) {
+    const auto data = chunk.data;
+    const int x0 = read_u16(data, 0);
+    const int y0 = read_u16(data, 2);
+    if (data.size() < 6) throw FormatError(chunk.name + " block too short");
+    const int bw = data[4];
+    const int bh = data[5];
+    if (x0 + bw > width || y0 + bh > height) {
+        throw FormatError(chunk.name + " block at " + std::to_string(x0) + "," + std::to_string(y0) + " lies outside the island");
+    }
+    const std::size_t count = static_cast<std::size_t>(bw) * static_cast<std::size_t>(bh);
+    if (data.size() < 6 + count * sizeof(T)) throw FormatError(chunk.name + " block too short");
+    for (int y = 0; y < bh; ++y) {
+        for (int x = 0; x < bw; ++x) {
+            const std::size_t at = 6 + (static_cast<std::size_t>(y) * static_cast<std::size_t>(bw) + static_cast<std::size_t>(x)) * sizeof(T);
+            const auto index = static_cast<std::size_t>((y0 + y) * width + x0 + x);
+            if constexpr (sizeof(T) == 2) {
+                grid[index] = read_u16(data, at);
+            } else {
+                grid[index] = data[at];
+            }
+        }
+    }
+}
+
+void read_objects(const Chunk& chunk, int width, int height, std::vector<IslandObject>& objects) {
+    const auto data = chunk.data;
+    if (data.size() < 6) throw FormatError(chunk.name + " block too short");
+    const int x0 = read_u16(data, 0);
+    const int y0 = read_u16(data, 2);
+    const int bw = data[4];
+    const int bh = data[5];
+    if ((data.size() - 6) % 6 != 0) throw FormatError(chunk.name + " length is no multiple of 6");
+    for (std::size_t at = 6; at + 6 <= data.size(); at += 6) {
+        const std::uint16_t value = read_u16(data, at);
+        IslandObject object;
+        object.id = static_cast<std::uint16_t>(value & 0x3FFF);
+        object.rotation = value >> 14;
+        object.counter = data[at + 2];
+        object.height = data[at + 3];
+        const int bx = data[at + 4];
+        const int by = data[at + 5];
+        if (bx >= bw || by >= bh || x0 + bx >= width || y0 + by >= height) {
+            throw FormatError(chunk.name + " object outside its block");
+        }
+        object.x = x0 + bx;
+        object.y = y0 + by;
+        objects.push_back(object);
+    }
+}
+
+}  // namespace
+
+const char* climate_name(int climate) {
+    static constexpr const char* kNames[] = {"Polar", "Tundra", "Nord", "Praerie", "Dschungel", "Steppe"};
+    return climate >= 0 && climate < 6 ? kNames[climate] : "?";
+}
+
+namespace {
+
+Island fill_island(Island island, const std::vector<Chunk>& parts) {
+    if (island.width <= 0 || island.height <= 0 || island.width > kMaxSize || island.height > kMaxSize) {
+        throw FormatError("implausible island size " + std::to_string(island.width) + "x" + std::to_string(island.height));
+    }
+    const auto cells = static_cast<std::size_t>(island.width) * static_cast<std::size_t>(island.height);
+    island.gfx.assign(cells, 0);
+    island.heights.assign(cells, 0);
+    for (const auto& chunk : parts) {
+        if (chunk.name == "GFXID") {
+            read_block(chunk, island.width, island.height, island.gfx);
+        } else if (chunk.name == "HEIGHT") {
+            read_block(chunk, island.width, island.height, island.heights);
+        } else if (chunk.name == "GELAENDE") {
+            read_objects(chunk, island.width, island.height, island.objects);
+        } else if (chunk.name == "PROD2") {
+            read_objects(chunk, island.width, island.height, island.buildings);
+        } else if (chunk.name == "HIRSCH") {
+            for (std::size_t at = 0; at + 8 <= chunk.data.size(); at += 8) {
+                const int x = read_u16(chunk.data, at);
+                const int y = read_u16(chunk.data, at + 2);
+                if (x >= island.width || y >= island.height) continue;
+                island.wildlife.push_back({x, y, read_u16(chunk.data, at + 4), read_u16(chunk.data, at + 6)});
+            }
+        } else if (chunk.name == "INFO" && !chunk.data.empty()) {
+            island.climate = chunk.data[0];
+        }
+    }
+    return island;
+}
+
+}  // namespace
+
+Island parse_insel5(const Chunk& insel) {
+    if (insel.data.size() < 12) throw FormatError("INSEL5 too short");
+    Island island;
+    island.format = "INSEL5";
+    island.x = read_u16(insel.data, 0);
+    island.y = read_u16(insel.data, 2);
+    island.width = read_u16(insel.data, 4);
+    island.height = read_u16(insel.data, 6);
+    island.number = read_u32(insel.data, 8);
+    return fill_island(std::move(island), parse_chunks_lenient(insel.data.subspan(12), insel.offset + kChunkHeaderSize + 12));
+}
+
+Island parse_island(Bytes bytes) {
+    const auto top = parse_chunks_lenient(bytes);
+    const Chunk* root = find_root(top);
+    if (!root) throw FormatError("no ANNO chunk");
+    const auto level1 = parse_chunks_lenient(root->data, root->offset + kChunkHeaderSize);
+
+    if (const Chunk* insel = find(level1, "INSEL5")) return parse_insel5(*insel);
+    if (const Chunk* old = find(level1, "INSEL4")) {
+        Island island;
+        island.format = "INSEL4";
+        island.width = read_u16(old->data, 0);
+        island.height = read_u16(old->data, 2);
+        return fill_island(std::move(island), level1);
+    }
+    throw FormatError("no INSEL5 or INSEL4 chunk");
+}
+
+Island load_island(const std::filesystem::path& path) {
+    const auto bytes = read_file(path);
+    try {
+        return parse_island(bytes);
+    } catch (const FormatError& error) {
+        throw FormatError(path.string() + ": " + error.what());
+    }
+}
+
+}  // namespace o1503::assets
