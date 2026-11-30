@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "map_view.hpp"
 
-#include "o1503/assets/ships.hpp"
+#include "a1503/assets/ships.hpp"
 
 #include <algorithm>
 
-namespace o1503::app {
+namespace a1503::app {
 
 namespace {
 
@@ -197,4 +197,4 @@ void MapView::apply_ship_trade_route() {
     if (save_path_) save_game(*save_path_);
 }
 
-}  // namespace o1503::app
+}  // namespace a1503::app

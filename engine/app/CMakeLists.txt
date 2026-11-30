@@ -12,17 +12,17 @@ add_executable(a1503 WIN32 MACOSX_BUNDLE
     src/settlement_panels.cpp
     src/hud.cpp
     src/object_layer.cpp)
-target_link_libraries(a1503 PRIVATE o1503_assets SDL3::SDL3)
-target_compile_definitions(a1503 PRIVATE O1503_VERSION="${PROJECT_VERSION}")
-o1503_warnings(a1503)
-o1503_set_output_dir(a1503)
+target_link_libraries(a1503 PRIVATE a1503_assets SDL3::SDL3)
+target_compile_definitions(a1503 PRIVATE A1503_VERSION="${PROJECT_VERSION}")
+a1503_warnings(a1503)
+a1503_set_output_dir(a1503)
 
 if(APPLE)
     set_target_properties(a1503 PROPERTIES
         OUTPUT_NAME a1503
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
         MACOSX_BUNDLE_BUNDLE_NAME a1503
-        MACOSX_BUNDLE_GUI_IDENTIFIER org.open1503.Open1503
+        MACOSX_BUNDLE_GUI_IDENTIFIER org.a1503.a1503
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
 endif()

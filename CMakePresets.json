@@ -22,7 +22,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "O1503_OUTPUT_DIR": "${sourceDir}/bin"
+        "A1503_OUTPUT_DIR": "${sourceDir}/bin"
       }
     }
   ],

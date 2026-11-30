@@ -13,12 +13,12 @@
 //     scenarios: 2 to 8). Unloading takes from its holds into the stock.
 #pragma once
 
-#include "o1503/assets/game.hpp"
+#include "a1503/assets/game.hpp"
 
 #include <optional>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 constexpr float kShipSpeed = 2.0f;         // fields per second of game time
 constexpr float kFoundingDistance = 16.0f;  // fields from the warehouse
@@ -60,4 +60,4 @@ bool stop_trade_route(const World& world, int unit);
 // Service anchored ships after movement. Returns whether any ship began a leg.
 bool service_trade_routes(const World& world, const ObjectLookup& lookup);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

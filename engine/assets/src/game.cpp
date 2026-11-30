@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/game.hpp"
+#include "a1503/assets/game.hpp"
 
-#include "o1503/assets/ships.hpp"
+#include "a1503/assets/ships.hpp"
 
-#include "o1503/assets/chunk_file.hpp"
-#include "o1503/assets/bgruppen_file.hpp"
-#include "o1503/assets/economy.hpp"
+#include "a1503/assets/chunk_file.hpp"
+#include "a1503/assets/bgruppen_file.hpp"
+#include "a1503/assets/economy.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -15,7 +15,7 @@
 #include <set>
 #include <sstream>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 int human_player(const std::vector<Player>& players) {
     for (std::size_t i = 0; i < players.size(); ++i) {
@@ -825,7 +825,7 @@ bool set_buying(const World& world, int city, int ware, int up_to) {
 
 std::string format_savegame(const std::string& scenario, const std::vector<Action>& actions, EconomyRules economy_rules) {
     std::ostringstream out;
-    out << "open1503-save " << static_cast<int>(economy_rules) << "\n";
+    out << "a1503-save " << static_cast<int>(economy_rules) << "\n";
     out << "scenario " << scenario << "\n";
     for (const auto& a : actions) {
         if (a.kind == Action::Kind::Build || a.kind == Action::Kind::Found || a.kind == Action::Kind::Market) {
@@ -868,7 +868,7 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
     std::string line;
     if (!std::getline(in, line)) throw FormatError("not an a1503 savegame");
     if (!line.empty() && line.back() == '\r') line.pop_back();
-    constexpr std::string_view prefix = "open1503-save ";
+    constexpr std::string_view prefix = "a1503-save ";
     if (!line.starts_with(prefix) || line.size() == prefix.size() || line[prefix.size()] == '0') {
         throw FormatError("not an a1503 savegame");
     }
@@ -1202,4 +1202,4 @@ std::size_t replay(const World& scenario, const ObjectLookup& lookup, const std:
     return done;
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

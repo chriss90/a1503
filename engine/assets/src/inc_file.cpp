@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/inc_file.hpp"
+#include "a1503/assets/inc_file.hpp"
 
 #include <charconv>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 std::vector<IncEntry> parse_inc(Bytes bytes) {
     const auto top = parse_chunks(bytes);
@@ -42,4 +42,4 @@ std::vector<IncEntry> load_inc(const std::filesystem::path& path) {
     }
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

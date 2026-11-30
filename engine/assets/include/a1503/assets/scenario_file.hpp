@@ -53,8 +53,8 @@
 // Checked on all 55 scenarios of the game: every island lies inside the world, none overlap.
 #pragma once
 
-#include "o1503/assets/island_file.hpp"
-#include "o1503/assets/text_file.hpp"
+#include "a1503/assets/island_file.hpp"
+#include "a1503/assets/text_file.hpp"
 
 #include <array>
 #include <cstdint>
@@ -64,7 +64,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 struct IslandLink {
     int x = 0;
@@ -249,4 +249,4 @@ Scenario load_scenario(const std::filesystem::path& path);
 // d_128x128_dummy.scp" -> "dschungel"). Empty if the path has no folder.
 std::string link_climate_folder(const IslandLink& link);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

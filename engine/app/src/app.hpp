@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace o1503::app {
+namespace a1503::app {
 
 struct Options {
     std::optional<std::filesystem::path> data_folder;  // --data
@@ -40,4 +40,4 @@ struct Options {
 int run(const Options& options);
 std::filesystem::path user_data_folder();
 
-}  // namespace o1503::app
+}  // namespace a1503::app

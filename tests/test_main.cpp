@@ -2,21 +2,21 @@
 // Unit tests, and tests against the original data when A1503_DATA names the game folder.
 #include "camera.hpp"
 #include "game_folder.hpp"
-#include "o1503/assets/anlagen_file.hpp"
-#include "o1503/assets/bgruppen_file.hpp"
-#include "o1503/assets/chunk_file.hpp"
-#include "o1503/assets/construction.hpp"
-#include "o1503/assets/economy.hpp"
-#include "o1503/assets/ships.hpp"
-#include "o1503/assets/game.hpp"
-#include "o1503/assets/figuren_file.hpp"
-#include "o1503/assets/font_file.hpp"
-#include "o1503/assets/gfx_file.hpp"
-#include "o1503/assets/inc_file.hpp"
-#include "o1503/assets/island_file.hpp"
-#include "o1503/assets/scenario_file.hpp"
-#include "o1503/assets/terrain.hpp"
-#include "o1503/assets/text_file.hpp"
+#include "a1503/assets/anlagen_file.hpp"
+#include "a1503/assets/bgruppen_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
+#include "a1503/assets/construction.hpp"
+#include "a1503/assets/economy.hpp"
+#include "a1503/assets/ships.hpp"
+#include "a1503/assets/game.hpp"
+#include "a1503/assets/figuren_file.hpp"
+#include "a1503/assets/font_file.hpp"
+#include "a1503/assets/gfx_file.hpp"
+#include "a1503/assets/inc_file.hpp"
+#include "a1503/assets/island_file.hpp"
+#include "a1503/assets/scenario_file.hpp"
+#include "a1503/assets/terrain.hpp"
+#include "a1503/assets/text_file.hpp"
 
 #include <bit>
 #include <cmath>
@@ -32,7 +32,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using namespace o1503::assets;
+using namespace a1503::assets;
 
 namespace {
 
@@ -196,21 +196,21 @@ void test_text() {
 }
 
 void test_game_folder() {
-    const fs::path root = fs::temp_directory_path() / "o1503_test_folder";
+    const fs::path root = fs::temp_directory_path() / "a1503_test_folder";
     fs::remove_all(root);
     const fs::path game = root / "Anno 1503 - History Edition";
     fs::create_directories(game / "ToolGfx");
     fs::create_directories(root / "bin" / "a1503.app" / "Contents" / "Resources");
     std::ofstream(game / "ToolGfx" / "Startup.tex") << "x";
 
-    using o1503::app::FolderSearch;
+    using a1503::app::FolderSearch;
     FolderSearch search;
     search.executable_dir = root / "bin" / "a1503.app" / "Contents" / "Resources";
-    const auto found = o1503::app::find_game_folder(search);
+    const auto found = a1503::app::find_game_folder(search);
     CHECK(found && fs::equivalent(*found, game));
 
     search.command_line = root / "elsewhere";  // an explicit folder is never replaced by a guess
-    CHECK(!o1503::app::find_game_folder(search));
+    CHECK(!a1503::app::find_game_folder(search));
     fs::remove_all(root);
 }
 
@@ -293,8 +293,8 @@ void test_island() {
 bool near(float a, float b, float eps = 1e-3f) { return std::fabs(a - b) <= eps; }
 
 void test_camera() {
-    using o1503::app::Camera;
-    using o1503::app::Point;
+    using a1503::app::Camera;
+    using a1503::app::Point;
     for (const bool iso : {true, false}) {
         Camera cam;
         cam.isometric = iso;
@@ -367,9 +367,9 @@ void test_camera() {
 }
 
 void test_map_navigation() {
-    using o1503::app::MinimapDiamond;
-    using o1503::app::Point;
-    using o1503::app::edge_scroll_vector;
+    using a1503::app::MinimapDiamond;
+    using a1503::app::Point;
+    using a1503::app::edge_scroll_vector;
     // The parchment's two triangles aren't a parallelogram. Match their corners and shared diagonal.
     const MinimapDiamond diamond{{{{110, 11}, {245, 75}, {110, 138}, {-20, 75}}}};
     for (const auto uv : {Point{0, 0}, Point{1, 0}, Point{0, 1}, Point{1, 1}, Point{0.5f, 0.5f},
@@ -994,7 +994,7 @@ void test_clear_area() {
     EconomyRules version;
     const auto save = format_savegame("test.sze", actions, EconomyRules::Pastures);
     const auto parsed = parse_savegame(save, scenario, &version);
-    CHECK(parsed == actions && version == EconomyRules::Pastures && save.starts_with("open1503-save 10\n"));
+    CHECK(parsed == actions && version == EconomyRules::Pastures && save.starts_with("a1503-save 10\n"));
     CHECK(replay(restored, lookup, {}, parsed) == 2 && original_islands[0].objects.size() == 3 &&
           original_islands[0].buildings.size() == 1 && original_players[0].money == 100);
 }
@@ -1297,8 +1297,8 @@ void test_stone_bridge_research() {
     const auto weaving_save = format_savegame("test.sze", with_weaving, weaving.economy_rules);
     EconomyRules restored_rules;
     const auto restored_weaving = parse_savegame(weaving_save, scenario, &restored_rules);
-    CHECK(weaving_save.starts_with("open1503-save 12\n") && restored_rules == weaving.economy_rules && restored_weaving == with_weaving);
-    CHECK(throws<FormatError>([&] { parse_savegame("open1503-save 11\nscenario test.sze\nresearch_weaving_mill 0\n", scenario); }));
+    CHECK(weaving_save.starts_with("a1503-save 12\n") && restored_rules == weaving.economy_rules && restored_weaving == with_weaving);
+    CHECK(throws<FormatError>([&] { parse_savegame("a1503-save 11\nscenario test.sze\nresearch_weaving_mill 0\n", scenario); }));
     CHECK(replay(weaving_world, lookup, mill_ids, {build_mill}, &weaving) == 0);
     CHECK(replay(weaving_world, lookup, mill_ids, restored_weaving, &weaving) == restored_weaving.size());
     CHECK(!weaving.research(weaving_topic).complete && weaving.research(weaving_topic).seconds_left == 35);
@@ -1362,7 +1362,7 @@ void test_founding() {
     CHECK(!build(world, lookup, {1302}, 1302, 0, 20, 28, 0).ok());
     CHECK(cities.size() == 2 && players[0].money == 1000 && cities[0].stock[1] == 10);
     std::string scenario;
-    const auto old = parse_savegame("open1503-save 1\nscenario test.sze\nbuild 0 1302 20 28 0\n", scenario);
+    const auto old = parse_savegame("a1503-save 1\nscenario test.sze\nbuild 0 1302 20 28 0\n", scenario);
     CHECK(replay(world, lookup, {1302}, old) == 1 && cities.size() == 3);
     const City& city = cities.back();
     CHECK(city.name == "Beta" && city.player == 0 && city.number == 1 && city.island == 0 && city.x == 120 && city.y == 228);
@@ -1726,12 +1726,12 @@ void test_market_supply() {
     Economy replay_economy;
     const auto saved = format_savegame("test.sze", history, economy.economy_rules);
     const auto actions = parse_savegame(saved, scenario, &replay_economy.economy_rules);
-    CHECK(saved.starts_with("open1503-save 2\n") && actions == history &&
+    CHECK(saved.starts_with("a1503-save 2\n") && actions == history &&
           replay_economy.economy_rules == EconomyRules::MarketRange);
     CHECK(replay(restored, lookup, {}, actions, &replay_economy) == actions.size());
     CHECK(saved_cities[0].stock == cities[0].stock && saved_islands[0].buildings[0].local_stock == island.buildings[0].local_stock);
     Economy old_economy;
-    const auto old_actions = parse_savegame("open1503-save 1\r\nscenario test.sze\r\nwait 2\r\n", scenario, &old_economy.economy_rules);
+    const auto old_actions = parse_savegame("a1503-save 1\r\nscenario test.sze\r\nwait 2\r\n", scenario, &old_economy.economy_rules);
     CHECK(old_economy.economy_rules == EconomyRules::SharedStock && replay(old_world, lookup, {}, old_actions, &old_economy) == 1);
     CHECK(old_cities[0].stock == (std::vector<int>{0, 2, 1}) && old_islands[0].buildings[0].local_stock == 0);
 }
@@ -1806,12 +1806,12 @@ void test_natural_resources() {
     Economy loaded;
     const auto saved = format_savegame("test.sze", history, economy.economy_rules);
     const auto actions = parse_savegame(saved, scenario, &loaded.economy_rules);
-    CHECK(saved.starts_with("open1503-save 4\n") && actions == history && loaded.economy_rules == EconomyRules::NaturalResources);
+    CHECK(saved.starts_with("a1503-save 4\n") && actions == history && loaded.economy_rules == EconomyRules::NaturalResources);
     CHECK(replay(restored, lookup, {}, actions, &loaded) == actions.size());
     CHECK(saved_islands[0].buildings[0].local_stock == 1 && saved_islands[0].buildings[1].local_stock == 2 &&
           saved_islands[0].buildings[2].local_stock == 5 && saved_players[0].money == players[0].money);
     Economy old;
-    const auto old_actions = parse_savegame("open1503-save 3\nscenario test.sze\nwait 2\n", scenario, &old.economy_rules);
+    const auto old_actions = parse_savegame("a1503-save 3\nscenario test.sze\nwait 2\n", scenario, &old.economy_rules);
     CHECK(old.economy_rules == EconomyRules::ResidentSales && replay(restored, lookup, {}, old_actions, &old) == 1);
     CHECK(saved_islands[0].buildings[0].local_stock == 2 && saved_islands[0].buildings[1].local_stock == 3);
 }
@@ -1899,7 +1899,7 @@ void test_crop_growth() {
     Economy loaded;
     const auto save = format_savegame("test.sze", history, economy.economy_rules);
     const auto actions = parse_savegame(save, scenario, &loaded.economy_rules);
-    CHECK(save.starts_with("open1503-save 7\n") && loaded.economy_rules == EconomyRules::CropGrowthAndTaverns);
+    CHECK(save.starts_with("a1503-save 7\n") && loaded.economy_rules == EconomyRules::CropGrowthAndTaverns);
     CHECK(replay(restored, lookup, {}, actions, &loaded) == history.size());
     CHECK(saved_islands[0].buildings[0].local_stock == 2 && saved_islands[0].buildings[1].id == 713);
     Economy old;
@@ -1976,7 +1976,7 @@ void test_harvest_cycles() {
     std::string scenario;
     const auto save = format_savegame("test.sze", actions, economy.economy_rules);
     const auto restored_actions = parse_savegame(save, scenario, &loaded.economy_rules);
-    CHECK(save.starts_with("open1503-save 9\n") && loaded.economy_rules == EconomyRules::HarvestCycles);
+    CHECK(save.starts_with("a1503-save 9\n") && loaded.economy_rules == EconomyRules::HarvestCycles);
     CHECK(replay(restored, lookup, {}, restored_actions, &loaded) == actions.size());
     CHECK(saved_islands[0].objects.empty() && saved_islands[0].buildings[2].local_stock == 4 &&
           saved_islands[0].buildings[3].harvested_tons == 1);
@@ -2150,7 +2150,7 @@ void test_production_controls() {
     std::string scenario;
     const auto save = format_savegame("test.sze", history, economy.economy_rules);
     const auto actions = parse_savegame(save, scenario, &loaded.economy_rules);
-    CHECK(save.starts_with("open1503-save 11\n") && actions == history &&
+    CHECK(save.starts_with("a1503-save 11\n") && actions == history &&
           loaded.economy_rules == EconomyRules::ProductionControls);
     CHECK(replay(restored, lookup, {}, actions, &loaded) == actions.size());
     CHECK(saved_islands[0].buildings[2].local_stock == 1 && saved_islands[0].buildings[3].production == alcohol_only &&
@@ -2220,12 +2220,12 @@ void test_road_collection() {
     std::string scenario;
     const auto saved = format_savegame("test.sze", history, economy.economy_rules);
     const auto actions = parse_savegame(saved, scenario, &loaded.economy_rules);
-    CHECK(saved.starts_with("open1503-save 5\n") && actions == history && loaded.economy_rules == EconomyRules::RoadCollection);
+    CHECK(saved.starts_with("a1503-save 5\n") && actions == history && loaded.economy_rules == EconomyRules::RoadCollection);
     CHECK(replay(restored, lookup, {}, actions, &loaded) == actions.size());
     CHECK(saved_cities[0].stock == cities[0].stock && saved_islands[0].buildings[2].local_stock == 2);
 
     Economy old;
-    const auto previous = parse_savegame("open1503-save 4\nscenario test.sze\nwait 1\n", scenario, &old.economy_rules);
+    const auto previous = parse_savegame("a1503-save 4\nscenario test.sze\nwait 1\n", scenario, &old.economy_rules);
     CHECK(old.economy_rules == EconomyRules::NaturalResources && replay(restored, lookup, {}, previous, &old) == 1);
     CHECK(saved_cities[0].stock[0] > cities[0].stock[0] && saved_cities[0].stock[1] == 2);
 }
@@ -2313,7 +2313,7 @@ void test_collection_carts() {
     std::string scenario;
     const auto save = format_savegame("test.sze", history, economy.economy_rules);
     const auto actions = parse_savegame(save, scenario, &loaded.economy_rules);
-    CHECK(save.starts_with("open1503-save 6\n") && actions == history && loaded.economy_rules == EconomyRules::TimedCollection);
+    CHECK(save.starts_with("a1503-save 6\n") && actions == history && loaded.economy_rules == EconomyRules::TimedCollection);
     CHECK(replay(restored, lookup, {}, actions, &loaded) == actions.size());
     const auto& restored_cart = loaded.collection_carts.at({0, 1, 1});
     CHECK(saved_cities[0].stock == cities[0].stock && saved_islands[0].buildings[2].local_stock == 15 &&
@@ -2439,7 +2439,7 @@ void test_tavern_deliveries() {
     std::string scenario_name;
     const auto save = format_savegame("test.sze", history, economy.economy_rules);
     const auto actions = parse_savegame(save, scenario_name, &loaded.economy_rules);
-    CHECK(save.starts_with("open1503-save 8\n") && loaded.economy_rules == EconomyRules::TavernDeliveries);
+    CHECK(save.starts_with("a1503-save 8\n") && loaded.economy_rules == EconomyRules::TavernDeliveries);
     CHECK(replay(restored, lookup, {}, actions, &loaded) == history.size());
     const auto& restored_porter = loaded.tavern_deliveries.at({0, 1, 1, 1335});
     CHECK(restored_porter.waiting && restored_porter.route == porter().route && restored_porter.cargo == 2);
@@ -2531,7 +2531,7 @@ void test_resident_sales() {
     std::string scenario;
     const auto saved = format_savegame("test.sze", history, economy.economy_rules);
     const auto actions = parse_savegame(saved, scenario, &replay_economy.economy_rules);
-    CHECK(saved.starts_with("open1503-save 3\n") && actions == history &&
+    CHECK(saved.starts_with("a1503-save 3\n") && actions == history &&
           replay_economy.economy_rules == EconomyRules::ResidentSales);
     StepReport replay_report;
     CHECK(replay(restored, lookup, {}, actions, &replay_economy, &replay_report) == actions.size());
@@ -2539,7 +2539,7 @@ void test_resident_sales() {
     CHECK(saved_cities[0].stock == cities[0].stock && saved_players[0].money == players[0].money &&
           replay_economy.resident_sales.at(0).last_minute == 0);
     Economy old_economy;
-    const auto old = parse_savegame("open1503-save 2\nscenario test.sze\nwait 61\n", scenario, &old_economy.economy_rules);
+    const auto old = parse_savegame("a1503-save 2\nscenario test.sze\nwait 61\n", scenario, &old_economy.economy_rules);
     CHECK(old_economy.economy_rules == EconomyRules::MarketRange && replay(old_world, lookup, {}, old, &old_economy) == 1);
     CHECK(old_economy.resident_sales.empty() && old_players[0].money > 300 &&
           old_cities[0].stock == (std::vector<int>{0, 0, 0, 2}));
@@ -2902,7 +2902,7 @@ void test_savegame_text() {
     const auto back = parse_savegame(text, scenario);
     CHECK(scenario == "Languages/Eng/Scenes/x.sze" && back == actions);
     CHECK(throws<FormatError>([&] { parse_savegame("hello\n", scenario); }));
-    CHECK(throws<FormatError>([&] { parse_savegame("open1503-save 1\nscenario a\nbuild 1 2\n", scenario); }));
+    CHECK(throws<FormatError>([&] { parse_savegame("a1503-save 1\nscenario a\nbuild 1 2\n", scenario); }));
 }
 
 void test_ship_trade_routes() {
@@ -2974,7 +2974,7 @@ void test_ship_trade_routes() {
     const auto restored = parse_savegame(saved, scenario);
     CHECK(restored == (std::vector<Action>{start, wait}) && scenario == "ports.sze");
     CHECK(parse_savegame(format_savegame("ports.sze", {stop}), scenario).at(0) == stop);
-    CHECK(throws<FormatError>([&] { parse_savegame("open1503-save 11\nscenario ports.sze\nship_trade 0 0 1 1 51\n", scenario); }));
+    CHECK(throws<FormatError>([&] { parse_savegame("a1503-save 11\nscenario ports.sze\nship_trade 0 0 1 1 51\n", scenario); }));
     auto replay_islands = initial_islands;
     auto replay_cities = initial_cities;
     auto replay_ships = initial_ships;
@@ -3012,7 +3012,7 @@ void test_original_data() {
         return;
     }
     const fs::path game = env;
-    CHECK(o1503::app::is_game_folder(game));
+    CHECK(a1503::app::is_game_folder(game));
 
     const auto startup = GfxFile::load(game / "ToolGfx" / "Startup.tex");
     CHECK(startup.find_by_size(800, 600).has_value());
@@ -3036,7 +3036,7 @@ void test_original_data() {
     std::cout << "original data: " << files << " .tex files, " << textures << " textures decoded\n";
     CHECK(files > 0);
 
-    const auto texts = TextFile::load(o1503::app::texts_file(game));
+    const auto texts = TextFile::load(a1503::app::texts_file(game));
     CHECK(texts.section("STARTUP:SPLASH") != nullptr);
 
     // Every island loads, and the 6x6 cell grid with its rotations holds: neighbouring fields of the

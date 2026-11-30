@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/construction.hpp"
+#include "a1503/assets/construction.hpp"
 
 #include <algorithm>
 #include <charconv>
 #include <cctype>
 #include <map>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 namespace {
 
@@ -518,4 +518,4 @@ std::string missing_for(const Costs& c, std::int64_t gold, const std::vector<int
     return out;
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

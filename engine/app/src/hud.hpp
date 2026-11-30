@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::app {
+namespace a1503::app {
 
 
 class Hud {
@@ -94,4 +94,4 @@ private:
     std::map<std::string, std::vector<std::array<const Entry*, 3>>> build_icons_;
 };
 
-}  // namespace o1503::app
+}  // namespace a1503::app

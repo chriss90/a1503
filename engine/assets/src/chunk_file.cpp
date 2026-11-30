@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/chunk_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
 
 #include <fstream>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 bool is_chunk_name(Bytes bytes) {
     if (bytes.size() < 12) return false;
@@ -107,4 +107,4 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
     return bytes;
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

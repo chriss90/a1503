@@ -9,7 +9,7 @@
 #include <limits>
 #include <optional>
 
-namespace o1503::app {
+namespace a1503::app {
 
 struct Point {
     float x = 0;
@@ -151,4 +151,4 @@ struct Camera {
     }
 };
 
-}  // namespace o1503::app
+}  // namespace a1503::app

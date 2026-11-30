@@ -3,7 +3,7 @@
 
 #include <system_error>
 
-namespace o1503::app {
+namespace a1503::app {
 
 namespace fs = std::filesystem;
 
@@ -64,4 +64,4 @@ fs::path texts_file(const fs::path& game_folder) {
     return game_folder / "Texte.dat";
 }
 
-}  // namespace o1503::app
+}  // namespace a1503::app

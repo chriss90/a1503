@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 using Bytes = std::span<const std::uint8_t>;
 
@@ -64,4 +64,4 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& path);
 std::uint16_t read_u16(Bytes bytes, std::size_t offset);
 std::uint32_t read_u32(Bytes bytes, std::size_t offset);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

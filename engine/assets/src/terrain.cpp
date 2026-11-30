@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/terrain.hpp"
+#include "a1503/assets/terrain.hpp"
 
 #include <algorithm>
 #include <map>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 TerrainCell decode_gfx(std::uint16_t gfx) {
     TerrainCell cell;
@@ -112,4 +112,4 @@ RgbaImage render_top_down(const Island& island, const GfxFile& felder, int tile)
     return image;
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

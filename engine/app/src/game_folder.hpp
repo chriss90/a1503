@@ -7,10 +7,9 @@
 #include <optional>
 #include <vector>
 
-namespace o1503::app {
+namespace a1503::app {
 
 inline constexpr const char* kDataEnvVar = "A1503_DATA";
-inline constexpr const char* kLegacyDataEnvVar = "OPEN1503_DATA";
 
 // True if `folder` holds the files a1503 needs (ToolGfx/Startup.tex).
 bool is_game_folder(const std::filesystem::path& folder);
@@ -33,4 +32,4 @@ std::optional<std::filesystem::path> find_game_folder(const FolderSearch& search
 // The texts in the installed language (Languages/Texte.dat), else the German original (Texte.dat).
 std::filesystem::path texts_file(const std::filesystem::path& game_folder);
 
-}  // namespace o1503::app
+}  // namespace a1503::app

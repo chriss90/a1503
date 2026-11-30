@@ -2,7 +2,7 @@
 // Small drawing helpers shared by the screens.
 #pragma once
 
-#include "o1503/assets/gfx_file.hpp"
+#include "a1503/assets/gfx_file.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -10,7 +10,7 @@
 #include <memory>
 #include <string>
 
-namespace o1503::app {
+namespace a1503::app {
 
 enum class Screen { Menu, Viewer, Island, Scenario, Game, Quit };
 
@@ -46,4 +46,4 @@ inline constexpr SDL_Color kGold{255, 205, 90, 255};
 inline constexpr SDL_Color kGrey{170, 165, 150, 255};
 inline constexpr SDL_Color kRed{255, 120, 100, 255};
 
-}  // namespace o1503::app
+}  // namespace a1503::app

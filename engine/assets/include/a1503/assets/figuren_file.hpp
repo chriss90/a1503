@@ -18,7 +18,7 @@
 // FigurenHeader.dat is only the first part of this file (its root chunk claims the whole length).
 #pragma once
 
-#include "o1503/assets/anlagen_file.hpp"
+#include "a1503/assets/anlagen_file.hpp"
 
 #include <array>
 #include <filesystem>
@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 struct FigureAnimation {
     int action = 0;
@@ -71,4 +71,4 @@ private:
     std::array<std::uint64_t, kAnlagenZoomLevels> block_size_{};
 };
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

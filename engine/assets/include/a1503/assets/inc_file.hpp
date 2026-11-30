@@ -3,14 +3,14 @@
 // "name,texture id", e.g. "image001.pcx,1". They name the textures of the .tex file.
 #pragma once
 
-#include "o1503/assets/chunk_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
 
 #include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 struct IncEntry {
     std::string name;
@@ -20,4 +20,4 @@ struct IncEntry {
 std::vector<IncEntry> parse_inc(Bytes bytes);
 std::vector<IncEntry> load_inc(const std::filesystem::path& path);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

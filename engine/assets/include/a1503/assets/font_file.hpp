@@ -16,14 +16,14 @@
 // Checked on all 31 fonts of the game.
 #pragma once
 
-#include "o1503/assets/chunk_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
 
 #include <array>
 #include <cstdint>
 #include <filesystem>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 enum FontPixel : std::uint8_t { kFontEmpty = 0, kFontLetter = 1, kFontOutline = 2, kFontShadow = 3 };
 
@@ -47,4 +47,4 @@ struct Font {
 Font parse_font(Bytes bytes);
 Font load_font(const std::filesystem::path& path);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

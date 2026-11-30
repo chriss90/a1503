@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/text_file.hpp"
+#include "a1503/assets/text_file.hpp"
 
-#include "o1503/assets/chunk_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
 
 #include <array>
 #include <charconv>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 namespace {
 
@@ -127,4 +127,4 @@ std::optional<std::string> TextFile::entry(std::string_view section_name, int id
     return std::nullopt;
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

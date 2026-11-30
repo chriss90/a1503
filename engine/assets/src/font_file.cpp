@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/font_file.hpp"
+#include "a1503/assets/font_file.hpp"
 
 #include <algorithm>
 #include <string>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 namespace {
 
@@ -101,4 +101,4 @@ Font load_font(const std::filesystem::path& path) {
     }
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

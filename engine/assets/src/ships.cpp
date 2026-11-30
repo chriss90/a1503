@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/ships.hpp"
+#include "a1503/assets/ships.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <queue>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 namespace {
 
@@ -420,4 +420,4 @@ float distance_to(const World& world, const Unit& unit, int island, const Footpr
     return std::hypot(dx, dy);
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

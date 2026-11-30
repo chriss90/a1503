@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 std::string cp1252_to_utf8(std::string_view text);
 // The other way (for the game's fonts); code points Windows-1252 lacks become '?'.
@@ -35,4 +35,4 @@ private:
     std::map<std::string, std::vector<std::string>, std::less<>> sections_;
 };
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

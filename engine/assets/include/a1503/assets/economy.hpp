@@ -72,14 +72,14 @@
 //   - Only the human player's cities live; the computer players' stand still.
 #pragma once
 
-#include "o1503/assets/game.hpp"
+#include "a1503/assets/game.hpp"
 
 #include <array>
 #include <cstdint>
 #include <map>
 #include <tuple>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 constexpr int kKnowledgeSecondsPerPoint = 30;
 constexpr int kStoneBridgeKnowledge = 30;
@@ -250,4 +250,4 @@ std::array<ProductionWares, 2> production_lines(const AnlageInfo& object, const 
 // One second of game time.
 StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

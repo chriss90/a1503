@@ -57,8 +57,8 @@
 // object's position lies.
 #pragma once
 
-#include "o1503/assets/chunk_file.hpp"
-#include "o1503/assets/gfx_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
+#include "a1503/assets/gfx_file.hpp"
 
 #include <array>
 #include <cstdint>
@@ -67,7 +67,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 inline constexpr int kAnlagenZoomLevels = 3;
 inline constexpr int kAnlagenFieldWidth = 80;  // zoom 0, presumed from the 1x1 objects
@@ -192,4 +192,4 @@ private:
     std::array<std::uint64_t, kAnlagenZoomLevels> block_size_{};
 };
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

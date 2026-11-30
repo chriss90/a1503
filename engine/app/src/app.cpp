@@ -6,9 +6,9 @@
 #include "draw.hpp"
 #include "game_folder.hpp"
 #include "map_view.hpp"
-#include "o1503/assets/gfx_file.hpp"
-#include "o1503/assets/inc_file.hpp"
-#include "o1503/assets/text_file.hpp"
+#include "a1503/assets/gfx_file.hpp"
+#include "a1503/assets/inc_file.hpp"
+#include "a1503/assets/text_file.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::app {
+namespace a1503::app {
 
 namespace fs = std::filesystem;
 using assets::GfxFile;
@@ -36,12 +36,6 @@ fs::path user_data_folder() {
     fs::path path = pref;
     SDL_free(pref);
     if (path.filename().empty()) path = path.parent_path();
-    const auto legacy = path.parent_path() / "Open1503";
-    const auto has_profile = [](const fs::path& folder) {
-        std::error_code error;
-        return fs::exists(folder / "data_folder.txt", error) || fs::is_directory(folder / "saves", error);
-    };
-    if (!has_profile(path) && has_profile(legacy)) return legacy;
     return path;
 }
 
@@ -205,7 +199,7 @@ public:
         }
 
         // The lower box: version, data folder and messages.
-        draw_text(renderer_, kInfoBox.x, kInfoBox.y, 2, kGold, "a1503 " O1503_VERSION);
+        draw_text(renderer_, kInfoBox.x, kInfoBox.y, 2, kGold, "a1503 " A1503_VERSION);
         draw_text(renderer_, kInfoBox.x, kInfoBox.y + 28, 1, kGrey, "Open-source engine for Anno 1503 - milestone 33: houses and the rest of the build menu");
         draw_text(renderer_, kInfoBox.x, kInfoBox.y + 44, 1, kGrey, status_);
         if (!message_.empty()) draw_text(renderer_, kInfoBox.x, kInfoBox.y + 68, 1, kRed, message_);
@@ -455,10 +449,10 @@ fs::path screenshot_path(const fs::path& user_folder) {
 }  // namespace
 
 int run(const Options& options) {
-    SDL_SetAppMetadata("a1503", O1503_VERSION, "org.open1503.Open1503");
+    SDL_SetAppMetadata("a1503", A1503_VERSION, "org.a1503.a1503");
     const fs::path user_folder = user_data_folder();
     open_log(user_folder);
-    SDL_Log("a1503 %s started", O1503_VERSION);
+    SDL_Log("a1503 %s started", A1503_VERSION);
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_Init: %s", SDL_GetError());
@@ -469,7 +463,6 @@ int run(const Options& options) {
     FolderSearch search;
     search.command_line = options.data_folder;
     const char* env = SDL_getenv(kDataEnvVar);
-    if (!env || !*env) env = SDL_getenv(kLegacyDataEnvVar);
     if (env && *env) search.environment = fs::path(env);
     search.saved = read_saved_folder(user_folder);
     if (const char* base = SDL_GetBasePath()) search.executable_dir = base;
@@ -640,7 +633,7 @@ int run(const Options& options) {
                 SDL_Log("Benchmark: %d frames, %.2f ms per frame (%.0f per second)", frames, ms, 1000.0 / ms);
                 running = false;
             } else if (options.benchmark > 0 && (screen == Screen::Island || screen == Screen::Scenario)) {
-                if (!SDL_getenv("O1503_NOPAN")) maps.pan(frames % 2 ? 1.0f : -1.0f, 0);  // scroll: every frame recomputes
+                if (!SDL_getenv("A1503_NOPAN")) maps.pan(frames % 2 ? 1.0f : -1.0f, 0);  // scroll: every frame recomputes
             }
             if (options.screenshot) {
                 exit_code = save_screenshot(renderer, *options.screenshot) ? 0 : 1;
@@ -652,7 +645,7 @@ int run(const Options& options) {
             const Uint64 present_start = SDL_GetTicksNS();
             SDL_RenderPresent(renderer);
             static int profile_frames = 0;
-            if (SDL_getenv("O1503_PROFILE") && ++profile_frames % 60 == 0) {
+            if (SDL_getenv("A1503_PROFILE") && ++profile_frames % 60 == 0) {
                 SDL_Log("profile: present %.2f ms", static_cast<double>(SDL_GetTicksNS() - present_start) / 1e6);
             }
         }
@@ -667,4 +660,4 @@ int run(const Options& options) {
     return exit_code;
 }
 
-}  // namespace o1503::app
+}  // namespace a1503::app

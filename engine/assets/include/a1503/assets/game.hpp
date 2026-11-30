@@ -5,7 +5,7 @@
 // A savegame does not copy the world: it names the scenario and lists the player's actions in order.
 // Loading opens the scenario afresh and does them again with the same rules, so gold, stock and road
 // pieces come out as they were. Text, one action per line:
-//   open1503-save 11         (older versions retain their previous economy)
+//   a1503-save 11         (older versions retain their previous economy)
 //   scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 //   build <island> <object id> <x> <y> <rotation>
 //   found <island> <warehouse id> <x> <y> <rotation>
@@ -36,15 +36,15 @@
 // with a build action, which first tries to pay from an existing city.
 #pragma once
 
-#include "o1503/assets/construction.hpp"
-#include "o1503/assets/scenario_file.hpp"
+#include "a1503/assets/construction.hpp"
+#include "a1503/assets/scenario_file.hpp"
 
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 struct BGruppen;
 struct Economy;
@@ -230,4 +230,4 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
 std::size_t replay(const World& world, const ObjectLookup& lookup, const std::vector<std::uint16_t>& all_ids,
                    const std::vector<Action>& actions, Economy* economy = nullptr, StepReport* last_step = nullptr);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

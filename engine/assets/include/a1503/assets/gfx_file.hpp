@@ -16,7 +16,7 @@
 //              else  skip s transparent pixels, then read byte n and copy n palette indices.
 #pragma once
 
-#include "o1503/assets/chunk_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
 
 #include <array>
 #include <cstdint>
@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 struct Rgba {
     std::uint8_t r = 0, g = 0, b = 0, a = 0;
@@ -107,4 +107,4 @@ private:
     std::vector<TextureRef> textures_;
 };
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

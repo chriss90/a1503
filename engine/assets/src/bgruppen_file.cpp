@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/bgruppen_file.hpp"
+#include "a1503/assets/bgruppen_file.hpp"
 
-#include "o1503/assets/chunk_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
 
 #include <cstdlib>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 namespace {
 
@@ -110,4 +110,4 @@ BGruppen load_bgruppen(const std::filesystem::path& path) {
     return parse_bgruppen(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

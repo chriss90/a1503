@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "object_layer.hpp"
-#include "o1503/assets/ships.hpp"
+#include "a1503/assets/ships.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <set>
 #include <utility>
 
-namespace o1503::app {
+namespace a1503::app {
 
 namespace {
 
@@ -716,4 +716,4 @@ void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island) 
     flush();
 }
 
-}  // namespace o1503::app
+}  // namespace a1503::app

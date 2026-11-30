@@ -109,8 +109,8 @@ Inne opcje (skrypt przekazuje je do gry):
 ./a1503.command --scenario single39.sze --zoom 24 --center 201,151 --build 4,3 --click 470,405   # chata rybaka na brzegu
 ./a1503.command --game                         # gra (jak Singleplayer w menu): pierwszy scenariusz „single…”
 ./a1503.command --scenario single39.sze --play-seconds 600 --click 400,380   # 10 minut gry od razu, panel miasta
-./a1503.command --scenario single39.sze --save gra.o1503save   # zapis do pliku po każdej akcji (i F5)
-./a1503.command --load gra.o1503save --zoom 24 --center 186,168 --build -1 --click 212,336   # wczytanie i burzenie
+./a1503.command --scenario single39.sze --save gra.a1503save   # zapis do pliku po każdej akcji (i F5)
+./a1503.command --load gra.a1503save --zoom 24 --center 186,168 --build -1 --click 212,336   # wczytanie i burzenie
 ./a1503.command --browse ToolGfx/Startup.tex   # od razu przeglądarka grafik
 ./a1503.command --data "/ścieżka/do/instalacji"   # inny folder gry
 ./a1503.command --screenshot menu.bmp           # jedna klatka do pliku, potem wyjście
@@ -560,7 +560,7 @@ lewo w dół. Wszystkie przeliczenia ekran ↔
 **Wydajność.** Daleko (pole węższe niż 12 px) każda wyspa jest rysowana jako jeden obrazek
 zrobiony raz przy zoomie 4, razem z obiektami. Bliżej teren dzieli się na kawałki 32×32 pól i tylko
 widoczne są przeliczane i rysowane. `--benchmark N` rysuje N klatek, przesuwając mapę, a
-`O1503_PROFILE=1` wypisuje czas CPU mapy co 60 klatek.
+`A1503_PROFILE=1` wypisuje czas CPU mapy co 60 klatek.
 
 ### Budowanie (menu i reguły)
 
@@ -793,7 +793,7 @@ otwiera scenariusz od nowa i wykonuje akcje jeszcze raz według tych samych regu
 magazyn i elementy dróg wychodzą takie same. Plik jest tekstowy, jedna akcja na wiersz:
 
 ```text
-open1503-save 12
+a1503-save 12
 scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 build <wyspa> <id obiektu> <x> <y> <obrót>
 found <wyspa> <id kontoru> <x> <y> <obrót>
@@ -811,7 +811,7 @@ upgrade_warehouse <wyspa> <nowe id kontoru> <x> <y>
 
 Wyspy są numerowane w kolejności, w jakiej tworzy je przeglądarka scenariuszy: najpierw wbudowane,
 potem wylosowane. F5 zapisuje do katalogu profilu, przy uruchomieniu z pakietu `.app` domyślnie
-`~/Library/Application Support/a1503/saves/<scenariusz>.o1503save`
+`~/Library/Application Support/a1503/saves/<scenariusz>.a1503save`
 (albo do pliku z `--save`), F9 wczytuje ten plik. Z `--save` lub po `--load` gra zapisuje się też
 po każdej akcji. Wiersz `wait` zapisuje czas gry, który upłynął przed następną akcją, więc
 wczytanie odtwarza też produkcję i koszty.

@@ -9,16 +9,16 @@
 //   a1503-tool scenario FILE.sze               a scenario's world, islands, ships and soldiers
 //   a1503-tool figure Figuren.dat ID [OUT.png] [ACTION] [ZOOM]  a figure, optionally an animation
 //   a1503-tool font FILE.zei [OUT.png] [TEXT]   a font's metrics, optionally TEXT written with it
-#include "o1503/assets/anlagen_file.hpp"
-#include "o1503/assets/chunk_file.hpp"
-#include "o1503/assets/figuren_file.hpp"
-#include "o1503/assets/font_file.hpp"
-#include "o1503/assets/gfx_file.hpp"
-#include "o1503/assets/inc_file.hpp"
-#include "o1503/assets/island_file.hpp"
-#include "o1503/assets/scenario_file.hpp"
-#include "o1503/assets/terrain.hpp"
-#include "o1503/assets/text_file.hpp"
+#include "a1503/assets/anlagen_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
+#include "a1503/assets/figuren_file.hpp"
+#include "a1503/assets/font_file.hpp"
+#include "a1503/assets/gfx_file.hpp"
+#include "a1503/assets/inc_file.hpp"
+#include "a1503/assets/island_file.hpp"
+#include "a1503/assets/scenario_file.hpp"
+#include "a1503/assets/terrain.hpp"
+#include "a1503/assets/text_file.hpp"
 
 #include <bit>
 #include <cstdio>
@@ -27,17 +27,17 @@
 #include <map>
 #include <string>
 
-#ifdef O1503_HAVE_ZLIB
+#ifdef A1503_HAVE_ZLIB
 #include <zlib.h>
 #endif
 
 namespace fs = std::filesystem;
-using namespace o1503::assets;
+using namespace a1503::assets;
 
 namespace {
 
 int usage() {
-    std::cerr << "a1503-tool " O1503_VERSION "\n"
+    std::cerr << "a1503-tool " A1503_VERSION "\n"
                  "  a1503-tool chunks FILE [DEPTH]            chunk tree of a binary file\n"
                  "  a1503-tool textures FILE.tex              palettes and textures of a .tex file\n"
                  "  a1503-tool export FILE.tex INDEX OUT.png  one texture as PNG\n"
@@ -73,7 +73,7 @@ void print_tree(const std::vector<Chunk>& chunks, int depth, int max_depth) {
     }
 }
 
-#ifdef O1503_HAVE_ZLIB
+#ifdef A1503_HAVE_ZLIB
 void put_u32(std::string& out, std::uint32_t v) {
     for (int shift = 24; shift >= 0; shift -= 8) out += static_cast<char>((v >> shift) & 0xFF);
 }
@@ -152,7 +152,7 @@ int cmd_textures(const fs::path& file) {
 }
 
 int cmd_export(const fs::path& file, std::size_t index, const fs::path& out) {
-#ifdef O1503_HAVE_ZLIB
+#ifdef A1503_HAVE_ZLIB
     const auto gfx = GfxFile::load(file);
     if (index >= gfx.textures().size()) {
         std::cerr << "texture " << index << " does not exist (" << gfx.textures().size() << " textures)\n";
@@ -209,7 +209,7 @@ int cmd_island(const fs::path& file, const char* out, int tile) {
                 file.filename().string().c_str(), island.width, island.height, island.format.c_str(), climate_name(island.climate),
                 sea, textures.size(), invalid, max_height, island.objects.size(), island.buildings.size());
     if (!out) return 0;
-#ifdef O1503_HAVE_ZLIB
+#ifdef A1503_HAVE_ZLIB
     const auto game = game_folder_of(file);
     if (game.empty()) {
         std::cerr << "Textures/Felder.tex not found above " << file << "\n";
@@ -258,7 +258,7 @@ int cmd_anlage(const fs::path& file, std::uint32_t id, const char* out, int zoom
         }
     }
     if (!out) return 0;
-#ifdef O1503_HAVE_ZLIB
+#ifdef A1503_HAVE_ZLIB
     // One row per set (and one per set's shadows), its sprites side by side, 4 pixels apart.
     struct Row {
         const GraphicSet* set;
@@ -416,7 +416,7 @@ int cmd_font(const fs::path& file, const char* out, const std::string& text) {
                 file.filename().string().c_str(), glyphs, font.height, font.head_a, font.head_b, font.baseline, font.cap_top,
                 font.glyphs['A'].advance, font.glyphs['i'].advance, font.glyphs['W'].advance);
     if (!out) return 0;
-#ifdef O1503_HAVE_ZLIB
+#ifdef A1503_HAVE_ZLIB
     const std::string codes = utf8_to_cp1252(text);
     RgbaImage image;
     for (const char c : codes) image.width += font.glyphs[static_cast<unsigned char>(c)].advance;
@@ -464,7 +464,7 @@ int cmd_figure(const fs::path& file, std::uint32_t id, const char* out, int acti
                     a.directions(), a.frames, a.milliseconds, a.source.c_str());
     }
     if (!out) return 0;
-#ifdef O1503_HAVE_ZLIB
+#ifdef A1503_HAVE_ZLIB
     const FigureAnimation* animation = figure->animation(action);
     if (!animation) {
         std::cerr << "no animation\n";

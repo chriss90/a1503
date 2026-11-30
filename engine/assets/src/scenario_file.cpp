@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/scenario_file.hpp"
+#include "a1503/assets/scenario_file.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -7,7 +7,7 @@
 #include <cstring>
 #include <utility>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 namespace {
 
@@ -364,4 +364,4 @@ std::string link_climate_folder(const IslandLink& link) {
     return path.substr(first + 1, second - first - 1);
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

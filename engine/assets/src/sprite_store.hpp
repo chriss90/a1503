@@ -3,8 +3,8 @@
 // disk (the files are 200-280 MB; only their indexes are loaded) and their palettes.
 #pragma once
 
-#include "o1503/assets/chunk_file.hpp"
-#include "o1503/assets/gfx_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
+#include "a1503/assets/gfx_file.hpp"
 
 #include <cstdint>
 #include <fstream>
@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::assets::detail {
+namespace a1503::assets::detail {
 
 struct Header {
     std::string name;
@@ -65,4 +65,4 @@ inline void parse_palettes(Bytes data, std::map<std::uint32_t, Palette>& palette
     }
 }
 
-}  // namespace o1503::assets::detail
+}  // namespace a1503::assets::detail

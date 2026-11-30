@@ -67,7 +67,7 @@ if [[ $BUILD_ONLY -eq 1 ]]; then
 fi
 
 DATA="$ROOT/Anno 1503 - History Edition"
-if [[ -z "${A1503_DATA:-}" && -z "${OPEN1503_DATA:-}" && -f "$DATA/ToolGfx/Startup.tex" ]]; then
+if [[ -z "${A1503_DATA:-}" && -f "$DATA/ToolGfx/Startup.tex" ]]; then
     export A1503_DATA="$DATA"
 fi
 

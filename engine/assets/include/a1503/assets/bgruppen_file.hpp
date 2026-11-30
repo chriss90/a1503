@@ -22,7 +22,7 @@
 #include <string_view>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 struct Need {
     std::string ware;  // a WARETYPE name, or a building (WIRTSHAUS, KAPELLE, SCHULE, ...)
@@ -60,4 +60,4 @@ struct BGruppen {
 BGruppen parse_bgruppen(std::string_view text);
 BGruppen load_bgruppen(const std::filesystem::path& path);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

@@ -48,9 +48,9 @@
 // territory the building stands in; it must stand wholly in a city of the human player.
 #pragma once
 
-#include "o1503/assets/anlagen_file.hpp"
-#include "o1503/assets/island_file.hpp"
-#include "o1503/assets/text_file.hpp"
+#include "a1503/assets/anlagen_file.hpp"
+#include "a1503/assets/island_file.hpp"
+#include "a1503/assets/text_file.hpp"
 
 #include <array>
 #include <cstdint>
@@ -58,7 +58,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 struct BuildButton {
     std::string name;                // in the installation's language
@@ -171,4 +171,4 @@ std::array<int, 4> material_wares(const std::vector<std::string>& ware_types);
 std::string missing_for(const Costs& costs, std::int64_t gold, const std::vector<int>& stock,
                         const std::array<int, 4>& wares);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

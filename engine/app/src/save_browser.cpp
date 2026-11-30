@@ -6,13 +6,13 @@
 #include <cstdio>
 #include <fstream>
 
-namespace o1503::app {
+namespace a1503::app {
 
 namespace fs = std::filesystem;
 
 namespace {
 
-constexpr std::string_view kSaveExtension = ".o1503save";
+constexpr std::string_view kSaveExtension = ".a1503save";
 
 std::vector<assets::Action> read_save(const fs::path& file, std::string& scenario, assets::EconomyRules* rules = nullptr) {
     const auto bytes = assets::read_file(file);
@@ -359,4 +359,4 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
     return true;
 }
 
-}  // namespace o1503::app
+}  // namespace a1503::app

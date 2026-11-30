@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "hud.hpp"
 
-#include "o1503/assets/gfx_file.hpp"
-#include "o1503/assets/inc_file.hpp"
+#include "a1503/assets/gfx_file.hpp"
+#include "a1503/assets/inc_file.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace o1503::app {
+namespace a1503::app {
 
 namespace {
 
@@ -291,4 +291,4 @@ bool Hud::draw_ware_icon(std::size_t index, SDL_FRect where) const {
     return SDL_RenderTexture(renderer_, ware_icons_[index]->texture.get(), nullptr, &where);
 }
 
-}  // namespace o1503::app
+}  // namespace a1503::app

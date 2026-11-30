@@ -3,10 +3,10 @@
 
 #include "game_folder.hpp"
 
-#include "o1503/assets/game.hpp"
-#include "o1503/assets/scenario_file.hpp"
-#include "o1503/assets/ships.hpp"
-#include "o1503/assets/terrain.hpp"
+#include "a1503/assets/game.hpp"
+#include "a1503/assets/scenario_file.hpp"
+#include "a1503/assets/ships.hpp"
+#include "a1503/assets/terrain.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -17,7 +17,7 @@
 #include <map>
 #include <set>
 
-namespace o1503::app {
+namespace a1503::app {
 
 namespace fs = std::filesystem;
 
@@ -1287,9 +1287,9 @@ void MapView::draw() {
     draw_paused_production(lift);
     const Uint64 t_objects = SDL_GetTicksNS();
     draw_build_ghost(lift);
-    // Time spent on the map by the CPU (O1503_PROFILE=1): the GPU's part is in SDL_RenderPresent.
+    // Time spent on the map by the CPU (A1503_PROFILE=1): the GPU's part is in SDL_RenderPresent.
     static int profile_frames = 0;
-    if (SDL_getenv("O1503_PROFILE") && ++profile_frames % 60 == 0) {
+    if (SDL_getenv("A1503_PROFILE") && ++profile_frames % 60 == 0) {
         SDL_Log("profile: map %.2f ms (CPU): terrain %.2f, objects %.2f (%zu drawn)", static_cast<double>(SDL_GetTicksNS() - t0) / 1e6,
                 static_cast<double>(t_terrain - t0) / 1e6, static_cast<double>(t_objects - t_terrain) / 1e6, objects_.drawn());
     }
@@ -3241,4 +3241,4 @@ void MapView::enter_game() {
     enter(MapSource::Scenarios, start);
 }
 
-}  // namespace o1503::app
+}  // namespace a1503::app

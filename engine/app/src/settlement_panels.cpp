@@ -5,7 +5,7 @@
 #include <bit>
 #include <cmath>
 
-namespace o1503::app {
+namespace a1503::app {
 
 namespace {
 
@@ -434,4 +434,4 @@ void MapView::draw_player_page() {
     draw_wrapped(x, y + 6 * s, width, 0.9f * s, kWhite, "Construction and research are paid separately.");
 }
 
-}  // namespace o1503::app
+}  // namespace a1503::app

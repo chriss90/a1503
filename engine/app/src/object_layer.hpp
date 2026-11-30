@@ -7,10 +7,10 @@
 
 #include "camera.hpp"
 #include "draw.hpp"
-#include "o1503/assets/anlagen_file.hpp"
-#include "o1503/assets/figuren_file.hpp"
-#include "o1503/assets/island_file.hpp"
-#include "o1503/assets/scenario_file.hpp"
+#include "a1503/assets/anlagen_file.hpp"
+#include "a1503/assets/figuren_file.hpp"
+#include "a1503/assets/island_file.hpp"
+#include "a1503/assets/scenario_file.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::app {
+namespace a1503::app {
 
 class ObjectLayer {
 public:
@@ -169,4 +169,4 @@ private:
     int level_ = 0;
 };
 
-}  // namespace o1503::app
+}  // namespace a1503::app

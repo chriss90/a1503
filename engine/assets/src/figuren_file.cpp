@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/figuren_file.hpp"
+#include "a1503/assets/figuren_file.hpp"
 
-#include "o1503/assets/text_file.hpp"
+#include "a1503/assets/text_file.hpp"
 #include "sprite_store.hpp"
 
 #include <algorithm>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 namespace {
 
@@ -127,4 +127,4 @@ RgbaImage FigurenFile::decode(const FigureInfo& figure, const FigureAnimation& a
     return decode_sprite(sprite, data, figure.palettes[which < figure.palettes.size() ? which : 0]);
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

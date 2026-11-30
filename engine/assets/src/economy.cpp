@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "o1503/assets/economy.hpp"
+#include "a1503/assets/economy.hpp"
 
-#include "o1503/assets/bgruppen_file.hpp"
-#include "o1503/assets/ships.hpp"
-#include "o1503/assets/terrain.hpp"
+#include "a1503/assets/bgruppen_file.hpp"
+#include "a1503/assets/ships.hpp"
+#include "a1503/assets/terrain.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <set>
 #include <string_view>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 bool is_research_building(const AnlageInfo& object) { return object.kind == "SCHULE" || object.kind == "HOCHSCHULE"; }
 
@@ -1600,4 +1600,4 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
     return report;
 }
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

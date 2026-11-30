@@ -24,7 +24,7 @@
 // Blocks are 32x32 (16 at the edge of 80x80 islands) and together cover the whole island.
 #pragma once
 
-#include "o1503/assets/chunk_file.hpp"
+#include "a1503/assets/chunk_file.hpp"
 
 #include <array>
 #include <cstdint>
@@ -32,7 +32,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 struct ProductionPolicy {
     bool paused = false;
@@ -113,4 +113,4 @@ Island parse_island(Bytes bytes);
 Island parse_insel5(const Chunk& insel);
 Island load_island(const std::filesystem::path& path);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

@@ -12,7 +12,7 @@
 namespace {
 
 constexpr const char* kUsage =
-    "a1503 " O1503_VERSION " - open-source engine for Anno 1503\n"
+    "a1503 " A1503_VERSION " - open-source engine for Anno 1503\n"
     "\n"
     "Usage: a1503 [options]\n"
     "  --data DIR          folder of the Anno 1503 installation (default: searched automatically)\n"
@@ -47,7 +47,7 @@ constexpr const char* kUsage =
 }  // namespace
 
 int main(int argc, char* argv[]) {
-    o1503::app::Options options;
+    a1503::app::Options options;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         const bool has_value = i + 1 < argc && std::strncmp(argv[i + 1], "--", 2) != 0;
@@ -56,7 +56,7 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         if (arg == "--version") {
-            std::puts("a1503 " O1503_VERSION);
+            std::puts("a1503 " A1503_VERSION);
             return 0;
         }
         if (arg == "--data" && has_value) {
@@ -127,5 +127,5 @@ int main(int argc, char* argv[]) {
             return 2;
         }
     }
-    return o1503::app::run(options);
+    return a1503::app::run(options);
 }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# o1503_assets: reads the original's files. No SDL, no rendering: usable by the game, tools and tests.
-add_library(o1503_assets STATIC
+# a1503_assets: reads the original's files. No SDL, no rendering: usable by the game, tools and tests.
+add_library(a1503_assets STATIC
     src/chunk_file.cpp
     src/gfx_file.cpp
     src/inc_file.cpp
@@ -16,5 +16,5 @@ add_library(o1503_assets STATIC
     src/game.cpp
     src/economy.cpp
     src/ships.cpp)
-target_include_directories(o1503_assets PUBLIC include)
-o1503_warnings(o1503_assets)
+target_include_directories(a1503_assets PUBLIC include)
+a1503_warnings(a1503_assets)

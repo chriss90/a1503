@@ -5,15 +5,15 @@
 #pragma once
 
 #include "camera.hpp"
-#include "o1503/assets/bgruppen_file.hpp"
-#include "o1503/assets/construction.hpp"
-#include "o1503/assets/economy.hpp"
-#include "o1503/assets/game.hpp"
+#include "a1503/assets/bgruppen_file.hpp"
+#include "a1503/assets/construction.hpp"
+#include "a1503/assets/economy.hpp"
+#include "a1503/assets/game.hpp"
 #include "hud.hpp"
 #include "draw.hpp"
 #include "object_layer.hpp"
-#include "o1503/assets/island_file.hpp"
-#include "o1503/assets/scenario_file.hpp"
+#include "a1503/assets/island_file.hpp"
+#include "a1503/assets/scenario_file.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -25,7 +25,7 @@
 #include <string>
 #include <vector>
 
-namespace o1503::app {
+namespace a1503::app {
 
 enum class MapSource { Islands, Scenarios };
 
@@ -53,7 +53,7 @@ public:
     void enter(MapSource source, const std::string& start_file = {});
     Screen handle(const SDL_Event& event);
     void draw();
-    // Savegames (see o1503/assets/game.hpp): the player's actions in the open scenario.
+    // Savegames (see a1503/assets/game.hpp): the player's actions in the open scenario.
     bool save_game(const std::filesystem::path& file);
     // Whether game time runs (a game rather than the scenario viewer).
     void set_playing(bool playing) { settings_.play = playing; }
@@ -314,7 +314,7 @@ private:
     std::optional<RoadDrag> road_drag_;   // left button held with a road selected
     std::optional<AreaDrag> area_drag_; // left button held for clearing or planting
     std::optional<std::array<int, 3>> pending_build_;  // --build, applied once the map is loaded
-    // Game time (see o1503/assets/economy.hpp).
+    // Game time (see a1503/assets/economy.hpp).
     void tick();
     void advance_one_second();
     void log_wait();  // the seconds since the last action, as a wait action
@@ -460,4 +460,4 @@ private:
     bool dragging_ = false;
 };
 
-}  // namespace o1503::app
+}  // namespace a1503::app

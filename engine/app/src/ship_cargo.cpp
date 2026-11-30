@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "map_view.hpp"
 
-#include "o1503/assets/ships.hpp"
+#include "a1503/assets/ships.hpp"
 
 #include <algorithm>
 #include <numeric>
 
-namespace o1503::app {
+namespace a1503::app {
 
 namespace {
 
@@ -198,4 +198,4 @@ void MapView::draw_ship_page() {
     }
 }
 
-}  // namespace o1503::app
+}  // namespace a1503::app

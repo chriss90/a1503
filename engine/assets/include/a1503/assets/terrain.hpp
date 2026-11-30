@@ -20,13 +20,13 @@
 // that open sea uses Felder texture 32 ("Meer01") - a placeholder until the original's sea is known.
 #pragma once
 
-#include "o1503/assets/gfx_file.hpp"
-#include "o1503/assets/island_file.hpp"
+#include "a1503/assets/gfx_file.hpp"
+#include "a1503/assets/island_file.hpp"
 
 #include <array>
 #include <cstdint>
 
-namespace o1503::assets {
+namespace a1503::assets {
 
 inline constexpr std::uint16_t kSeaTexture = 32;
 inline constexpr int kCellsPerTexture = 6;
@@ -71,7 +71,7 @@ inline constexpr float kFlatLight = 0.9f;
 float corner_light(const Island& island, int cx, int cy);
 
 // The island seen from above, `tile` pixels per field. Fields whose texture is missing stay
-// transparent. Used by o1503-tool; the game draws the same cells with the GPU.
+// transparent. Used by a1503-tool; the game draws the same cells with the GPU.
 RgbaImage render_top_down(const Island& island, const GfxFile& felder, int tile);
 
-}  // namespace o1503::assets
+}  // namespace a1503::assets

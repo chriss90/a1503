@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "draw.hpp"
 
-#include "o1503/assets/font_file.hpp"
-#include "o1503/assets/text_file.hpp"
+#include "a1503/assets/font_file.hpp"
+#include "a1503/assets/text_file.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <vector>
 
-namespace o1503::app {
+namespace a1503::app {
 
 TexturePtr make_texture(SDL_Renderer* renderer, const assets::RgbaImage& image, SDL_ScaleMode scale_mode) {
     if (image.width <= 0 || image.height <= 0) return nullptr;
@@ -217,4 +217,4 @@ float ui_scale(SDL_Window* window) {
     return std::max(2.0f, std::round(SDL_GetWindowDisplayScale(window) * 1.5f));
 }
 
-}  // namespace o1503::app
+}  // namespace a1503::app
