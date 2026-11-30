@@ -12,6 +12,9 @@ struct AmbientTile {
     int x, y, height;   // local fields, HEIGHT units
 };
 
+enum class AmbientKind { Walker, Wildlife, Whale };
+const char* ambient_kind_name(AmbientKind kind);
+
 struct AmbientActor {
     std::vector<AmbientTile> route;
     std::uint16_t figure = 0;
@@ -19,6 +22,9 @@ struct AmbientActor {
     int step_ms = 1000;
     int rest_ms = 0;
     std::uint32_t phase_ms = 0;
+    AmbientKind kind = AmbientKind::Walker;
+    std::vector<std::vector<AmbientTile>> alternate_routes{};
+    std::optional<std::size_t> marker_index{};  // index in HIRSCH or WHALE when present
 };
 
 struct AmbientPose {
@@ -29,7 +35,7 @@ struct AmbientPose {
 
 std::vector<AmbientActor> plan_ambient(const Island& island, const ObjectLookup& lookup, std::span<const City> cities,
                                       int island_index);
-// Sampling requires a route of at least two tiles and a positive step duration.
+// A route shorter than two tiles is sampled as a still pose.
 AmbientPose ambient_pose(const AmbientActor& actor, std::uint64_t elapsed_ms);
 
 }  // namespace a1503::assets

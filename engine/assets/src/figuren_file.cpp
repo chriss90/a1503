@@ -111,18 +111,23 @@ const FigureInfo* FigurenFile::find(std::uint32_t id) const {
     return it == figures_.end() ? nullptr : &it->second;
 }
 
-RgbaImage FigurenFile::decode(const FigureInfo& figure, const FigureAnimation& animation, int zoom, std::size_t index,
-                              std::optional<std::size_t> palette) const {
+std::vector<std::uint8_t> FigurenFile::read_sprite(int zoom, const SpriteInfo& sprite) const {
     if (zoom < 0 || zoom >= kAnlagenZoomLevels) throw FormatError("zoom level " + std::to_string(zoom));
     const auto level = static_cast<std::size_t>(zoom);
-    const SpriteInfo& sprite = animation.sprites[level].at(index);
     if (static_cast<std::uint64_t>(sprite.offset) + sprite.size > block_size_[level]) {
         throw FormatError("sprite outside its TEXTURES block");
     }
-    if (figure.palettes.empty()) throw FormatError("figure " + std::to_string(figure.id) + " has no palette");
     std::ifstream in(path_, std::ios::binary);
     if (!in) throw std::runtime_error("cannot open " + path_.string());
-    const auto data = read_range(in, block_offset_[level] + sprite.offset, sprite.size);
+    return read_range(in, block_offset_[level] + sprite.offset, sprite.size);
+}
+
+RgbaImage FigurenFile::decode(const FigureInfo& figure, const FigureAnimation& animation, int zoom, std::size_t index,
+                              std::optional<std::size_t> palette) const {
+    if (zoom < 0 || zoom >= kAnlagenZoomLevels) throw FormatError("zoom level " + std::to_string(zoom));
+    const auto& sprite = animation.sprites[static_cast<std::size_t>(zoom)].at(index);
+    if (figure.palettes.empty()) throw FormatError("figure " + std::to_string(figure.id) + " has no palette");
+    const auto data = read_sprite(zoom, sprite);
     const std::size_t which = palette.value_or(static_cast<std::size_t>(sprite.palette_slot));
     return decode_sprite(sprite, data, figure.palettes[which < figure.palettes.size() ? which : 0]);
 }

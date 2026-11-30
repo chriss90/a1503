@@ -11,6 +11,7 @@
 #include <bit>
 #include <charconv>
 #include <cstdlib>
+#include <limits>
 #include <map>
 #include <set>
 #include <sstream>
@@ -344,6 +345,9 @@ BuildCheck check_build(const World& world, const ObjectLookup& lookup, const Anl
             }
         }
         check.placement = check_ore_mine_placement(target, lookup, *selected, x, y, rotation, upgrade);
+    } else if (world.economy && world.economy->economy_rules >= EconomyRules::MountainResources &&
+               mountain_resource(requested.id) != MountainResource::None) {
+        check.placement = check_mountain_resource_placement(target, lookup, requested, x, y, rotation);
     } else {
         std::optional<std::size_t> well;
         if (requested.id == 1342 && world.economy && world.economy->economy_rules >= EconomyRules::CivicResearch) {
@@ -898,6 +902,7 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
     std::istringstream in{std::string(text)};
     std::string line;
     if (!std::getline(in, line)) throw FormatError("not an a1503 savegame");
+    if (line.starts_with("\xef\xbb\xbf")) line.erase(0, 3);
     if (!line.empty() && line.back() == '\r') line.pop_back();
     constexpr std::string_view prefix = "a1503-save ";
     if (!line.starts_with(prefix) || line.size() == prefix.size() || line[prefix.size()] == '0') {
@@ -905,29 +910,37 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
     }
     int version = 0;
     const auto [end, error] = std::from_chars(line.data() + prefix.size(), line.data() + line.size(), version);
-    if (error != std::errc{} || end != line.data() + line.size() ||
-        version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::ResidentServices)) {
-        throw FormatError("not an a1503 savegame");
+    if (error != std::errc{} || end != line.data() + line.size()) throw FormatError("invalid a1503 save version");
+    if (version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::MountainResources)) {
+        throw FormatError("unsupported a1503 save version " + std::to_string(version));
     }
     const auto rules = static_cast<EconomyRules>(version);
     std::vector<Action> actions;
-    scenario.clear();
-    int number = 1;
+    std::string source;
+    std::size_t number = 1;
     while (std::getline(in, line)) {
         ++number;
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.empty() || line.front() == '#') continue;
         std::istringstream words(line);
         std::string word;
-        words >> word;
+        if (!(words >> word) || word.starts_with('#')) continue;
+        const auto invalid = [&] {
+            return FormatError("savegame line " + std::to_string(number) + ": " + line);
+        };
         if (word == "scenario") {
-            std::getline(words >> std::ws, scenario);
+            if (!source.empty() || !actions.empty()) throw invalid();
+            std::getline(words >> std::ws, source);
+            const auto last = source.find_last_not_of(" \t");
+            if (last == std::string::npos) throw invalid();
+            source.resize(last + 1);
             continue;
         }
+        if (source.empty()) throw invalid();
         Action a;
         int id = 0;
         int paused = 0, primary = 0, secondary = 0;
         if ((word == "build" || word == "found" || word == "market") && (words >> a.island >> id >> a.x >> a.y >> a.rotation)) {
+            if (id <= 0 || id > std::numeric_limits<std::uint16_t>::max() || a.island < 0) throw invalid();
             a.kind = word == "found" ? Action::Kind::Found : word == "market" ? Action::Kind::Market : Action::Kind::Build;
             a.id = static_cast<std::uint16_t>(id);
         } else if (word == "demolish" && (words >> a.island >> a.x >> a.y)) {
@@ -960,15 +973,44 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
         } else {
             const auto topic = research_topic(std::string_view(word));
             if (!topic || !research_available(rules, *topic) || !(words >> a.city) || a.city < 0) {
-                throw FormatError("savegame line " + std::to_string(number) + ": \"" + line + "\"");
+                throw invalid();
             }
             a.kind = research_action(*topic);
         }
+        std::string suffix;
+        if (words >> suffix && !suffix.starts_with('#')) throw invalid();
         actions.push_back(a);
     }
-    if (scenario.empty()) throw FormatError("savegame without scenario");
+    if (source.empty()) throw FormatError("savegame without scenario");
+    scenario = std::move(source);
     if (economy_rules) *economy_rules = rules;
     return actions;
+}
+
+std::int64_t savegame_seconds(const std::vector<Action>& actions) {
+    std::int64_t seconds = 0;
+    for (const auto& action : actions) {
+        if (action.kind == Action::Kind::Wait) seconds += action.seconds;
+    }
+    return seconds;
+}
+
+std::vector<Action> compact_savegame(const std::vector<Action>& actions) {
+    std::vector<Action> compact;
+    compact.reserve(actions.size());
+    for (const auto& action : actions) {
+        if (action.kind == Action::Kind::Wait) {
+            if (action.seconds == 0) continue;
+            if (!compact.empty() && compact.back().kind == Action::Kind::Wait &&
+                action.seconds > 0 && compact.back().seconds >= 0 &&
+                action.seconds <= std::numeric_limits<int>::max() - compact.back().seconds) {
+                compact.back().seconds += action.seconds;
+                continue;
+            }
+        }
+        compact.push_back(action);
+    }
+    return compact;
 }
 
 bool order_sail(const World& world, int unit, float x, float y) {

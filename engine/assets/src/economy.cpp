@@ -38,6 +38,9 @@ constexpr std::array<ResearchDefinition, kResearchTopics.size()> kResearch{{
     {"Deep well", EconomyRules::CivicResearch, Action::Kind::ResearchDeepWell, "research_deep_well", {20, 200, 60}, true, ResearchTopic::Well},
     {"Fire brigade", EconomyRules::CivicResearch, Action::Kind::ResearchFireBrigade, "research_fire_brigade", {5, 50, 60}, false, ResearchTopic::Well},
     {"Library", EconomyRules::CivicResearch, Action::Kind::ResearchLibrary, "research_library", {60, 2000, 60}, true},
+    {"Doctor", EconomyRules::CityHealth, Action::Kind::ResearchDoctor, "research_doctor", {50, 200, 60}},
+    {"Faster healing", EconomyRules::CityHealth, Action::Kind::ResearchFasterHealing, "research_faster_healing",
+     {60, 500, 60}, true, ResearchTopic::Doctor},
 }};
 
 const ResearchDefinition& research_definition(ResearchTopic topic) {
@@ -181,6 +184,11 @@ bool full_house(double residents, int capacity) { return residents >= capacity -
 bool rebuild(Economy& economy, const World& world, const ObjectLookup& lookup, const HouseKey& key, std::string_view kind) {
     const auto [island, x, y, old_id] = key;
     if (world.islands[static_cast<std::size_t>(island)].fires.contains({x, y})) return false;
+    const auto& buildings = world.islands[static_cast<std::size_t>(island)].buildings;
+    if (economy.economy_rules >= EconomyRules::CityHealth &&
+        std::ranges::any_of(buildings, [&](const IslandObject& b) {
+            return b.x == x && b.y == y && b.id == old_id && b.illness_seconds > 0;
+        })) return false;
     std::vector<std::uint16_t> houses;
     for (const auto id : *world.object_ids) {
         const AnlageInfo* o = lookup(id);
@@ -517,6 +525,65 @@ NeedSupply sell_to_residents(Economy& economy, const World& world, int ci,
 }
 
 // Inhabitants: they eat, their mood follows what they lack, they move in or out, they pay.
+void step_health(Economy& economy, const World& world, int ci, const std::vector<House>& houses,
+                   const std::vector<PlacedBuilding>& buildings, const HouseSites& sites, const ResidentAccess* access) {
+    auto& city = world.cities[static_cast<std::size_t>(ci)];
+    std::vector<const PlacedBuilding*> patients;
+    double population = 0;
+    for (const auto& house : houses) {
+        const auto& home = buildings[sites.at(house.key)];
+        auto& residents = economy.inhabitants.at(house.key);
+        population += residents;
+        if (home.record->illness_seconds > 0) patients.push_back(&home);
+    }
+
+    // One deterministic outbreak check every 15 game minutes, staggered by city.
+    constexpr int outbreak_interval = 900;
+    if (patients.empty() && population >= 50 && economy.seconds >= outbreak_interval &&
+        (economy.seconds + 37LL * ci) % outbreak_interval == 0) {
+        const auto start = static_cast<std::size_t>(economy.seconds / outbreak_interval) % houses.size();
+        for (std::size_t n = 0; n < houses.size() && patients.size() < (population >= 100 ? 2u : 1u); ++n) {
+            const auto& house = houses[(start + n) % houses.size()];
+            if (economy.inhabitants.at(house.key) < 1) continue;
+            const auto& home = buildings[sites.at(house.key)];
+            home.record->illness_seconds = 120;
+            patients.push_back(&home);
+        }
+    }
+
+    const int herbs = ware_id("HEILKRAEUTER", world.ware_types);
+    if (!patients.empty() && herbs >= 0 && economy.seconds % 10 == 0) {
+        for (const auto& clinic : buildings) {
+            if (clinic.object->kind != "ARZT") continue;
+            const auto reachable = [&](const PlacedBuilding& target) {
+                return in_reach(clinic.where, clinic.object->reach, target.where) &&
+                       has_walk(access, *clinic.record, *target.record);
+            };
+            std::vector<IslandObject*> visits;
+            const std::size_t capacity = economy.research(ResearchTopic::FasterHealing).complete ? 2 : 1;
+            for (const auto* patient : patients) {
+                if (patient->record->illness_seconds > 0 && reachable(*patient)) visits.push_back(patient->record);
+                if (visits.size() == capacity) break;
+            }
+            if (visits.empty()) continue;
+            const auto source = std::ranges::find_if(buildings, [&](const PlacedBuilding& b) {
+                return b.object->ware == "HEILKRAEUTER" && b.record->local_stock > 0 && reachable(b);
+            });
+            if (source != buildings.end()) {
+                --source->record->local_stock;
+            } else {
+                const auto stock = static_cast<std::size_t>(herbs);
+                if (stock >= city.stock.size() || city.stock[stock] <= 0 ||
+                    std::ranges::none_of(buildings, [&](const PlacedBuilding& b) {
+                        return (b.object->kind == "MARKT" || b.object->kind == "KONTOR") && reachable(b);
+                    })) continue;
+                --city.stock[stock];
+            }
+            for (auto* patient : visits) patient->illness_seconds = 0;
+        }
+    }
+}
+
 void live(Economy& economy, const World& world, const ObjectLookup& lookup, StepReport& report) {
     if (!world.classes) return;
     const bool retail = economy.economy_rules >= EconomyRules::ResidentSales;
@@ -568,6 +635,9 @@ void live(Economy& economy, const World& world, const ObjectLookup& lookup, Step
         }
         // A building need is measured by the share of homes that can visit.
         const auto* access = resident_access(economy, world, lookup, city.island);
+        if (economy.economy_rules >= EconomyRules::CityHealth) {
+            step_health(economy, world, ci, houses, placed, house_sites, access);
+        }
         const auto reached = [&](const std::string& need) {
             std::vector<const PlacedBuilding*> there;
             for (const auto& p : placed) {
@@ -659,7 +729,16 @@ void live(Economy& economy, const World& world, const ObjectLookup& lookup, Step
             const auto& growth = h.people->growth;
             const auto at = static_cast<std::size_t>(mood + 2);
             const auto [island, x, y, id] = h.key;
-            if (at < growth.size() && !world.islands[static_cast<std::size_t>(island)].fires.contains({x, y})) count += growth[at] / 60;
+            const auto& land = world.islands[static_cast<std::size_t>(island)];
+            const auto site = house_sites.find(h.key);
+            auto* home = site == house_sites.end() ? nullptr : placed[site->second].record;
+            if (home && home->illness_seconds > 0) {
+                --home->illness_seconds;
+                count -= 0.05;
+                if (home->illness_seconds > 0) ++report.sick_houses;
+            } else if (at < growth.size() && !land.fires.contains({x, y})) {
+                count += growth[at] / 60;
+            }
             count = std::clamp(count, 0.0, static_cast<double>(h.people->max_inhabitants));
             if (!retail) {
                 economy.income += count * tax_rate(h.people->name) / 60;
@@ -772,6 +851,7 @@ std::optional<HouseholdStatus> household_status(const Economy& economy, const Wo
     HouseholdStatus status;
     status.city = ci;
     status.capacity = cls->max_inhabitants;
+    status.illness_seconds = house->illness_seconds;
     const auto residents = economy.inhabitants.find(key);
     status.residents = residents == economy.inhabitants.end() ? 1.0 : residents->second;
     status.full = full_house(status.residents, status.capacity);
@@ -909,6 +989,9 @@ std::optional<ResearchTopic> missing_research(const World& world, std::uint32_t 
     case 1342: topic = ResearchTopic::DeepWell; break;
     case 1350: topic = ResearchTopic::FireBrigade; break;
     case 1378: topic = ResearchTopic::Library; break;
+    case 744:  // Medicinal herb field
+    case 823:  // Medicinal herb plantation
+    case 1337: topic = ResearchTopic::Doctor; break;
     case 1216:
     case 1217: topic = ResearchTopic::LargeOreMine; break;
     default: return std::nullopt;
@@ -969,6 +1052,7 @@ struct Workplace {
     bool secondary = false;
     bool enabled = true;
     double effort = 1;
+    OreReserve* ore = nullptr;
 
     std::string_view raw() const { return secondary ? info->secondary_raw : info->raw; }
     int& stock() const { return secondary ? building->secondary_stock : building->local_stock; }
@@ -1280,7 +1364,8 @@ bool run_workplace(Economy& economy, int island, Workplace& work, const CitySupp
         }
         const int points = std::min(100 * work.resources + fertile_points, 100 * work.full_yield);
         work.resources = std::min(work.resources + mature, work.full_yield);
-        const bool has_input = points > 0 && (wares.input < 0 || source || can_use_stock());
+        const bool has_ore = !work.ore || work.ore->remaining > 0 || !ore_mine_upgrade(object.id);
+        const bool has_input = has_ore && points > 0 && (wares.input < 0 || source || can_use_stock());
         auto& b = *work.building;
         b.production_state[work.secondary ? 1 : 0] = has_input ? ProductionState::Working : ProductionState::Waiting;
         if (work.full_yield > 1) {
@@ -1292,7 +1377,7 @@ bool run_workplace(Economy& economy, int island, Workplace& work, const CitySupp
         auto& done = economy.economy_rules >= EconomyRules::ProductionControls ? b.production_progress[line] :
             economy.progress[{island, b.x, b.y, b.id}][line];
         const double needed = work.production_seconds();
-        if (points > 0 && done < needed) {
+        if (has_ore && points > 0 && done < needed) {
             if (points == 100 * work.resources) done += work.effort * work.resources / work.full_yield;
             else done += work.effort * points / (100 * work.full_yield);
         }
@@ -1308,6 +1393,10 @@ bool run_workplace(Economy& economy, int island, Workplace& work, const CitySupp
                 else if (wares.input >= 0) --stock[static_cast<std::size_t>(wares.input)];
                 if (supply) ++work.stock();
                 else ++stock[static_cast<std::size_t>(wares.product)];
+                if (work.ore && work.ore->remaining > 0 && --work.ore->remaining == 0) {
+                    ++report.shallow_ore_depleted;
+                    if (ore_mine_upgrade(object.id)) ++report.small_mines_depleted;
+                }
                 work.produced = true;
                 ++report.produced;
             } else {
@@ -1598,6 +1687,8 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
             if (city.island == static_cast<int>(i) && city.player == player.number) cities.push_back(&city);
         }
         if (cities.empty()) continue;
+        const bool limited_ore = economy.economy_rules >= EconomyRules::OreReserves;
+        if (limited_ore) prepare_ore_reserves(island);
         bool plants_changed = crop_growth && grow_plants(island, lookup, harvest_cycles, pastures);
         const bool market_range = economy.economy_rules != EconomyRules::SharedStock;
         std::vector<Workplace> workplaces;
@@ -1617,6 +1708,11 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
             const auto lines = production_lines(*object, world.ware_types, economy.economy_rules);
             const auto wares = lines[0];
             Workplace work{&b, object, city, wares, footprint(*object, b.x, b.y, b.rotation)};
+            if (limited_ore && wares.product >= 0 && is_ore_mine(object->id)) {
+                if (const auto found = island.ore_reserves->find({b.x, b.y}); found != island.ore_reserves->end()) {
+                    work.ore = &found->second;
+                }
+            }
             if (!market_range) {
                 const bool working = run_workplace(economy, static_cast<int>(i), work, nullptr, report, plants_changed);
                 charge_upkeep(economy, *object, wares.product >= 0, working, report);

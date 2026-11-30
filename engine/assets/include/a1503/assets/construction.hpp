@@ -95,7 +95,7 @@ bool in_reach(const Footprint& from, int reach, int x, int y);
 bool in_reach(const Footprint& from, int reach, const Footprint& to);
 
 enum class Refusal { None, OutsideIsland, Water, NotLevel, Occupied, Rocks, Shore, NotYet, NotABuilding, NotYourLand, TooExpensive,
-                     SecondCity, OthersLand, Locked, NoShip, Pier, Bridge, WeavingResearch, MiningResearch, MiningSite, CivicResearch };
+                     SecondCity, OthersLand, Locked, NoShip, Pier, Bridge, WeavingResearch, MiningResearch, MiningSite, CivicResearch, MineralClimate, MineralDeposit };
 const char* refusal_text(Refusal refusal);
 
 struct PlacementCheck {
@@ -120,6 +120,25 @@ std::uint16_t road_pier(const AnlageInfo& object);
 PlacementCheck check_placement(const Island& island, const ObjectLookup& lookup, const AnlageInfo& object, int x,
                                int y, int rotation, std::size_t ignore = static_cast<std::size_t>(-1));
 
+enum class DepositMatch { NoSite, TooFar, Tie, SharedSite, Unmodelled, Linked };
+struct DepositSurvey {
+    DepositMatch match = DepositMatch::NoSite;
+    std::optional<std::size_t> site;
+    double distance = 0;
+};
+std::vector<DepositSurvey> survey_deposits(const Island& island);
+void prepare_ore_reserves(Island& island);
+const OreReserve* ore_reserve_at(const Island& island, int x, int y);
+enum class MountainResource { None, Ore, Stone, Salt, Gold, Gems, Marble };
+inline constexpr std::array kMountainResources{MountainResource::Ore, MountainResource::Stone, MountainResource::Salt,
+                                                MountainResource::Gold, MountainResource::Gems, MountainResource::Marble};
+MountainResource mountain_resource(std::uint32_t id);
+const char* mountain_resource_name(MountainResource resource);
+const char* mountain_resource_climates(MountainResource resource);
+// Model rules for the chosen resource at a recorded mountain site.
+Refusal mountain_resource_refusal(const Island& island, MountainResource resource, const MiningSite& site);
+PlacementCheck check_mountain_resource_placement(const Island& island, const ObjectLookup& lookup,
+                                                 const AnlageInfo& object, int x, int y, int rotation);
 bool is_ore_mine(std::uint32_t id);
 std::uint16_t ore_mine_upgrade(std::uint32_t id); // zero unless this is a small ore mine
 

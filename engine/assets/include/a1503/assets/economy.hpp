@@ -122,9 +122,10 @@ struct CashFlow {
     std::int64_t net() const { return operating() + trader_sales - trader_purchases; }
 };
 
-enum class ResearchTopic { StoneBridge, WeavingMill, LargeOreMine, Well, DeepWell, FireBrigade, Library };
+enum class ResearchTopic { StoneBridge, WeavingMill, LargeOreMine, Well, DeepWell, FireBrigade, Library, Doctor, FasterHealing };
 inline constexpr std::array kResearchTopics{ResearchTopic::StoneBridge, ResearchTopic::WeavingMill, ResearchTopic::LargeOreMine,
-                                             ResearchTopic::Well, ResearchTopic::DeepWell, ResearchTopic::FireBrigade, ResearchTopic::Library};
+                                             ResearchTopic::Well, ResearchTopic::DeepWell, ResearchTopic::FireBrigade, ResearchTopic::Library,
+                                             ResearchTopic::Doctor, ResearchTopic::FasterHealing};
 
 struct ResearchProject {
     int city = -1;
@@ -231,6 +232,9 @@ struct StepReport {
     int fires_started = 0;
     int fires_extinguished = 0;
     int houses_burned = 0;
+    int sick_houses = 0;
+    int shallow_ore_depleted = 0;
+    int small_mines_depleted = 0;
     std::vector<int> plant_islands_changed;  // islands with a harvest or a different growth stage
     double taxes_per_minute = 0;   // at this second's rate (gold)
     double upkeep_per_minute = 0;
@@ -266,6 +270,7 @@ struct HouseholdStatus {
     std::string next_class;
     bool full = false;
     bool supplied = false;
+    int illness_seconds = 0;
     std::array<int, 4> missing_materials{};
     std::vector<HouseholdNeed> needs;
 };

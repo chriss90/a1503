@@ -144,6 +144,7 @@ struct Player {
     std::string alias;   // ALIAS
     int colour = -1;     // index into kPlayerColours; -1: chosen at the start
     std::int64_t money = 0;  // HEAD, gold coins (presumed)
+    std::optional<std::uint8_t> raw_colour;  // HEAD byte 76, as stored
 
     // The colour to draw with: the player's, else one by player number (our choice).
     int colour_or_default() const { return colour >= 0 ? colour : number % static_cast<int>(kPlayerColours.size()); }
@@ -154,6 +155,7 @@ struct TerritoryBlock {
     int x = 0;
     int y = 0;
     std::uint64_t mask = ~0ull;  // bit row * 8 + column
+    friend bool operator==(const TerritoryBlock&, const TerritoryBlock&) = default;
 };
 
 struct CrewMember {
@@ -161,6 +163,7 @@ struct CrewMember {
     std::uint16_t figure = 0;  // Figuren.dat id
     std::uint16_t third_word = 0;
     std::vector<CrewMember> crew;  // PRIVAT/CREW, e.g. members carried by another unit
+    friend bool operator==(const CrewMember&, const CrewMember&) = default;
 };
 
 struct CityBuilding {

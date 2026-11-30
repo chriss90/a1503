@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -50,8 +51,10 @@ public:
     static constexpr int kAtSea = -2;
     // Animations show the frame of `time_ms` (by default the time since SDL started).
     void draw(const Camera& camera, float lift_per_height, int island = kAll,
-              std::optional<std::uint64_t> ambient_time = std::nullopt);
+              std::optional<std::uint64_t> ambient_time = std::nullopt,
+              std::span<const assets::Island> simulation = {});
     void set_ambient(const std::vector<assets::Island>& islands, const std::vector<assets::City>& cities, int changed = -1);
+    std::size_t draw_ambient_routes(const Camera& camera, float lift, std::optional<assets::AmbientKind> filter);
     // One moving unit at world point (x, y), in its direction plus the view's, and in its
     // player's colour. Lift is in camera zoom units, and time selects a frame of the action.
     void draw_unit(const Camera& camera, const assets::Unit& unit, float x, float y, int action,
@@ -101,6 +104,9 @@ private:
         std::uint16_t frame_ms = 0;
         std::uint32_t phase_ms = 0;
         bool shadow = false;
+        int building = -1;
+        bool crew = false;
+        assets::BuildingAnimation animation = assets::BuildingAnimation::Always;
         // Figures: a timeline of steps_ (standing, now and then fidgeting), repeated; key unused.
         std::uint32_t first_step = 0;
         std::uint32_t step_count = 0;

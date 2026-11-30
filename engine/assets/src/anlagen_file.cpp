@@ -235,16 +235,19 @@ SpriteInfo parse_sprite_record(Bytes record) {
     return sprite;
 }
 
-RgbaImage decode_sprite(const SpriteInfo& sprite, Bytes data, const Palette& palette) {
+namespace {
+
+template <typename Pixel>
+RgbaImage unpack_sprite(const SpriteInfo& sprite, Bytes data, Rgba empty, const Pixel& pixel) {
     RgbaImage image;
     image.width = sprite.width;
     image.height = sprite.height;
-    image.pixels.assign(static_cast<std::size_t>(sprite.width) * static_cast<std::size_t>(sprite.height), Rgba{});
+    image.pixels.assign(static_cast<std::size_t>(sprite.width) * static_cast<std::size_t>(sprite.height), empty);
     const std::size_t bpp = static_cast<std::size_t>(sprite.bytes_per_pixel);
     std::size_t pos = 0;
-    int x = 0;
+    std::int64_t x = 0;
     int y = 0;
-    while (pos < data.size()) {
+    while (pos < data.size() && y < sprite.height) {
         const std::uint8_t skip = data[pos++];
         if (skip == 0xFF) break;
         if (skip == 0xFE) {
@@ -262,19 +265,50 @@ RgbaImage decode_sprite(const SpriteInfo& sprite, Bytes data, const Palette& pal
         }
         x += skip;
         const std::size_t run_bytes = static_cast<std::size_t>(run) * bpp;
-        if (pos + run_bytes > data.size()) break;
+        if (run_bytes > data.size() - pos) break;
+        const auto row = static_cast<std::size_t>(y) * static_cast<std::size_t>(sprite.width);
         for (int i = 0; i < run; ++i) {
-            const int px = x + i;
-            if (px >= 0 && px < sprite.width && y >= 0 && y < sprite.height) {
-                Rgba color = sprite.shadow ? Rgba{0, 0, 0, 255} : palette.colors[data[pos + static_cast<std::size_t>(i) * bpp + bpp - 1]];
-                color.a = alpha;
-                image.pixels[static_cast<std::size_t>(y * sprite.width + px)] = color;
+            const auto px = x + i;
+            if (px >= 0 && px < sprite.width) {
+                const auto sample = data.subspan(pos + static_cast<std::size_t>(i) * bpp, bpp);
+                image.pixels[row + static_cast<std::size_t>(px)] = pixel(sample, alpha);
             }
         }
         pos += run_bytes;
         x += run;
     }
     return image;
+}
+
+}  // namespace
+
+RgbaImage decode_sprite(const SpriteInfo& sprite, Bytes data, const Palette& palette) {
+    return unpack_sprite(sprite, data, Rgba{}, [&](Bytes sample, std::uint8_t alpha) {
+        Rgba color = sprite.shadow ? Rgba{0, 0, 0, 255} : palette.colors[sample.back()];
+        color.a = alpha;
+        return color;
+    });
+}
+
+RgbaImage decode_sprite_channel(const SpriteInfo& sprite, Bytes data, SpriteChannel channel) {
+    if (channel == SpriteChannel::Depth) {
+        if (sprite.shadow || sprite.bytes_per_pixel != 2) throw FormatError("sprite has no depth channel");
+        return unpack_sprite(sprite, data, Rgba{}, [](Bytes sample, std::uint8_t alpha) {
+            const auto z = sample.front();
+            return Rgba{z, z, z, alpha};
+        });
+    }
+    return unpack_sprite(sprite, data, Rgba{0, 0, 0, 255}, [](Bytes, std::uint8_t alpha) {
+        return Rgba{alpha, alpha, alpha, 255};
+    });
+}
+
+BuildingAnimation building_animation(const GraphicSet& set, bool produces) {
+    if (!set.animated()) return BuildingAnimation::Always;
+    if (set.anim_mode == 512 && set.title.starts_with("Flagge")) return BuildingAnimation::CrewFlag;
+    if (produces && set.anim_mode == 256) return BuildingAnimation::Machinery;
+    if (produces && set.anim_mode == 512 && set.type == kSetOverlay) return BuildingAnimation::WorkOverlay;
+    return BuildingAnimation::Always;
 }
 
 std::size_t sprite_index(std::size_t sprite_count, int frames, int rotation, int frame) {

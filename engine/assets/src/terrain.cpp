@@ -2,6 +2,7 @@
 #include "a1503/assets/terrain.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <map>
 
 namespace a1503::assets {
@@ -67,6 +68,10 @@ std::array<Uv, 4> cell_uvs(const TerrainCell& cell, float inset) {
 }
 
 RgbaImage render_top_down(const Island& island, const GfxFile& felder, int tile) {
+    if (tile < 1 || island.width < 1 || island.height < 1 ||
+        tile > std::numeric_limits<int>::max() / std::max(island.width, island.height)) {
+        throw FormatError("tile size is out of range");
+    }
     RgbaImage image;
     image.width = island.width * tile;
     image.height = island.height * tile;
@@ -103,7 +108,8 @@ RgbaImage render_top_down(const Island& island, const GfxFile& felder, int tile)
                     const float v = top_v + (bottom_v - top_v) * fy;
                     const int sx = std::min(source->width - 1, static_cast<int>(u * static_cast<float>(source->width)));
                     const int sy = std::min(source->height - 1, static_cast<int>(v * static_cast<float>(source->height)));
-                    image.pixels[static_cast<std::size_t>((ty * tile + y) * image.width + tx * tile + x)] =
+                    const auto row = static_cast<std::size_t>(ty * tile + y) * static_cast<std::size_t>(image.width);
+                    image.pixels[row + static_cast<std::size_t>(tx * tile + x)] =
                         source->pixels[static_cast<std::size_t>(sy * source->width + sx)];
                 }
             }

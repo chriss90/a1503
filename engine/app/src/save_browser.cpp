@@ -86,7 +86,7 @@ bool MapView::write_save(const fs::path& file, bool replace) {
     if (source_ != MapSource::Scenarios || scenario_files_.paths.empty() || !error_.empty()) return false;
     log_wait();
     const auto data = assets::format_savegame(scenario_files_.paths[scenario_files_.current].generic_string(),
-                                              actions_, economy_.economy_rules);
+                                              assets::compact_savegame(actions_), economy_.economy_rules);
     if (!publish_save(file, data, replace)) {
         build_message_ = "Cannot save " + path_text(file.filename());
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cannot save %s", path_text(file).c_str());
@@ -142,16 +142,15 @@ void MapView::refresh_saves() {
             entry.modified = it->last_write_time(info_error);
             try {
                 std::string scenario;
-                const auto actions = read_save(entry.file, scenario);
-                std::int64_t seconds = 0;
-                for (const auto& action : actions) {
-                    if (action.kind == assets::Action::Kind::Wait) seconds += action.seconds;
-                }
+                assets::EconomyRules rules{};
+                const auto actions = read_save(entry.file, scenario, &rules);
+                const auto seconds = assets::savegame_seconds(actions);
                 char clock[32];
                 std::snprintf(clock, sizeof clock, "%lld:%02lld", static_cast<long long>(seconds / 60),
                               static_cast<long long>(seconds % 60));
                 entry.loadable = scenario_available(scenario);
-                entry.detail = fs::path(scenario).stem().string() + (entry.loadable ? "   " + std::string(clock) : "   Missing scenario");
+                entry.detail = fs::path(scenario).stem().string() +
+                    (entry.loadable ? "   " + std::string(clock) + "   v" + std::to_string(static_cast<int>(rules)) : "   Missing scenario");
             } catch (const std::exception&) {
                 entry.detail = "Unreadable or unsupported save";
             }
@@ -162,7 +161,13 @@ void MapView::refresh_saves() {
     std::ranges::sort(browser.entries, [](const SaveEntry& a, const SaveEntry& b) {
         return a.modified == b.modified ? a.file < b.file : a.modified > b.modified;
     });
-    if (!browser.entries.empty()) browser.selected = 0;
+    const auto first_loadable = std::ranges::find(browser.entries, true, &SaveEntry::loadable);
+    if (first_loadable != browser.entries.end()) {
+        browser.selected = static_cast<int>(first_loadable - browser.entries.begin());
+        browser.first = std::max(0, browser.selected - save_layout().rows + 1);
+    } else if (!browser.entries.empty()) {
+        browser.selected = 0;
+    }
 }
 
 void MapView::close_save_browser() {

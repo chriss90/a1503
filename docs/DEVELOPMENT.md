@@ -94,18 +94,138 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 - [x] Odczyt 11 zestawów `PreisLevel` i polecenie `a1503-tool prices` do porównania ich z ceną
   bazową i premiami klimatycznymi.
 
+- [x] Badania lekarza i szybszego leczenia oraz odblokowywanie plantacji i pól ziół leczniczych.
+- [x] Choroby mieszkańców, leczenie z wykorzystaniem ziół i dojść do domów oraz komunikaty w grze.
+- [x] Odtwarzanie chorób i leczenia w zapisie w wersji 19.
+
+- [x] Klawisz J przechodzi kolejno między chorymi domami. Licznik reaguje na rozbiórkę również na pauzie.
+- [x] Raport wyspy pokazuje pola `WHALE`, rozkład słów `HIRSCH` oraz odległość wystąpienia górniczego
+  od najbliższego stanowiska.
+- [x] Raport scenariusza wypisuje każdego gracza i miasto raz. Wiersze `VK` i `EK` zawierają też
+  stan magazynu odpowiadający towarowi.
+
+- [x] Weryfikacja dziennika zapisu z numerem wiersza, kontrolą nagłówka scenariusza, zakresu ID
+  obiektu i dodatkowych argumentów.
+- [x] Obsługa komentarzy i pustych wierszy w zapisie z zachowaniem ścieżek zawierających spacje.
+- [x] Raport zapisu z wersją, scenariuszem, łącznym czasem i liczbą akcji.
+- [x] Scalanie sąsiednich `wait` przy zapisie i na żądanie w CLI, z zachowaniem limitu pojedynczej akcji.
+- [x] Wersja reguł obok czasu w przeglądarce zapisów.
+- [x] Obsługa znacznika UTF-8 BOM i osobny komunikat o nieobsługiwanej wersji.
+- [x] Domyślne zaznaczenie najnowszego zapisu, który można wczytać.
+- [x] Raport typów zestawów, surowych wartości `ANIM` i formatów sprite'ów oraz cieni.
+- [x] Rozkład czasu klatki w zestawach animowanych.
+- [x] Osobne liczby sprite'ów i cieni dla każdego poziomu zbliżenia.
+- [x] Raport zestawów grafik odwołujących się do brakujących palet.
+- [x] Raport wyspy z poziomami wysokości, rozkładem obrotów tekstur i rozróżnieniem dwóch zapisów morza.
+
+- [x] Końcowa klasyfikacja sondowania według odległości, remisów, współdzielonych stanowisk,
+  klimatu i zakresu surowej wartości.
+- [x] Płytki zapas rudy na jednoznacznie przypisanym stanowisku w wersji zapisu 20.
+- [x] Rozliczenie zapasu w chwili wyprodukowania tony oraz zatrzymanie małej kopalni po wyczerpaniu.
+- [x] Kontynuacja produkcji z głębokiego złoża w dużej kopalni.
+- [x] Zachowanie stanu stanowiska przy rozbiórce, odbudowie i rozbudowie.
+- [x] Odtwarzanie zapasu poprzez historię gry i zachowanie dotychczasowych reguł w starszych zapisach.
+- [x] Komunikat, zapis automatyczny przy skonfigurowanym pliku i wpis w logu po wyczerpaniu zapasu.
+- [x] Klawisz K przechodzi między wyczerpanymi małymi kopalniami gracza.
+- [x] Czerwone znaczniki wyczerpanych stanowisk i pozostały zapas pod kursorem w przeglądzie M.
+- [x] Ilość rudy w podglądzie budowy oraz stan wydobycia w panelu kopalni.
+- [x] Informacja o wyczerpanych kopalniach na stronie przeglądu miasta.
+- [x] Rozbudowa małej kopalni przyciskiem w jej panelu.
+- [x] Podgląd kosztów rozbudowy i komunikaty o brakującym badaniu lub materiałach.
+- [x] Obsługa rozbudowy z panelu według obrotu kopalni na mapie, z zapisem akcji budowy.
+- [x] Osobny alert zatrzymania małej kopalni przy zachowaniu zapisu zdarzenia także dla dużej.
+- [x] Wynik przypisania wystąpienia i odległość od stanowiska w raporcie wyspy.
+- [x] Raport zbiorczy `deposits` dla pliku lub katalogu z rozkładami według klimatu i surowych pól.
+- [x] Porównanie kotwic, obrotów i powiązań dla kopalń już ustawionych w scenariuszu.
+- [x] Szczegółowy raport złóż z położeniem wyspy, współrzędnymi wystąpienia i obrotem stanowiska.
+- [x] Oś czasu dziennika zapisu przez `save --timeline`.
+
+- [x] Budowa północnego i południowego kamieniołomu na oznaczonym stoku.
+- [x] Kopalnia soli na stanowiskach w tundrze i na północy.
+- [x] Oba warianty kopalni złota na stanowiskach w dżungli i stepie.
+- [x] Kopalnia kamieni szlachetnych na stepie.
+- [x] Oba warianty kamieniołomu marmuru na północy.
+- [x] Odróżnienie stanowiska bez wystąpienia od stanowiska w niewłaściwym klimacie.
+- [x] Nazwa wymaganego klimatu w komunikacie budowy.
+- [x] Automatyczne ustawianie obrotu oraz wybór odpowiedniego znacznika pod kursorem.
+- [x] Osadzenie obiektu na najniższym polu obrysu z zachowaniem skał.
+- [x] Widoczne szare znaczniki odrzuconych stanowisk przy wyborze miejsca pod kopalnię.
+- [x] Zachowanie niezależnego zapasu płytkiej rudy podczas wydobycia innych surowców.
+- [x] Odbudowa kopalń i kamieniołomów według ich oryginalnego położenia i obrotu w scenariuszu.
+- [x] Osobne oznaczenia stanowisk znanych z gotowych scenariuszy w przeglądzie M.
+- [x] Filtr surowca pod Shift+M.
+- [x] Wersja zapisu 21 i zgodność odtwarzania starszych historii.
+- [x] Raport dostępności stanowisk dla poszczególnych surowców według klimatu.
+- [x] Porównanie kopalń ze scenariuszy z regułami modelu i osobne liczenie oryginalnych stanowisk.
+- [x] Lista potencjalnych surowców przy każdym stanowisku w `deposits --sites`.
+- [x] Eksport mapy stanowisk do PNG z orientacją znaczników i rozróżnieniem surowych wystąpień.
+- [x] Walidacja wymiarów obrazu oraz obliczanie indeksów pikseli bez przepełnienia typu `int`.
+
+- [x] Rozróżnienie ruchu maszyn, nakładek produkcyjnych i drugiej flagi wieży w trybach `ANIM`.
+- [x] Ruch maszyn młyna i dużej kopalni w czasie pracy oraz nieruchoma klatka podczas przestoju.
+- [x] Wygaszanie dymu i nakładek warsztatów przy braku surowca.
+- [x] Natychmiastowa reakcja animacji na ręczną pauzę produkcji.
+- [x] Uwzględnianie pracy drugiej linii na podstawie stanu symulacji.
+- [x] Druga flaga wieży zależna od wpisu załogi w scenariuszu.
+- [x] Zegar rozgrywki steruje animacją bliskiego widoku i zatrzymuje ją na pauzie.
+- [x] Stały obraz maszyn i bez dymu w buforowanych dalekich widokach rozgrywki.
+- [x] Podgląd assetów pokazuje pełne cykle animacji bez warunków produkcji.
+- [x] G zatrzymuje lub wznawia animację w przeglądarce map.
+- [x] Shift+G ustawia następną próbkę czasu o 50 ms później.
+- [x] Podgląd pokazuje wybrany czas i wskazówkę o zbliżeniu.
+- [x] Wspólny dekoder RLE dla koloru, surowej głębi i krycia.
+- [x] Eksport głębi sprite’a z zachowaniem krycia każdego piksela.
+- [x] Eksport map krycia także dla sprite’ów bez głębi i dla cieni.
+- [x] Odczyt surowych danych sprite’a postaci i eksport kanałów wybranej akcji.
+- [x] Raport liczby pokrytych pikseli, zakresu i liczby różnych wartości.
+- [x] Opcjonalny histogram surowych wartości kanału.
+- [x] Raport granic pokrycia i kadrowanie PNG z nową pozycją punktu zaczepienia.
+- [x] Skalowanie kontrastu mapy głębi przy eksporcie, z zachowaniem surowego histogramu.
+- [x] Walidacja indeksów, akcji i opcji eksportu kanałów.
+- [x] Raport `graphics --modes` z nazwą zestawu, surową wartością i regułą odtwarzania a1503.
+
+- [x] Trasy wieloryba do wszystkich osiągalnych punktów z danego rekordu.
+- [x] Pomijanie powtarzających się punktów i punktów poza wodą.
+- [x] Naprzemienne rejsy do zarejestrowanych punktów z powrotem do wspólnego początku.
+- [x] Lokalna trasa zapasowa przy braku osiągalnych celów.
+- [x] Obsługa niepełnego terenu i próbkowanie nieruchomej pozycji bez dzielenia przez zero.
+- [x] Jawne typy aktorów otoczenia i powiązanie zwierząt z indeksem rekordu źródłowego.
+- [x] Podgląd tras na mapie pod klawiszem V z kolorami i oznaczonymi celami.
+- [x] Osobne oznaczenie tras alternatywnych i licznik widocznych aktorów.
+- [x] Filtr pieszych, zwierząt lądowych i wielorybów pod Shift+V.
+- [x] Raport `ambient` z licznikami dla pliku wyspy i wbudowanych wysp scenariusza.
+- [x] Szczegółowy raport wszystkich odcinków z wysokościami i czasem przejścia.
+- [x] Porównanie surowych współrzędnych, przesunięć i odwołań z zaplanowaną trasą.
+- [x] Liczniki pustych przesunięć i obserwacja powiązania wartości 65535 z zerowym przesunięciem.
+
+- [x] Zachowanie surowego bajtu koloru `HEAD[76]`, także dla nierozpoznanych wartości.
+- [x] Surowy bajt koloru oraz numer miasta w raporcie scenariusza.
+- [x] Porównanie rozmiaru świata i położenia, rozmiaru oraz klimatu wbudowanych wysp.
+- [x] Porównanie ścieżek i zapisanych wartości odwołań do wysp.
+- [x] Porównanie metadanych graczy, ich złota i koloru.
+- [x] Wykrywanie dodanych lub usuniętych miast oraz zmian nazwy i położenia.
+- [x] Dopasowanie powtarzających się numerów miast po współrzędnych świata.
+- [x] Filtr pojedynczego gracza i numeru miasta w `scenario-diff`.
+- [x] Liczenie pól utraconych i przyłączonych w terytorium miasta.
+- [x] Porównanie indeksów `WARETYPE` i zestawienie zmian zapasów według nazw towarów.
+- [x] Porównanie surowych list `VK` i `EK` ze stanem magazynu danego towaru.
+- [x] Porównanie rekordów budynków według kotwicy i wykrywanie niejednoznacznych kluczy.
+- [x] Porównanie numerów magazynu `KONTID` i surowych bitów `SLICE`.
+- [x] Porównanie numerów, figur i słów zagnieżdżonych członków załóg.
+- [x] Podgląd kotwic `SLICE`, `CREW` i `KONTID` pod klawiszem L z wartościami pod kursorem.
+
 ## Następne kroki
 
 1. Miasta: potwierdzić funkcję punktu `SLICE` i znaczenie parametrów `VK`/`EK` na zapisach
    porównawczych oraz sprawdzić bajt koloru w działającej instalacji oryginalnej gry.
-2. Postaci w ruchu: ustalić przeznaczenie odwołań `WHALE` i zasady pojawiania się poszczególnych zwierząt.
-3. Zestawy grafik: znaczenie trybu `ANIM`, głębokość pikseli (`Z`) zamiast stałej kolejności,
-   gdzie gra stawia rzeki i przybój.
+2. Postaci w ruchu: ustalić, do czego odnoszą się identyfikatory `WHALE`, oraz zasady pojawiania się zwierząt.
+3. Zestawy grafik: porównać zachowanie wartości `ANIM` 256 i 512 z działającą instalacją.
+   Ustalić jak używać głębi pikseli (`Z`) przy nakładaniu sprite’ów oraz położenie rzek i przyboju.
 4. Ustalić prawdziwą skalę wysokości, teksturę morza, znaczenie bajtów krycia i orientację świata.
-5. Kolejne badania i zapis stanu świata.
+5. Zbadać działanie sądu i pozostałych badań oraz opracować zapis bieżącego stanu świata.
 6. Ustalić, kiedy gra stosuje poszczególne wartości `PreisLevel`, na podstawie porównania cen sprzedaży.
-7. Górnictwo: rozpoznać typy złóż i ich powiązania ze stanowiskami, ustalić warunki odkrycia
-   i wyczerpywania pokładów oraz reguły budowy kopalń innych surowców.
+7. Górnictwo: potwierdzić znaczenie flag, typy i przypisania złóż oraz sposób ich odkrywania
+   na zapisach porównawczych.
 
 ## Uruchamianie
 
@@ -207,6 +327,18 @@ konfigurację z aktualnymi ścieżkami.
 
 ```sh
 A1503_DATA="/ścieżka/do/instalacji"
+bin/a1503-tool save rozgrywka.a1503save
+bin/a1503-tool save rozgrywka.a1503save --timeline
+bin/a1503-tool save rozgrywka.a1503save --compact > krótszy-zapis.a1503save
+bin/a1503-tool graphics "$A1503_DATA/Anlagen.dat" --modes
+bin/a1503-tool ambient "$A1503_DATA/Scenes/Islands/Tundra/T_080x080_0012_1B_Po.scp" --routes
+bin/a1503-tool sprite-channel "$A1503_DATA/Anlagen.dat" 501 0 2 0 depth glebia.png --histogram
+bin/a1503-tool sprite-channel "$A1503_DATA/Anlagen.dat" 104 0 2 0 alpha cien.png --shadow
+bin/a1503-tool figure-channel "$A1503_DATA/Figuren.dat" 1502 4 2 0 alpha statek-krycie.png --crop
+bin/a1503-tool deposits "$A1503_DATA/Scenes/Islands"
+bin/a1503-tool deposits "$A1503_DATA/Scenes/Islands/Tundra" --details
+bin/a1503-tool deposits "$A1503_DATA/Scenes/Islands/Tundra" --sites
+bin/a1503-tool island "$A1503_DATA/Scenes/Islands/Tundra/T_080x080_0012_1B_Po.scp" zloza.png 12 --mining
 bin/a1503-tool chunks "$A1503_DATA/Figuren.dat" 3        # drzewo chunków
 bin/a1503-tool textures "$A1503_DATA/ToolGfx/Startup.tex" # palety i tekstury
 bin/a1503-tool export "$A1503_DATA/ToolGfx/Startup.tex" 2 menu.png
@@ -215,6 +347,8 @@ bin/a1503-tool prices "$A1503_DATA/Data/BGruppen.dat"    # ceny bazowe, premie k
 bin/a1503-tool island "$A1503_DATA/Scenes/Islands/Nord/N_064x064_0001_0B.scp" wyspa.png 32
 bin/a1503-tool anlage "$A1503_DATA/Anlagen.dat" 501 pionierhaus.png 0   # obiekt i jego sprite'y
 bin/a1503-tool scenario "$A1503_DATA/Languages/Eng/Scenes/0100Kampagne01/S01_07_01.sze"   # świat, jednostki, miasta i ich załogi
+bin/a1503-tool scenario-diff przed.sze po.sze
+bin/a1503-tool scenario-diff przed.sze po.sze --city 0 13
 bin/a1503-tool figure "$A1503_DATA/Figuren.dat" 1502 statek.png 0   # postać i jej animacja
 bin/a1503-tool font "$A1503_DATA/ToolGfx/MainMedium.zei" napis.png "Größe 1503"   # czcionka i napis nią
 ```
@@ -323,6 +457,16 @@ po jednym znaku na kod CP1252 (są więc ä, ö, ü, ß, é, €, –).
 
 ### Wyspy (`Scenes/Islands/<klimat>/*.scp`)
 
+Raport `a1503-tool island` pokazuje surową wartość Z i flagi nagłówka przy `WHALE`, a przy każdym
+przesunięciu także odwołanie i pole wstępne. Wśród 464 lokalnych plików wysp odczytano 367
+rekordów `WHALE`. W 326 z nich trzy odwołania mają kolejne wartości. Na poziomie pojedynczej wyspy
+znaleziono jeden powtórzony niezerowy identyfikator. Przeznaczenie odwołań pozostaje otwarte.
+
+Dla wystąpień górniczych na wyspach ze stanowiskami raport wypisuje najbliższe stanowisko
+i odległość w polach. Wśród 1652 takich wystąpień 1314 wypada w odległości do około czterech pól.
+To pomiar odległości geometrycznej. Powiązanie konkretnego złoża ze stanowiskiem wymaga dalszego sprawdzenia.
+
+
 `ANNO` zawiera `WARETYPE` (nazwy towarów) i `INSEL5`: `u32 0, u16 szer, u16 wys, u32 0`, a w środku
 chunki wyspy. Po chunkach niektóre pliki mają jeszcze bajty, które nie są chunkami. W 21 pustych
 szablonach `*_DUMMY.scp` występuje starszy `INSEL4` (8 bajtów: `u16 szer, u16 wys, u32 0`); jego
@@ -355,11 +499,17 @@ białego zająca (`514`), jelenia (`501`), brązowego zająca (`502`), goryla (`
 lub wielbłąda (`507`). Zwierzę chodzi po wolnych polach lądu o zbliżonej wysokości i zatrzymuje
 się na końcach. Wybór figur według klimatu jest regułą a1503.
 
-Wieloryb (`1202`) pływa między pozycją rekordu typu 389 a jednym z osiągalnych punktów
-`WHALE`. Trasa biegnie po wodzie w granicach wyspy i omija pola zabudowane. Gdy zapisane przesunięcia
-nie wskazują celu w lokalnej wodzie, a1503 wybiera krótki odcinek w pobliżu pozycji głównej. Końcowe pole
-`u16` pozostaje surowym odwołaniem. `a1503-tool island` wypisuje pozycje i przesunięcia,
-a `a1503-tool scenario` podaje liczbę znaczników przy każdej wbudowanej wyspie.
+Wieloryb (`1202`) pływa kolejno do osiągalnych punktów danego rekordu `WHALE` i wraca do jego
+pozycji głównej między rejsami. Każda trasa biegnie po wodzie w granicach wyspy i omija zabudowę.
+Gdy zapisane przesunięcia nie prowadzą do osiągalnego celu, a1503 wybiera cel w pobliżu początku,
+jeśli istnieje przejście. W wyborze celu bierze udział przesunięcie, a interpretacja odwołania
+pozostaje otwarta. We wszystkich 464 plikach wysp i 50 scenariuszach angielskich odwołanie 65535
+wystąpiło 1656 razy i zawsze towarzyszyło zerowemu przesunięciu.
+
+Klawisz V pokazuje trasy z bliska. Złoty kolor oznacza pieszych, zielony zwierzęta lądowe,
+a niebieski wieloryby. Bledsze linie pokazują trasy alternatywne. Shift+V zmienia filtr.
+`a1503-tool ambient --routes` zestawia na każdej wyspie aktorów i odcinki tras z rekordami
+`HIRSCH` oraz `WHALE`. Raport scenariusza obejmuje wyspy wbudowane.
 
 **Grafika pola (`GFXID`)** wskazuje fragment tekstury z `Textures/Felder.tex`:
 - **bity 8–15:** id tekstury (11–157). Wartość 0 to otwarte morze: jego komórki mają ten sam
@@ -418,8 +568,25 @@ dalszego potwierdzenia.
 | `ANLAGEN` | 909 wpisów `ENTRY` (`u32 0, u32 id`): `HEAD` (bajty 0, 1 to rozmiar w polach; bajty 3, 4, 5, 6 to materiały budowy: cegły, drewno, narzędzia, marmur; `u16` pod 8 to złoto, niżej), `COLORS` (lista id palet, często z zerami, np. `[0, 0, 9]`; którą bierze sprite, mówi jego rekord), `WARE` (np. `BAUM`), `PRODTYPE` (rodzaj, niżej), `HAEUSER` |
 | `PRODTYPE` | czym jest obiekt (70 rodzajów): `PIONIER`, `SIEDLER`, `BUERGER`, `KAUFLEUTE`, `ARISTOKRATEN` (domy pięciu klas mieszkańców), `HANDWERK`, `PLANTAGE`, `MARKT`, `KONTOR`, `WACHTURM`, `STRASSE`, `ROHSTOFF` (rośliny), … |
 | `HAEUSER` | zestawy grafik `ENTRY`, rysowane wszystkie (niżej): `u16 numer, u16 typ, float ×3` (przesunięcie), potem `TITLE` (np. `GrosseFichte02`), `ANIM`, `SHADOW` i `TEXTURES` dla zoomów 0, 1, 2: `u32 zoom, u32 liczba`, potem rekordy po 36 B: `u16 szer, u16 wys, u16 paleta (pozycja na liście COLORS), u16 bity, char[12] format, i16 hotX, i16 hotY, u32 przesunięcie, u32 rozmiar, u32 ?` |
-| `ANIM` | `u16 0, u16 klatki, u16 ms na klatkę, u16 tryb` (0, 1 albo 2, znaczenie nieznane), 16 B zer |
+| `ANIM` | `u16 0, u16 klatki, u16 ms na klatkę, u16 tryb` (surowe 0, 256 albo 512), 16 B zer |
 | `SHADOW` | `u32 3, u32 0`, potem chunki zestawu (`ANIM`, `TEXTURES`, `TITLE`) ze sprite'ami `BSH_ALPHA`: cień każdego sprite'a zestawu |
+
+Raport `a1503-tool graphics --modes` zestawia surowe tryby i reguły odtwarzania.
+W podstawowym pliku znaleziono 3 zestawy z wartością 256 (młyn i dwa warianty głębokiej
+kopalni) oraz 37 zestawów z 512 (33 nakładki produkcyjne i 4 drugie flagi wież).
+
+W rozgrywce a1503 tryb 256 rusza podczas pracy i wraca do pierwszej klatki w przestoju.
+Nakładki produkcyjne trybu 512 znikają podczas przestoju, a druga flaga wieży z tego trybu
+wymaga wpisu załogi ze scenariusza. Animacja korzysta z czasu gry, a dalekie widoki buforują
+statyczne obiekty. To interpretacja użyta w a1503. W przeglądarce map G zatrzymuje czas podglądu,
+a Shift+G przesuwa go o 50 ms. Zmiany klatek najlepiej widać z bliska w widoku izometrycznym.
+
+`sprite-channel` wypisuje lub eksportuje kanał budynku, a `figure-channel` kanał wybranej akcji
+postaci lub statku. Mapa `depth` zachowuje maskę krycia, w tym widoczne piksele z głębią 0.
+Mapa `alpha` pokazuje brak pokrycia jako czerń i pełne krycie jako biel. Można wybrać cień
+budynku przez `--shadow`. `--histogram` liczy wartości z danych, `--crop` usuwa pusty margines
+i podaje przesunięcie punktu zaczepienia, a `--normalize` rozciąga zakres głębi w PNG.
+Znaczenie absolutnych wartości głębi przy porównywaniu dwóch sprite’ów pozostaje otwarte.
 | `ENTRANCE` | pary `float x, y` od narożnika obrysu dla obrotu zerowego |
 | `WALKMASK` | wiersze `u32` z bitami zajętych podpol. Każde pole dzieli się na 3×3 podpola |
 | `FIREPOS` | trójki `float dx, wysokość, dy`. Pozycje poziome są względem środka budynku |
@@ -559,6 +726,22 @@ Sprawdzone na wszystkich 55 scenariuszach: każda wyspa leży w świecie i żadn
   „501:Pioneer house”). Pomija ulice, mury, place, ozdoby, stragany, ruiny i przyrodę. Każdy dom i
   warsztat w terytorium miasta jest na jego liście (brakuje 1 farmy na całą grę). Liczby
   mieszkańców w danych scenariuszy nie znalazłem.
+**Porównanie scenariuszy.** `scenario-diff` dopasowuje graczy po numerze, miasta po numerze
+gracza i miasta, a budynki po lokalnej kotwicy. Gdy numer miasta się powtarza, dochodzi
+współrzędna świata. Gdy klucz nadal jest niejednoznaczny, raport oznacza grupę. Numer miasta
+do filtra `--city GRACZ MIASTO` podaje polecenie `scenario`.
+
+Pola terytorium są porównywane względem wyspy. Nazwy towarów służą do dopasowania magazynów
+i wpisów `VK` oraz `EK`. Raport zestawia surowe słowa handlu ze stanem magazynu. Kolejność
+wpisów z tym samym towarem nie wpływa na porównanie. `SLICE` jest zapisywany w raporcie jako
+wartości dziesiętne i surowe bity, a załogi zachowują zagnieżdżenia. Sprawdzono porównanie
+każdego z 50 angielskich scenariuszy z samym sobą. W 12 z nich numery miast powtarzają się
+u przynajmniej jednego gracza.
+
+W widoku scenariusza L przełącza kotwice rekordów miasta. Złoty znacznik oznacza `SLICE`,
+niebieski `CREW`, a zielony `KONTID`. Pod kursorem widać zachowane wartości. Położenie
+znacznika pochodzi z kotwicy budynku. Funkcja wartości `SLICE` pozostaje do potwierdzenia.
+
 - **Załogi i `SLICE`.** We wszystkich 55 scenariuszach jest 251 budynków z załogą (462 wpisy
   bezpośrednio w budynkach i 292 w zagnieżdżonych listach) oraz 290 wpisów `SLICE`. Polecenie
   `a1503-tool scenario` wypisuje te dane przy współrzędnych budynków na wyspie.
@@ -742,11 +925,48 @@ najniższemu polu obrysu. Tę regułę stosuje a1503 przy nowej budowie.
 Po ukończeniu badania wybierz **Large ore mine** i kliknij obrys małej kopalni. a1503 pobiera pełny
 koszt nowego obiektu i zachowuje miejsce, obrót, wysokość, lokalny zapas rudy oraz ustawienia pracy.
 Przy rozbudowie `1205` przechodzi w `1216`, a `1210` w `1217`. Cykl produkcji zaczyna się od nowa.
+Można też wybrać **Upgrade ore mine** w panelu własnej małej kopalni. Panel pokazuje brakujące
+warunki, a po najechaniu na dostępny przycisk podaje koszt.
 Pomoc z instalacji opisuje automatyczny obrót i możliwość rozbudowy
 (`help/Bergwerke_und_Minen.htm`, `help/Erzvorkommen.htm`).
 
 W nowych grach do wstępnego wyboru stanowiska służy `BERGWERK2` na wyspach poza klimatem polarnym.
-Przypisanie surowców do stanowisk, odkrywanie i zużycie zapasów pod ziemią pozostają do ustalenia.
+Od wersji zapisu 20 a1503 modeluje płytki zapas na wyspach spoza klimatu polarnego. Wystąpienie
+typu 390 musi mieć dokładnie jedno najbliższe stanowisko w promieniu czterech pól. Dwa wystąpienia
+wskazujące to samo stanowisko albo remis odległości pozostawiają je bez przypisanego zapasu.
+Dodatnia surowa wartość w przypisanym rekordzie jest przyjmowana jako początkowa liczba ton.
+To reguły modelu a1503. Surowe flagi i typ surowca wymagają weryfikacji. W diagnostyce 464 plików
+wysp model przypisał 1041 z 1652 wystąpień. W 50 scenariuszach angielskich powiązał 944 stanowiska,
+w tym kotwicę jednej z 33 już stojących kopalń rudy. Ta mała zgodność ogranicza interpretację wyniku.
+
+Każda wyprodukowana tona zmniejsza płytki zapas. Mała kopalnia po jego wyczerpaniu przestaje
+produkować, a duża przechodzi na głębokie wydobycie. Istniejący zapas w budynku nadal można odebrać.
+Pozostała ruda należy do stanowiska i jest odtwarzana z dziennika gry także po rozbiórce i odbudowie.
+Na stanowiskach bez przypisanego zapasu wydobycie przebiega według dotychczasowych reguł.
+
+Wciśnij M, aby zobaczyć czerwone znaczniki wyczerpanych stanowisk, lub K, aby przejść do następnej
+własnej małej kopalni po wyczerpaniu złoża. Podgląd budowy i panel kopalni pokazują pozostałą rudę,
+a przegląd miasta podaje liczbę wyczerpanych małych kopalń.
+
+**Pozostałe surowce górskie.** Od wersji zapisu 21 budowa wymaga oznaczonego stanowiska i stosuje
+zapisany obrót. Kamieniołom może stanąć w każdym klimacie. Sól wymaga tundry lub północy, marmur
+północy, złoto dżungli lub stepu, a kamienie szlachetne stepu. Zakresy opisuje pomoc instalacji
+(`Steinbruch.htm`, `Salzbergwerk.htm`, `Marmorsteinbruch.htm`, `Goldvorkommen.htm`, `Edelsteinmine.htm`).
+W a1503 dla tych czterech surowców wymagane jest również jednoznaczne przypisanie wystąpienia
+górniczego. Typ budynku określa wydobywany towar. Znaczenie typu surowca w samym rekordzie
+pozostaje otwarte. Wydobycie innych towarów nie pomniejsza płytkiego zapasu rudy.
+
+Rozbiórka obiektu obecnego w scenariuszu zachowuje jego stanowisko i rodzaj surowca. Odbudowa
+tego samego rodzaju może wykorzystać zachowane położenie z właściwym obrotem także wtedy, gdy
+dane nie zawierają pasującego znacznika. Nadal obowiązują zwykłe wymagania własności, kosztu,
+terenu i wolnego obrysu. W 50 sprawdzonych scenariuszach angielskich zachowano 38 stanowisk
+kamienia, 27 soli, 8 złota i 5 kamieni szlachetnych.
+
+Shift+M zmienia filtr w przeglądzie. Przy budowie złote znaczniki oznaczają zgodny surowiec i
+klimat, a szare pokazują, dlaczego stanowisko się nie nadaje. Raport `deposits --sites` wypisuje
+stanowiska i pasujące opcje zgodnie z modelem. Eksport `island ... --mining` pokazuje złote
+stanowiska, zielone przypisania wystąpień do stanowisk, turkusowe wystąpienia i różowe stanowiska
+budynków ze scenariusza.
 
 **Rysowanie dróg.** Kliknij pierwsze pole i przeciągnij do celu. Podgląd pokazuje prosty odcinek
 lub trasę z jednym zakrętem. Przytrzymaj Shift, aby zmienić stronę zakrętu. Niebieskie pola to
@@ -822,6 +1042,24 @@ Badanie wymagające uniwersytetu wznawia się po jego odbudowie. Straż pożarna
 po badaniu w zakładce budynków publicznych.
 Pomoc instalacji opisuje budynki w `help/Brunnen.htm`, `help/Tiefer_Brunnen.htm`,
 `help/Feuerwehr.htm` i `help/Bibliothek.htm`. [Koszty i zależności badań](https://anno-capsu.netlify.app/1503/research_trees)
+
+### Choroby i lekarze
+
+Badanie **Doctor** kosztuje 50 punktów wiedzy i 200 złota. Odblokowuje lekarza (`1337`),
+plantację ziół (`823`) i pole ziół (`744`). **Faster healing** kosztuje 60 punktów i 500 złota
+oraz wymaga ukończonego badania lekarza i uniwersytetu. Oba badania trwają 60 sekund gry.
+[Koszty i zależności badań](https://anno-capsu.netlify.app/1503/research_trees)
+
+W a1503 co 15 minut gry miasto mające co najmniej 50 mieszkańców może mieć jeden chory dom,
+a od 100 mieszkańców dwa. Przy aktywnej chorobie nie zaczyna się nowa fala w tym mieście.
+Choroba trwa do 120 sekund, zmniejsza liczbę mieszkańców i wstrzymuje zmianę klasy domu.
+Komunikat na dole ekranu podaje liczbę chorych domów, a panel pokazuje stan wybranego domu.
+Klawisz J centruje kamerę na kolejnym chorym domu. Po ostatnim wraca do pierwszego.
+
+Co 10 sekund lekarz może wyleczyć dom w swoim zasięgu, do którego prowadzi otwarte dojście.
+Pobiera tonę ziół od dostępnego producenta albo z magazynu miasta przez dostępny rynek lub
+kontor. Badanie szybszego leczenia pozwala obsłużyć w tym samym czasie dwa domy za jedną tonę.
+Progi ludności i czasy przebiegu choroby to reguły symulacji a1503.
 
 ### Pożary i straż pożarna
 
@@ -938,7 +1176,7 @@ otwiera scenariusz od nowa i wykonuje akcje jeszcze raz według tych samych regu
 magazyn i elementy dróg wychodzą takie same. Plik jest tekstowy, jedna akcja na wiersz:
 
 ```text
-a1503-save 18
+a1503-save 21
 scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 build <wyspa> <id obiektu> <x> <y> <obrót>
 found <wyspa> <id kontoru> <x> <y> <obrót>
@@ -956,6 +1194,8 @@ research_well <miasto>
 research_deep_well <miasto>
 research_fire_brigade <miasto>
 research_library <miasto>
+research_doctor <miasto>
+research_faster_healing <miasto>
 upgrade_warehouse <wyspa> <nowe id kontoru> <x> <y>
 ```
 
@@ -966,12 +1206,26 @@ potem wylosowane. F5 zapisuje do katalogu profilu, przy uruchomieniu z pakietu `
 po każdej akcji. Wiersz `wait` zapisuje czas gry, który upłynął przed następną akcją, więc
 wczytanie odtwarza też produkcję i koszty.
 
-W grze otwórz **Options → Saved games**, aby zobaczyć zapisane scenariusze i czas rozgrywki.
+Nowe zapisy scalają sąsiednie wiersze `wait` i pomijają oczekiwania długości zero. Zapis
+zachowuje czas gry i kolejność pozostałych akcji. Polecenie `save --compact` wypisuje wynik na
+standardowe wyjście. Użyj innego pliku jako celu przekierowania. Polecenie `save` sprawdza składnię
+i podaje wersję, scenariusz, czas oraz liczbę akcji. Opcja `--timeline` podaje czas gry lub przedział
+czasu obok każdej akcji.
+
+W grze otwórz **Options → Saved games**, aby zobaczyć scenariusz, czas rozgrywki i wersję zapisu.
 Lista pokazuje najnowsze pliki na górze. Przewijaj ją kółkiem lub przyciskami u dołu, albo
 wybierz zapis klawiszami strzałek i PgUp/PgDn. **Load selected** lub Enter wczytuje zaznaczony plik.
 **New save** zapisuje grę pod własną nazwą w folderze `saves/manual`. Wpisz nazwę i naciśnij Enter
 lub **Save**. Esc anuluje wpisywanie i wraca z listy do Opcji. Pliki z błędami lub brakującym
 scenariuszem są opisane na liście. F5 i F9 nadal obsługują szybki zapis i wczytanie.
+
+Wersja 21 odtwarza budowę pozostałych kopalń i kamieniołomów według reguł stanowiska.
+Starsze zapisy zachowują dotychczasowe zasady budowy tych obiektów.
+
+Wersja 20 odtwarza stan płytkich zapasów rudy na przypisanych stanowiskach.
+Wersje do 19 zachowują poprzednie zasady wydobycia.
+
+Wersja 19 odtwarza zachorowania, leczenie i badania medyczne na podstawie akcji gracza i czasu gry.
 
 Wersja 18 sprawdza dojście z domu do straganu, karczmy lub usługi. Wersja 17 i starsze nadal
 liczą dostępność według zasięgu. Połączenia piesze są wyliczane z odtworzonej mapy.

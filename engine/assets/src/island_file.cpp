@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "a1503/assets/island_file.hpp"
+#include "a1503/assets/construction.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -103,10 +104,12 @@ void read_island_markers(const Chunk& chunk, Island& island) {
             } else if (type == 389 && length == 42 && read_u16(record, 22) == 18 &&
                        std::string_view(reinterpret_cast<const char*>(record.data() + 16), 6) == std::string_view("WHALE\0", 6)) {
                 WhaleMarker whale{x, y};
+                whale.raw_z = read_u32(record, 12);
+                whale.header_flags = read_u16(record, 0);
                 for (std::size_t i = 0; i < whale.offsets.size(); ++i) {
                     const auto part = 24 + 6 * i;
                     whale.offsets[i] = {std::bit_cast<std::int8_t>(record[part + 2]), std::bit_cast<std::int8_t>(record[part + 3]),
-                                        read_u16(record, part + 4)};
+                                        read_u16(record, part + 4), read_u16(record, part)};
                 }
                 island.whales.push_back(whale);
             }
@@ -144,6 +147,11 @@ Island fill_island(Island island, const std::vector<Chunk>& parts) {
             }
         } else if (chunk.name == "INFO" && !chunk.data.empty()) {
             island.climate = chunk.data[0];
+        }
+    }
+    for (const auto& building : island.buildings) {
+        if (mountain_resource(building.id) != MountainResource::None) {
+            island.authored_mines.push_back({{building.x, building.y, building.rotation}, building.id});
         }
     }
     return island;

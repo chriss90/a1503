@@ -190,6 +190,15 @@ void MapView::draw_city_overview(const assets::City& city) {
         row("Stock value " + std::to_string(value) + " gold", kGrey);
     }
     if (!owns_city(selected_city_)) return;
+    if (economy_.economy_rules >= assets::EconomyRules::OreReserves && city.island >= 0 &&
+        static_cast<std::size_t>(city.island) < islands_.size()) {
+        const auto& island = islands_[static_cast<std::size_t>(city.island)];
+        std::set<std::pair<int, int>> depleted;
+        for (const auto& b : island.buildings) {
+            if (city.owns(b.x, b.y) && is_depleted_mine(island, b)) depleted.emplace(b.x, b.y);
+        }
+        if (!depleted.empty()) row(std::to_string(depleted.size()) + " depleted small mines | K to locate", kRed);
+    }
     const auto sales = economy_.resident_sales.find(selected_city_);
     if (economy_.economy_rules >= assets::EconomyRules::ResidentSales) {
         row("Resident sales " + std::to_string(sales == economy_.resident_sales.end() ? 0 : sales->second.last_minute) + " gold / 60 s", kGold);
@@ -350,7 +359,8 @@ void MapView::draw_house_details(const assets::HouseholdStatus& status, const st
     draw_panel_button(city_page_tab(CityPage::Trade), "City");
     const auto residents = status.full ? status.capacity : static_cast<int>(std::floor(status.residents));
     draw_text(renderer_, x, top + 42 * s, s, kWhite, std::to_string(residents) + " / " + std::to_string(status.capacity) + " residents");
-    if (status.mood) draw_text(renderer_, x, top + 58 * s, s, *status.mood < 0 ? kRed : kGold, mood_name(*status.mood));
+    if (status.illness_seconds > 0) draw_text(renderer_, x, top + 58 * s, s, kRed, "Sick household");
+    else if (status.mood) draw_text(renderer_, x, top + 58 * s, s, *status.mood < 0 ? kRed : kGold, mood_name(*status.mood));
     else draw_text(renderer_, x, top + 58 * s, s, kGrey, "Mood pending");
     if (status.next_class.empty()) {
         draw_text(renderer_, x, top + 79 * s, s, kGrey, "Highest class for this house");
@@ -362,11 +372,12 @@ void MapView::draw_house_details(const assets::HouseholdStatus& status, const st
             if (!gates.empty()) gates += ", ";
             gates += gate;
         };
+        if (status.illness_seconds > 0) add("health");
         if (!status.full) add("population");
         if (!happy) add("mood");
         if (!status.supplied) add("supplies");
         if (!gates.empty()) {
-            draw_text(renderer_, x, top + 96 * s, 0.9f * s, kRed, fit_text("Improve " + gates, width, 0.9f * s));
+            draw_text(renderer_, x, top + 96 * s, 0.9f * s, kRed, fit_text("Needs " + gates, width, 0.9f * s));
         }
         constexpr const char* names[] = {" tools", " wood", " bricks", " marble"};
         std::string materials;

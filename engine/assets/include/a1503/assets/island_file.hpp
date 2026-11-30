@@ -65,6 +65,7 @@ struct IslandObject {
     ProductionPolicy production{};
     std::array<double, 2> production_progress{};  // per product; retained while this building is paused
     std::array<ProductionState, 2> production_state{};
+    int illness_seconds = 0;  // remaining illness in a house
 };
 
 // A bridge built during play. Rotation points from its first end toward the other end.
@@ -94,17 +95,26 @@ struct WhaleOffset {
     int dx = 0;
     int dy = 0;
     std::uint16_t reference = 0;
+    std::uint16_t raw_word = 0;
 };
 
 struct WhaleMarker {
     float x = 0, y = 0;
     std::array<WhaleOffset, 3> offsets{};
+    std::uint32_t raw_z = 0;
+    std::uint16_t header_flags = 0;
 };
 
 struct MiningSite {
     int x = 0;
     int y = 0;
     int rotation = 0;
+    friend bool operator==(const MiningSite&, const MiningSite&) = default;
+};
+
+struct AuthoredMine {
+    MiningSite site;
+    std::uint16_t id = 0;
 };
 
 struct MiningOccurrence {
@@ -114,6 +124,11 @@ struct MiningOccurrence {
     std::uint16_t header_flags = 0;
     std::uint32_t raw_value = 0;
     std::uint32_t raw_flags = 0;
+};
+
+struct OreReserve {
+    int initial = 0;
+    int remaining = 0;
 };
 
 struct HouseFire {
@@ -152,8 +167,12 @@ struct Island {
     std::map<std::pair<int, int>, HouseFire> fires;  // house anchor, recreated from a save's timeline
     std::map<std::pair<int, int>, FireCrew> fire_crews; // station anchor
 
+    // Anchors of mining buildings from the scenario, retained when a building is removed.
+    std::vector<AuthoredMine> authored_mines;
     std::vector<MiningSite> mining_sites;              // BERGWERK2, island-local coordinates
     std::vector<MiningOccurrence> mining_occurrences; // OCCUR type 390, island-local coordinates
+    // Scenario-local shallow reserves, derived from the survey and replayed from the action log.
+    std::optional<std::map<std::pair<int, int>, OreReserve>> ore_reserves;
 
     std::uint16_t gfx_at(int fx, int fy) const { return gfx[static_cast<std::size_t>(fy * width + fx)]; }
     std::uint8_t height_at(int fx, int fy) const { return heights[static_cast<std::size_t>(fy * width + fx)]; }

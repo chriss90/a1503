@@ -259,8 +259,8 @@ void test_mining_data() {
     Buf whale;
     put_u16(whale, 0xc000);
     put_u16(whale, 389);
-    for (float value : {49.5f, 12.5f, 0.0f}) put_u32(whale, std::bit_cast<std::uint32_t>(value));
-    whale = cat({whale, mini("WHALE", {0, 0, 0xf8, 3, 69, 0, 0, 0, 2, 0xf6, 70, 0, 0, 0, 4, 5, 71, 0})});
+    for (float value : {49.5f, 12.5f, 2.5f}) put_u32(whale, std::bit_cast<std::uint32_t>(value));
+    whale = cat({whale, mini("WHALE", {0x34, 0x12, 0xf8, 3, 69, 0, 0, 0, 2, 0xf6, 70, 0, 0, 0, 4, 5, 71, 0})});
     auto invalid_whale = whale;
     invalid_whale[22] = 19;
     const auto occurrences = chunk("OCCUR", cat({
@@ -277,7 +277,8 @@ void test_mining_data() {
     CHECK(island.whales.size() == 1);
     if (island.whales.size() == 1) {
         const auto& entry = island.whales.front();
-        CHECK(entry.x == 49.5f && entry.y == 12.5f);
+        CHECK(entry.x == 49.5f && entry.y == 12.5f && entry.header_flags == 0xc000);
+        CHECK(entry.raw_z == std::bit_cast<std::uint32_t>(2.5f) && entry.offsets[0].raw_word == 0x1234);
         CHECK(entry.offsets[0].dx == -8 && entry.offsets[0].dy == 3 && entry.offsets[0].reference == 69);
         CHECK(entry.offsets[1].dx == 2 && entry.offsets[1].dy == -10 && entry.offsets[1].reference == 70);
     }
@@ -331,6 +332,12 @@ void test_ambient_routes() {
         CHECK(actors[0].route[2].height == 56);
     }
     CHECK(actors[1].figure == 1202 && actors[1].route.size() == 6);
+    CHECK(actors[0].kind == AmbientKind::Walker && actors[2].kind == AmbientKind::Wildlife);
+    CHECK(actors[1].kind == AmbientKind::Whale && actors[1].alternate_routes.size() == 1);
+    if (!actors[1].alternate_routes.empty()) {
+        const auto& alternate = actors[1].alternate_routes[0];
+        CHECK(alternate.size() == 2 && alternate.back().x == 9 && alternate.back().y == 6);
+    }
     for (const auto& tile : actors[1].route) CHECK(island.height_at(tile.x, tile.y) < 48);
     CHECK(actors[2].figure == 531 && actors[2].route.size() >= 2);
     for (const auto& tile : actors[2].route) {
@@ -340,6 +347,17 @@ void test_ambient_routes() {
     const auto after_removal = plan_ambient(island, lookup, std::span<const City>(&city, 1), 0);
     CHECK(after_removal.size() == 2);
     CHECK(plan_ambient(island, lookup, {}, 0).size() == 2);
+    auto blocked_water = island;
+    blocked_water.whales.front().offsets = {{{3, 0, 1}, {3, 0, 2}, {3, 0, 3}}};
+    for (int y = 0; y < blocked_water.height; ++y) blocked_water.heights[static_cast<std::size_t>(y * 16 + 10)] = 48;
+    const auto fallback = plan_ambient(blocked_water, lookup, {}, 0);
+    CHECK(!fallback.empty() && fallback.front().kind == AmbientKind::Whale && fallback.front().alternate_routes.empty());
+    if (!fallback.empty()) {
+        for (const auto& tile : fallback.front().route) CHECK(tile.x == 9 && blocked_water.height_at(tile.x, tile.y) < 48);
+    }
+    blocked_water.heights.clear();
+    CHECK(plan_ambient(blocked_water, lookup, {}, 0).empty());
+
     island.whales.front().offsets = {};
     const auto centre_only = plan_ambient(island, lookup, {}, 0);
     CHECK(centre_only.size() == 2 && centre_only.front().figure == 1202);
@@ -350,6 +368,15 @@ void test_ambient_routes() {
     }
 
     const AmbientActor sample{{{1, 1, 48}, {2, 1, 56}, {2, 2, 48}}, 501, 7, 500, 250, 0};
+    auto with_alternate = sample;
+    with_alternate.alternate_routes = {{{1, 1, 48}, {1, 2, 48}}};
+    const auto alternate_pose = ambient_pose(with_alternate, 2750);
+    CHECK(alternate_pose.x == 1.5f && alternate_pose.y == 2.0f && alternate_pose.action == 4);
+    const auto repeated_pose = ambient_pose(with_alternate, 4000 + 250);
+    CHECK(repeated_pose.x == 2.0f && repeated_pose.y == 1.5f);
+    CHECK(ambient_pose(AmbientActor{}, 0).action == 0);
+    with_alternate.step_ms = 0;
+    CHECK(ambient_pose(with_alternate, 1000).action == 7);
     const auto first = ambient_pose(sample, 250);
     const auto turn = ambient_pose(sample, 750);
     const auto rest = ambient_pose(sample, 1100);
@@ -588,6 +615,11 @@ void test_anlagen() {
     CHECK(a.alpha_runs && a.bytes_per_pixel == 2);
     const auto ai = decode_sprite(a, Buf{0, 0x41, 0, 7, 0, 0xC1, 0, 8, 0xFF}, pal);
     CHECK(ai.pixels[0].r == 7 && ai.pixels[0].a == 127 && ai.pixels[1].r == 8 && ai.pixels[1].a == 255);
+    const Buf packed_depth{0, 0x41, 123, 7, 0, 0xC1, 0, 8, 0xFF};
+    const auto depths = decode_sprite_channel(a, packed_depth, SpriteChannel::Depth);
+    CHECK(depths.pixels[0] == (Rgba{123, 123, 123, 127}) && depths.pixels[1] == (Rgba{0, 0, 0, 255}));
+    const auto opacity = decode_sprite_channel(a, packed_depth, SpriteChannel::Alpha);
+    CHECK(opacity.pixels[0] == (Rgba{127, 127, 127, 255}) && opacity.pixels[1] == (Rgba{255, 255, 255, 255}));
 
     // BSH_RGBAV / BSH_RGBV: 1 byte per pixel.
     const auto v = parse_sprite_record(sprite_record(2, 1, "BSH_RGBAV", 0, 0));
@@ -596,6 +628,25 @@ void test_anlagen() {
     CHECK(parse_sprite_record(sprite_record(2, 1, "BSH_RGBWZ", 0, 0)).bytes_per_pixel == 2);
     const auto vi = decode_sprite(v, Buf{1, 0xC1, 5, 0xFF}, pal);
     CHECK(vi.pixels[0].a == 0 && vi.pixels[1].r == 5);
+    const Buf packed_opacity{1, 0x81, 5, 0xFF};
+    const auto mask = decode_sprite_channel(v, packed_opacity, SpriteChannel::Alpha);
+    CHECK(mask.pixels[0] == (Rgba{0, 0, 0, 255}) && mask.pixels[1] == (Rgba{191, 191, 191, 255}));
+    CHECK(throws<FormatError>([&] { decode_sprite_channel(v, packed_opacity, SpriteChannel::Depth); }));
+
+    GraphicSet active;
+    active.type = kSetOverlay;
+    active.frames = 8;
+    active.frame_ms = 50;
+    CHECK(building_animation(active, true) == BuildingAnimation::Always);
+    active.anim_mode = 256;
+    CHECK(building_animation(active, true) == BuildingAnimation::Machinery);
+    CHECK(building_animation(active, false) == BuildingAnimation::Always);
+    active.anim_mode = 512;
+    CHECK(building_animation(active, true) == BuildingAnimation::WorkOverlay);
+    active.title = "Flagge02";
+    CHECK(building_animation(active, false) == BuildingAnimation::CrewFlag);
+    active.type = kSetPlant;
+    CHECK(building_animation(active, true) == BuildingAnimation::Always);
 
     // Too long runs are clipped, a missing end marker is accepted.
     const auto clipped = decode_sprite(z, Buf{2, 3, 0, 1, 0, 2, 0, 3}, pal);
@@ -622,6 +673,9 @@ void test_anlagen() {
     const auto si = decode_sprite(shadow, Buf{1, 2, 1, 0, 0xFE, 0, 1, 3, 0, 0xFF}, pal);
     CHECK(si.pixels[0].a == 0 && si.pixels[1].a == 255 && si.pixels[2].a == 255 && si.pixels[3].a == 0);
     CHECK(si.pixels[4].a == 255 && si.pixels[4].r == 0 && si.pixels[5].a == 0);
+    const auto shadow_mask = decode_sprite_channel(shadow, Buf{1, 2, 0xFF}, SpriteChannel::Alpha);
+    CHECK(shadow_mask.pixels[0].r == 0 && shadow_mask.pixels[1].r == 255 && shadow_mask.pixels[2].r == 255);
+    CHECK(throws<FormatError>([&] { decode_sprite_channel(shadow, Buf{1, 2, 0xFF}, SpriteChannel::Depth); }));
 }
 
 void test_island_objects() {
@@ -813,6 +867,24 @@ void test_cities() {
     const auto& member = garrison.crew.at(0);
     CHECK(member.number == 12 && member.figure == 710 && member.third_word == 1 && member.crew.size() == 1);
     CHECK(member.crew.at(0).number == 13 && member.crew.at(0).figure == 713 && member.crew.at(0).crew.empty());
+
+    // Preserve the stored player byte even when it has no known colour mapping.
+    Buf world_head;
+    put_u32(world_head, 64);
+    put_u32(world_head, 64);
+    for (const std::uint8_t raw : {std::uint8_t{0}, std::uint8_t{3}, std::uint8_t{19}}) {
+        Buf player_head(80, 0);
+        player_head[0] = 8;
+        player_head[76] = raw;
+        Buf player;
+        put_u32(player, 0);
+        put_u32(player, 7);
+        const auto scenario = parse_scenario(chunk("ANNO", chunk("SCENE", cat({
+            chunk("HEAD", world_head), chunk("SPIELER", cat({player, mini("HEAD", player_head)})),
+        }))));
+        CHECK(scenario.players.size() == 1 && scenario.players[0].number == 7);
+        CHECK(scenario.players[0].raw_colour == raw && scenario.players[0].colour == (raw == 3 ? 2 : -1));
+    }
 
     // Ware names: uint16 id and a German name each; the installation's names replace those not UNUSED.
     Buf types;
@@ -1690,6 +1762,176 @@ void test_city_fires() {
     CHECK(step(economy, world, lookup).fires_started == 1);
     for (int t = 0; t < 8; ++t) step(economy, world, lookup);
     CHECK(land.fire_crews.empty() && land.fires.size() == 1);
+}
+
+void test_mountain_resources() {
+    using R = MountainResource;
+    std::map<std::uint16_t, AnlageInfo> objects;
+    for (const auto& [id, resource] : {
+             std::pair<std::uint16_t, R>{1201, R::Stone}, {1208, R::Stone}, {1203, R::Salt},
+             {1206, R::Gold}, {1212, R::Gold}, {1214, R::Gems}, {1218, R::Marble}, {1220, R::Marble}}) {
+        auto& object = objects[id];
+        object.id = id;
+        object.infra_min = "INFRA_EVER";
+        object.size_x = 3;
+        object.size_y = 4;
+        CHECK(mountain_resource(id) == resource);
+    }
+    objects[33].id = 33;
+    objects[33].kind = "FELSEN";
+    objects[33].sprites[0].push_back({});
+    objects[1206].size_x = objects[1212].size_x = 2;
+    objects[1203].ware = "SALZSTEIN";
+    objects[1203].production_seconds = 1;
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        const auto it = objects.find(id);
+        return it == objects.end() ? nullptr : &it->second;
+    };
+    Island land;
+    land.width = land.height = 8;
+    land.climate = 2;
+    land.gfx.assign(64, 0);
+    land.heights.assign(64, 48);
+    land.heights[18] = 80;
+    land.objects = {{33, 0, 0, 80, 2, 2}};
+    land.mining_sites = {{2, 2, 1}, {5, 5, 0}};
+    land.mining_occurrences = {{2, 2, 0, 0, 1, 0}};
+    const auto classify = [&](std::uint16_t id) {
+        return mountain_resource_refusal(land, mountain_resource(id), land.mining_sites[0]);
+    };
+    CHECK(!land.ore_reserves && classify(1203) == Refusal::None);
+    prepare_ore_reserves(land);
+    CHECK(classify(1218) == Refusal::None && classify(1206) == Refusal::MineralClimate);
+    CHECK(classify(1214) == Refusal::MineralClimate && classify(1201) == Refusal::None);
+    CHECK(mountain_resource_refusal(land, R::Salt, land.mining_sites[1]) == Refusal::MineralDeposit);
+    CHECK(mountain_resource_refusal(land, R::Stone, land.mining_sites[1]) == Refusal::None);
+    land.climate = 1;
+    CHECK(classify(1203) == Refusal::None && classify(1220) == Refusal::MineralClimate);
+    land.climate = 4;
+    CHECK(classify(1212) == Refusal::None && classify(1214) == Refusal::MineralClimate);
+    land.climate = 5;
+    CHECK(classify(1212) == Refusal::None && classify(1214) == Refusal::None && classify(1203) == Refusal::MineralClimate);
+    land.climate = 0;
+    CHECK(classify(1201) == Refusal::None && classify(1203) == Refusal::MineralClimate);
+    land.climate = 2;
+
+    std::vector<Island> islands{land};
+    std::vector<City> cities(1);
+    cities[0].island = 0;
+    cities[0].territory = {{0, 0, ~0ull}};
+    std::vector<Player> players(1);
+    players[0].kind = 8;
+    const std::vector<std::string> wares{"SALZSTEIN"};
+    Economy economy;
+    const World world{islands, cities, players, wares, nullptr, nullptr, nullptr, nullptr, &economy};
+    economy.economy_rules = EconomyRules::OreReserves;
+    CHECK(check_build(world, lookup, objects.at(1203), 0, 2, 2, 1).placement.refusal == Refusal::NotLevel);
+    economy.economy_rules = EconomyRules::MountainResources;
+    CHECK(check_build(world, lookup, objects.at(1203), 0, 2, 2, 0).placement.refusal == Refusal::MiningSite);
+    CHECK(check_build(world, lookup, objects.at(1203), 0, 5, 5, 0).placement.refusal == Refusal::MineralDeposit);
+    CHECK(check_build(world, lookup, objects.at(1214), 0, 2, 2, 1).placement.refusal == Refusal::MineralClimate);
+    islands[0].heights[19] = 0;
+    CHECK(check_build(world, lookup, objects.at(1203), 0, 2, 2, 1).placement.refusal == Refusal::Water);
+    islands[0].heights[19] = 48;
+    const Action mine{Action::Kind::Build, 1203, 0, 2, 2, 1};
+    Action wait;
+    wait.kind = Action::Kind::Wait;
+    wait.seconds = 2;
+    std::string scene;
+    EconomyRules decoded{};
+    const auto log = parse_savegame(format_savegame("mineral.sze", {mine, wait}, economy.economy_rules), scene, &decoded);
+    CHECK(scene == "mineral.sze" && decoded == EconomyRules::MountainResources);
+    CHECK(replay(world, lookup, {}, log, &economy) == 2);
+    CHECK(islands[0].buildings.size() == 1 && islands[0].buildings[0].height == 48 &&
+          islands[0].buildings[0].rotation == 1 && islands[0].buildings[0].local_stock == 2);
+    CHECK(islands[0].objects.size() == 1 && ore_reserve_at(islands[0], 2, 2)->remaining == 1);
+    CHECK(check_build(world, lookup, objects.at(1218), 0, 2, 2, 1).placement.refusal == Refusal::Occupied);
+    auto& actual = islands[0];
+    actual.authored_mines.push_back({{0, 4, 0}, 1212});
+    actual.buildings.push_back({1212, 0, 0, 48, 0, 4});
+    CHECK(demolish(world, lookup, {}, 0, 0, 4).ok);
+    CHECK(check_build(world, lookup, objects.at(1214), 0, 0, 4, 0).placement.refusal == Refusal::MiningSite);
+    CHECK(check_build(world, lookup, objects.at(1206), 0, 0, 4, 1).placement.refusal == Refusal::MiningSite);
+    CHECK(build(world, lookup, {}, 1206, 0, 0, 4, 0).ok());
+    CHECK(actual.authored_mines.size() == 1);
+}
+
+void test_ore_reserves() {
+    Island sample;
+    sample.climate = 2;
+    sample.mining_sites = {{1, 1, 0}, {8, 8, 0}, {12, 8, 0}, {20, 20, 0}};
+    sample.mining_occurrences = {{1, 1, 0, 0, 2, 0}, {10, 8, 0, 0, 400, 0},
+                                 {8, 8, 0, 0, 400, 0}, {20, 20, 0, 0, 0, 0}, {30, 30, 0, 0, 400, 0}};
+    const auto survey = survey_deposits(sample);
+    CHECK(survey.size() == 5 && survey[0].match == DepositMatch::Linked);
+    CHECK(survey[1].match == DepositMatch::Tie && survey[2].match == DepositMatch::SharedSite);
+    CHECK(survey[3].match == DepositMatch::Unmodelled && survey[4].match == DepositMatch::TooFar);
+    prepare_ore_reserves(sample);
+    CHECK(sample.ore_reserves->size() == 1 && ore_reserve_at(sample, 1, 1)->remaining == 2);
+    CHECK(!ore_reserve_at(sample, 8, 8));
+    Island polar = sample;
+    polar.climate = 0;
+    CHECK(survey_deposits(polar)[0].match == DepositMatch::Unmodelled);
+    polar.mining_sites.clear();
+    CHECK(survey_deposits(polar)[0].match == DepositMatch::NoSite);
+
+    sample.width = sample.height = 8;
+    sample.heights.assign(64, 48);
+    sample.gfx.assign(64, 0);
+    sample.buildings = {{1205, 0, 0, 48, 1, 1}};
+    AnlageInfo small;
+    small.id = 1205;
+    small.kind = "BERGWERK";
+    small.ware = "EISENERZ";
+    small.infra_min = "INFRA_EVER";
+    small.production_seconds = 1;
+    auto large = small;
+    large.id = 1216;
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        return id == small.id ? &small : id == large.id ? &large : nullptr;
+    };
+    const std::vector<std::string> wares{"EISENERZ"};
+    std::vector<Island> islands{sample};
+    std::vector<City> cities(1);
+    cities[0].island = 0;
+    cities[0].territory = {{0, 0, ~0ull}};
+    std::vector<Player> players(1);
+    players[0].kind = 8;
+    Economy economy;
+    economy.economy_rules = EconomyRules::OreReserves;
+    const World world{islands, cities, players, wares, nullptr, nullptr, nullptr, nullptr, &economy};
+    auto& land = islands[0];
+    land.buildings[0].production.paused = true;
+    CHECK(step(economy, world, lookup).produced == 0 && ore_reserve_at(land, 1, 1)->remaining == 2);
+    land.buildings[0].production.paused = false;
+    CHECK(step(economy, world, lookup).produced == 1 && ore_reserve_at(land, 1, 1)->remaining == 1);
+    const auto last_ton = step(economy, world, lookup);
+    CHECK(last_ton.produced == 1 && last_ton.shallow_ore_depleted == 1 && last_ton.small_mines_depleted == 1);
+    CHECK(step(economy, world, lookup).produced == 0 && land.buildings[0].local_stock == 2);
+    CHECK(land.buildings[0].production_state[0] == ProductionState::Waiting);
+    CHECK(demolish(world, lookup, {}, 0, 1, 1).ok);
+    CHECK(build(world, lookup, {}, 1205, 0, 1, 1, 0).ok());
+    CHECK(step(economy, world, lookup).produced == 0 && ore_reserve_at(land, 1, 1)->remaining == 0);
+    economy.research(ResearchTopic::LargeOreMine).complete = true;
+    CHECK(build(world, lookup, {}, 1216, 0, 1, 1, 0).ok());
+    CHECK(step(economy, world, lookup).produced == 1 && step(economy, world, lookup).produced == 1);
+    CHECK(ore_reserve_at(land, 1, 1)->remaining == 0);
+
+    Action wait;
+    wait.kind = Action::Kind::Wait;
+    wait.seconds = 5;
+    std::string scenario;
+    Economy restored;
+    const auto journal = parse_savegame(format_savegame("ore.sze", {wait}, economy.economy_rules), scenario, &restored.economy_rules);
+    auto restored_islands = std::vector<Island>{sample};
+    restored_islands[0].ore_reserves.reset();
+    const World restored_world{restored_islands, cities, players, wares};
+    CHECK(scenario == "ore.sze" && restored.economy_rules == EconomyRules::OreReserves);
+    CHECK(replay(restored_world, lookup, {}, journal, &restored) == 1);
+    CHECK(restored_islands[0].buildings[0].local_stock == 2 && ore_reserve_at(restored_islands[0], 1, 1)->remaining == 0);
+    economy.economy_rules = EconomyRules::CityHealth;
+    restored_islands[0].buildings[0].local_stock = 0;
+    CHECK(step(economy, restored_world, lookup).produced == 1);
 }
 
 void test_ore_mine_construction() {
@@ -3095,6 +3337,81 @@ void test_tavern_deliveries() {
     CHECK(players[0].money == initial_players[0].money && economy.tavern_deliveries.empty());
 }
 
+void test_city_health() {
+    const auto classes = parse_bgruppen("[BGRUPPE]\nBGruppeNr: BUERGER\nWohnmax: 50\n");
+    std::map<std::uint16_t, AnlageInfo> objects;
+    for (const auto& [id, kind] : {
+             std::pair<std::uint16_t, const char*>{540, "BUERGER"}, {1337, "ARZT"}, {823, "PLANTAGE"},
+             {1301, "MARKT"}, {1318, "SCHULE"}, {1379, "HOCHSCHULE"}}) {
+        auto& object = objects[id];
+        object.id = id;
+        object.kind = kind;
+        object.infra_min = "INFRA_EVER";
+        object.reach = 8;
+    }
+    objects[823].ware = "HEILKRAEUTER";
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        const auto it = objects.find(id);
+        return it == objects.end() ? nullptr : &it->second;
+    };
+    const std::vector<std::string> wares{"HEILKRAEUTER"};
+    std::vector<Island> islands(1);
+    auto& land = islands[0];
+    land.width = land.height = 8;
+    land.heights.assign(64, 48);
+    land.gfx.assign(64, 0);
+    for (std::size_t y = 0; y < 8; ++y) land.heights[y * 8 + 3] = 0;
+    land.buildings = {{540, 0, 0, 48, 1, 1}, {540, 0, 0, 48, 1, 2}, {1337, 0, 0, 48, 4, 2},
+                      {823, 0, 0, 48, 6, 2}, {1301, 0, 0, 48, 6, 5}, {1318, 0, 0, 48, 1, 5}};
+    land.buildings[3].local_stock = 1;
+    std::vector<City> cities(1);
+    cities[0].island = 0;
+    cities[0].territory = {{0, 0, ~0ull}};
+    cities[0].stock = {2};
+    std::vector<Player> players(1);
+    players[0].kind = 8;
+    players[0].money = 10000;
+    Economy economy;
+    const World world{islands, cities, players, wares, nullptr, nullptr, &classes, nullptr, &economy};
+    economy.economy_rules = EconomyRules::ResidentServices;
+    CHECK(!missing_research(world, 1337));
+    settle(economy, world, lookup);
+    economy.seconds = 899;
+    CHECK(step(economy, world, lookup).sick_houses == 0);
+
+    economy.economy_rules = EconomyRules::CityHealth;
+    CHECK(missing_research(world, 1337) == ResearchTopic::Doctor);
+    CHECK(missing_research(world, 744) == ResearchTopic::Doctor);
+    CHECK(research_status(economy, world, lookup, 0, ResearchTopic::FasterHealing).missing_prerequisite == ResearchTopic::Doctor);
+    economy.seconds = 899;
+    CHECK(step(economy, world, lookup).sick_houses == 2);
+    CHECK(land.buildings[0].illness_seconds == 119 && land.buildings[3].local_stock == 1 && cities[0].stock[0] == 2);
+    CHECK(economy.inhabitants.at({0, 1, 1, 540}) < 50);
+    const auto status = household_status(economy, world, lookup, 0, 1, 1, 540);
+    CHECK(status && status->illness_seconds == 119);
+    land.heights[3 * 8 + 3] = 48;
+    economy.seconds = 909;
+    CHECK(step(economy, world, lookup).sick_houses == 1);
+    CHECK(land.buildings[3].local_stock == 0 && cities[0].stock[0] == 2);
+
+    economy.research(ResearchTopic::Doctor).complete = true;
+    economy.research(ResearchTopic::FasterHealing).complete = true;
+    CHECK(!missing_research(world, 823));
+    land.buildings[0].illness_seconds = land.buildings[1].illness_seconds = 100;
+    economy.seconds = 919;
+    CHECK(step(economy, world, lookup).sick_houses == 0);
+    CHECK(cities[0].stock[0] == 1);
+    land.buildings[0].illness_seconds = 1;
+    CHECK(step(economy, world, lookup).sick_houses == 0);
+    CHECK(land.buildings[0].illness_seconds == 0 && cities[0].stock[0] == 1);
+
+    const std::vector<Action> actions{{Action::Kind::ResearchDoctor}, {Action::Kind::ResearchFasterHealing}};
+    std::string scenario;
+    EconomyRules rules{};
+    CHECK(parse_savegame(format_savegame("health.sze", actions, EconomyRules::CityHealth), scenario, &rules) == actions);
+    CHECK(scenario == "health.sze" && rules == EconomyRules::CityHealth);
+}
+
 void test_resident_services() {
     const auto classes = parse_bgruppen(
         "[WAREN]\nId: NAHRUNG\nPreis: 45\nId: ALKOHOL\nPreis: 50\n"
@@ -3632,6 +3949,29 @@ void test_savegame_text() {
     std::string scenario;
     const auto back = parse_savegame(text, scenario);
     CHECK(scenario == "Languages/Eng/Scenes/x.sze" && back == actions);
+    CHECK(savegame_seconds(back) == 125);
+    Action zero = wait;
+    zero.seconds = 0;
+    Action merged = wait;
+    merged.seconds *= 2;
+    CHECK(compact_savegame({wait, zero, wait, sell, wait}) == (std::vector<Action>{merged, sell, wait}));
+    Action maximum = wait;
+    maximum.seconds = std::numeric_limits<int>::max();
+    const std::vector<Action> long_wait{maximum, wait};
+    CHECK(compact_savegame(long_wait) == long_wait);
+    CHECK(savegame_seconds(long_wait) == static_cast<std::int64_t>(maximum.seconds) + wait.seconds);
+    EconomyRules rules{};
+    const auto commented = parse_savegame("\xef\xbb\xbf" "a1503-save 19\r\n  # comment\r\nscenario dir/a # b.sze  \r\n"
+                                         "\t \r\n wait 125 # note\r\n", scenario, &rules);
+    CHECK(scenario == "dir/a # b.sze" && rules == EconomyRules::CityHealth && commented == std::vector<Action>{wait});
+    for (const std::string_view invalid : {"scenario other.sze", "wait 5 surplus", "build 0 65536 1 1 0",
+                                            "build 0 -1 1 1 0", "build -1 500 1 1 0"}) {
+        const auto invalid_save = "a1503-save 19\nscenario test.sze\n" + std::string(invalid) + "\n";
+        CHECK(throws<FormatError>([&] { parse_savegame(invalid_save, scenario, &rules); }));
+        CHECK(scenario == "dir/a # b.sze" && rules == EconomyRules::CityHealth);
+    }
+    CHECK(throws<FormatError>([&] { parse_savegame("a1503-save 19\nwait 4\nscenario test.sze\n", scenario); }));
+
     CHECK(throws<FormatError>([&] { parse_savegame("hello\n", scenario); }));
     CHECK(throws<FormatError>([&] { parse_savegame("a1503-save 1\nscenario a\nbuild 1 2\n", scenario); }));
 }
@@ -4429,9 +4769,11 @@ void test_original_data() {
         std::map<std::string, std::vector<std::uint16_t>> shore_buttons;
         bool large_mine_button = false;
         bool well_variants = false;
+        bool doctor_button = false;
         for (const auto& tab : menu) {
             for (const auto& button : tab.buttons) {
                 ++buttons;
+                doctor_button = doctor_button || std::ranges::find(button.ids, 1337) != button.ids.end();
                 if (!button.ids.empty()) ++resolved;
                 else unresolved += (unresolved.empty() ? "" : ", ") + button.name;
                 auto sorted = button.ids;
@@ -4448,7 +4790,7 @@ void test_original_data() {
         // The house button builds pioneers' houses, the small tavern the "Tavern".
         CHECK(menu[0].buttons[0].ids.size() == 5 && lookup(menu[0].buttons[0].ids[0])->kind == "PIONIER" &&
               menu[0].buttons[4].ids == std::vector<std::uint16_t>{1335});
-        CHECK(large_mine_button && well_variants);
+        CHECK(large_mine_button && well_variants && doctor_button);
         // The warehouse's levels and the fishing hut (named "Fisherman's hut" among the objects).
         CHECK(shore_buttons["Warehouse"].size() == 3 && shore_buttons["Warehouse II"] == std::vector<std::uint16_t>{1304} &&
               shore_buttons["Warehouse III"] == std::vector<std::uint16_t>{1306});
@@ -4824,6 +5166,8 @@ int main() {
         {"building entrance routing", test_building_entrance_routing},
         {"island mining and whale data", test_mining_data},
         {"ambient routes", test_ambient_routes},
+        {"mountain resources", test_mountain_resources},
+        {"ore reserves", test_ore_reserves},
         {"ore mine construction", test_ore_mine_construction},
         {"warehouse upgrade", test_warehouse_upgrade},
         {"market supply", test_market_supply},
@@ -4841,6 +5185,7 @@ int main() {
         {"collection carts", test_collection_carts},
         {"tavern supply", test_tavern_supply},
         {"tavern deliveries", test_tavern_deliveries},
+        {"city health", test_city_health},
         {"resident services", test_resident_services},
         {"resident sales", test_resident_sales},
         {"ship trade routes", test_ship_trade_routes},

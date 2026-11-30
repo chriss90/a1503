@@ -19,6 +19,7 @@
 
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -67,9 +68,11 @@ private:
     void draw_city_names(float ui, float lift);
     void build_borders();
     void draw_borders(float ui, float lift);
-    bool placing_ore_mine() const;
+    assets::MountainResource placing_mountain_resource() const;
     std::string draw_mining_survey(float ui, float lift, bool placement);
     std::string draw_building_access(float ui, float lift);
+    std::string draw_city_records(float ui, float lift);
+    bool city_records_on_ = false;
     void draw_city_panel(float ui, float top);
     // The game's screen frame around the map (key U): bars, world map, the city in the side bar.
     bool hud_active() const { return hud_on_ && hud_.loaded(); }
@@ -115,9 +118,20 @@ private:
     void draw_production_controls(const assets::AnlageInfo& info, const assets::IslandObject& site);
     bool click_production_controls(float x, float y);
     SDL_FRect production_button(int line) const;
+    SDL_FRect ore_upgrade_button() const;
+    assets::BuildCheck check_selected_ore_upgrade(int island, const assets::IslandObject& site);
     void draw_paused_production(float lift);
     void draw_fire_incidents(float lift);
     void focus_fire();
+    void focus_illness();
+    void focus_depleted_mine();
+    void focus_next_building(std::optional<std::tuple<int, int, int>>& cursor,
+                             const std::function<bool(int, const assets::IslandObject&)>& matches);
+    bool is_depleted_mine(const assets::Island& island, const assets::IslandObject& building) const;
+    std::optional<std::tuple<int, int, int>> last_mine_focus_;
+    std::int64_t ore_alert_until_ = 0;
+    void focus_building(const assets::Island& island, const assets::IslandObject& building);
+    std::optional<std::tuple<int, int, int>> last_illness_focus_;
     // The building whose fields hold the ground under (sx, sy) in map coordinates.
     struct SelectedBuilding {
         int island = -1;
@@ -433,6 +447,10 @@ private:
     std::size_t borders_cities_ = 0;  // how many cities borders_ was made for
     bool borders_on_ = true;
     bool mining_survey_on_ = false;
+    bool ambient_routes_on_ = false;
+    std::optional<assets::AmbientKind> ambient_route_filter_;
+    std::optional<std::uint64_t> preview_time_ms_;
+    assets::MountainResource survey_resource_ = assets::MountainResource::None;
     bool entrance_overlay_ = false;
     int selected_city_ = -1;
     float press_x_ = 0;  // where the mouse button went down: a click selects a city

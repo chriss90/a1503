@@ -29,7 +29,7 @@
 //                 stills in all four rotations; each step of the object's rotation turns (x, y) into
 //                 (y, -x), as the arms of wall corners do). Then chunks:
 //         TITLE     name, e.g. "GrosseFichte02"
-//         ANIM      uint16 0, uint16 frames, uint16 milliseconds per frame, uint16 mode (0, 1, 2;
+//         ANIM      uint16 0, uint16 frames, uint16 milliseconds per frame, uint16 raw mode (0, 256, 512;
 //                   meaning unknown), 16 bytes 0
 //         TEXTURES  per zoom level: uint32 zoom (0..2), uint32 count, then count 36-byte records:
 //                     uint16 width, uint16 height, uint16 palette (index into COLORS),
@@ -109,13 +109,17 @@ struct GraphicSet {
     std::uint32_t palette = 0;
     int frames = 1;     // ANIM: animation frames or growth stages per rotation
     int frame_ms = 0;   // ANIM: 0 = not animated over time
-    int anim_mode = 0;  // ANIM: 0, 1, 2 (unknown)
+    int anim_mode = 0;  // ANIM: raw 0, 256, 512 (meaning unknown)
     std::array<std::vector<SpriteInfo>, kAnlagenZoomLevels> sprites;
     std::array<std::vector<SpriteInfo>, kAnlagenZoomLevels> shadows;  // empty, or (almost always) one per sprite
 
     // Animated over time (smoke, flags, rivers), as opposed to growth stages or a still picture.
     bool animated() const { return frames > 1 && frame_ms > 0 && type != kSetPlant; }
 };
+
+// Render policy inferred from the assets; raw ANIM values stay in GraphicSet.
+enum class BuildingAnimation { Always, Machinery, WorkOverlay, CrewFlag };
+BuildingAnimation building_animation(const GraphicSet& set, bool produces);
 
 struct EntrancePoint {
     float x, y; // local fields from the unrotated footprint's corner
@@ -170,6 +174,9 @@ SpriteInfo parse_sprite_record(Bytes record);
 // Decodes one sprite. Clips runs that leave the sprite and accepts a missing end marker. Shadows
 // come out black and opaque; the renderer chooses how dark they are.
 RgbaImage decode_sprite(const SpriteInfo& sprite, Bytes data, const Palette& palette);
+enum class SpriteChannel { Depth, Alpha };
+// Depth preserves the sprite mask. Alpha is a greyscale image of the coverage including empty pixels.
+RgbaImage decode_sprite_channel(const SpriteInfo& sprite, Bytes data, SpriteChannel channel);
 
 // Which of a set's sprites shows rotation `rotation` (0..3) at `frame` (animation frame or growth
 // stage). The sprites are rotation after rotation, `frames` each; a set with as many sprites as

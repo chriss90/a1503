@@ -5,7 +5,7 @@
 // A savegame does not copy the world: it names the scenario and lists the player's actions in order.
 // Loading opens the scenario afresh and does them again with the same rules, so gold, stock and road
 // pieces come out as they were. Text, one action per line:
-//   a1503-save 18         (older versions retain their previous economy)
+//   a1503-save 21         (older versions retain their previous economy)
 //   scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 //   build <island> <object id> <x> <y> <rotation>
 //   found <island> <warehouse id> <x> <y> <rotation>
@@ -163,7 +163,7 @@ struct Economy;
 struct Action {
     enum class Kind { Build, Demolish, Wait, Sell, Buy, Sail, Load, Unload, Found, Market, ResearchStoneBridge, UpgradeWarehouse,
                       ClearArea, SetProduction, StartTradeRoute, StopTradeRoute, ResearchWeavingMill, ResearchLargeOreMine,
-                      ResearchWell, ResearchDeepWell, ResearchFireBrigade, ResearchLibrary };
+                      ResearchWell, ResearchDeepWell, ResearchFireBrigade, ResearchLibrary, ResearchDoctor, ResearchFasterHealing };
     Kind kind = Kind::Build;
     std::uint16_t id = 0;  // Build, Found, Market, UpgradeWarehouse
     int island = 0;
@@ -225,13 +225,18 @@ RoadLine build_road_line(const World& world, const ObjectLookup& lookup, const s
 enum class EconomyRules {
     SharedStock = 1, MarketRange = 2, ResidentSales = 3, NaturalResources = 4, RoadCollection = 5, TimedCollection = 6,
     CropGrowthAndTaverns = 7, TavernDeliveries = 8, HarvestCycles = 9, Pastures = 10, ProductionControls = 11, ResearchUnlocks = 12,
-    MiningResearch = 13, MountainMines = 14, CivicResearch = 15, CityFires = 16, BuildingEntrances = 17, ResidentServices = 18
+    MiningResearch = 13, MountainMines = 14, CivicResearch = 15, CityFires = 16, BuildingEntrances = 17, ResidentServices = 18, CityHealth = 19, OreReserves = 20, MountainResources = 21
 };
 
 std::string format_savegame(const std::string& scenario, const std::vector<Action>& actions,
                             EconomyRules economy_rules = EconomyRules::SharedStock);
 // The actions; `scenario` gets the scenario's path. Throws FormatError for a file that is no savegame.
 std::vector<Action> parse_savegame(std::string_view text, std::string& scenario, EconomyRules* economy_rules = nullptr);
+
+// Total simulation time in an action journal.
+std::int64_t savegame_seconds(const std::vector<Action>& actions);
+// Merge neighbouring waits and discard zero waits, leaving every other action in order.
+std::vector<Action> compact_savegame(const std::vector<Action>& actions);
 
 // Does the actions again; returns how many could be done (the others are skipped). Waits run
 // `economy` (without one they are skipped).

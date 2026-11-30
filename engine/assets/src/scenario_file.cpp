@@ -293,7 +293,8 @@ Scenario parse_scenario(Bytes bytes) {
                         player.kind = static_cast<int>(read_u32(chunk.data, at));
                         player.money = read_u32(chunk.data, at + 4);
                         player.name = name_at(chunk.data, at + 8, 64);
-                        const int colour = chunk.data[at + 76];
+                        player.raw_colour = chunk.data[at + 76];
+                        const int colour = *player.raw_colour;
                         if (colour >= 1 && colour <= static_cast<int>(kPlayerColours.size())) player.colour = colour - 1;
                     } else if (name == "VOLK") {
                         player.people = text_at(chunk.data, at, size);

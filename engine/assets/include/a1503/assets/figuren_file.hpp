@@ -58,6 +58,8 @@ public:
     const FigureInfo* find(std::uint32_t id) const;
     const std::map<std::uint32_t, FigureInfo>& figures() const { return figures_; }
 
+    std::vector<std::uint8_t> read_sprite(int zoom, const SpriteInfo& sprite) const;
+
     // Sprite `index` (direction * frames + frame) of an animation, in the palette its record names
     // (the figure's palettes in the order of their COLORS entries; 70 figures have more than one,
     // and e.g. the lansquenet's sprites all use the second), or in `palette` if given.

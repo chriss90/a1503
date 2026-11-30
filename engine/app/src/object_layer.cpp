@@ -150,6 +150,12 @@ void ObjectLayer::set_islands(const std::vector<assets::Island>& islands, const 
         }
         return kNoColour;
     };
+    std::set<std::tuple<int, int, int>> stationed;
+    for (const auto& city : cities) {
+        for (const auto& b : city.buildings) {
+            if (!b.crew.empty()) stationed.emplace(city.island, b.x, b.y);
+        }
+    }
     // Atlases already made stay when they hold every sprite still needed (after building something
     // whose sprites are there); otherwise they are made again when drawn.
     keep_levels_ = true;
@@ -211,6 +217,14 @@ void ObjectLayer::set_islands(const std::vector<assets::Island>& islands, const 
                         if (animated) {
                             p.frames = static_cast<std::uint16_t>(set.frames);
                             p.frame_ms = static_cast<std::uint16_t>(set.frame_ms);
+                            if (list == &island.buildings) {
+                                p.animation = assets::building_animation(set, info->production_seconds > 0 &&
+                                                                        !info->ware.empty() && info->ware != "UNUSED");
+                                if (p.animation != assets::BuildingAnimation::Always) {
+                                    p.building = static_cast<int>(&object - list->data());
+                                    p.crew = stationed.contains({p.island, object.x, object.y});
+                                }
+                            }
                             // Rivers and surf flow on from field to field: in step.
                             p.phase_ms = set.type == assets::kSetWater ? 0 : phase_for(island.x + object.x, island.y + object.y, s);
                         }
@@ -556,7 +570,49 @@ void ObjectLayer::draw_unit(const Camera& camera, const assets::Unit& unit, floa
     SDL_RenderTexture(renderer_, sp.texture.get(), nullptr, &dst);
 }
 
-void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island, std::optional<std::uint64_t> ambient_time) {
+std::size_t ObjectLayer::draw_ambient_routes(const Camera& camera, float lift, std::optional<assets::AmbientKind> filter) {
+    std::size_t shown = 0;
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    std::vector<SDL_FPoint> points;
+    for (const auto& region : ambient_) {
+        for (const auto& actor : region.actors) {
+            if (filter && actor.kind != *filter) continue;
+            const auto render = [&](const std::vector<assets::AmbientTile>& route, Uint8 opacity) {
+                if (route.size() < 2) return false;
+                points.clear();
+                float left = camera.width + 1, top = camera.height + 1, right = -1, bottom = -1;
+                for (const auto& tile : route) {
+                    const auto p = camera.to_screen(static_cast<float>(region.x + tile.x) + 0.5f,
+                                                     static_cast<float>(region.y + tile.y) + 0.5f,
+                                                     static_cast<float>(tile.height) * lift);
+                    points.push_back({p.x, p.y});
+                    left = std::min(left, p.x);
+                    right = std::max(right, p.x);
+                    top = std::min(top, p.y);
+                    bottom = std::max(bottom, p.y);
+                }
+                if (left > camera.width || top > camera.height || right < 0 || bottom < 0) return false;
+                switch (actor.kind) {
+                case assets::AmbientKind::Walker: SDL_SetRenderDrawColor(renderer_, 255, 202, 106, opacity); break;
+                case assets::AmbientKind::Wildlife: SDL_SetRenderDrawColor(renderer_, 168, 255, 117, opacity); break;
+                case assets::AmbientKind::Whale: SDL_SetRenderDrawColor(renderer_, 109, 224, 255, opacity); break;
+                }
+                SDL_RenderLines(renderer_, points.data(), static_cast<int>(points.size()));
+                const auto p = points.back();
+                const SDL_FRect endpoint{p.x - 2, p.y - 2, 4, 4};
+                SDL_RenderFillRect(renderer_, &endpoint);
+                return true;
+            };
+            bool on_screen = render(actor.route, 220);
+            for (const auto& route : actor.alternate_routes) on_screen = render(route, 145) || on_screen;
+            if (on_screen) ++shown;
+        }
+    }
+    return shown;
+}
+
+void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island,
+                       std::optional<std::uint64_t> ambient_time, std::span<const assets::Island> simulation) {
     drawn_ = 0;
     if ((placed_.empty() && !ambient_time) || files_.empty()) return;
     struct MovingFigure {
@@ -598,7 +654,7 @@ void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island, 
         return;
     }
     const float scale = field / static_cast<float>(assets::kAnlagenFieldWidth >> level_);
-    const std::uint64_t now = time_ms_ ? *time_ms_ : SDL_GetTicks();
+    const std::uint64_t now = ambient_time.value_or(time_ms_.value_or(island >= 0 ? 0 : SDL_GetTicks()));
 
     shadow_vertices_.resize(level.pages.size());
     shadow_indices_.resize(level.pages.size());
@@ -642,6 +698,21 @@ void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island, 
         if (island >= 0 && p.island != island) continue;
         if (island == kAtSea && p.island >= 0) continue;
         if (p.shadow && !shadows_on_) continue;
+        bool freeze_frame = false;
+        if (p.building >= 0 && p.island >= 0 && static_cast<std::size_t>(p.island) < simulation.size()) {
+            using assets::BuildingAnimation;
+            using assets::ProductionState;
+            const auto& buildings = simulation[static_cast<std::size_t>(p.island)].buildings;
+            if (static_cast<std::size_t>(p.building) >= buildings.size()) continue;
+            const auto& b = buildings[static_cast<std::size_t>(p.building)];
+            const auto& policy = b.production;
+            const bool works = !policy.paused &&
+                ((policy.primary && b.production_state[0] != ProductionState::Waiting) ||
+                 (policy.secondary && b.production_state[1] == ProductionState::Working));
+            if (p.animation == BuildingAnimation::CrewFlag && !p.crew) continue;
+            if (p.animation == BuildingAnimation::WorkOverlay && (!works || island >= 0)) continue;
+            freeze_frame = p.animation == BuildingAnimation::Machinery && (!works || island >= 0);
+        }
         std::uint32_t frame = 0;
         if (p.step_count) {
             // The step whose end lies after this moment of the period.
@@ -649,7 +720,7 @@ void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island, 
             const auto begin = steps_.begin() + p.first_step;
             const auto it = std::upper_bound(begin, begin + p.step_count, t, [](std::uint32_t v, const Step& s) { return v < s.end_ms; });
             frame = static_cast<std::uint32_t>(std::min<std::ptrdiff_t>(it - begin, p.step_count - 1));
-        } else if (p.frames > 1 && p.frame_ms > 0) {
+        } else if (!freeze_frame && p.frames > 1 && p.frame_ms > 0) {
             frame = static_cast<std::uint32_t>(((now + p.phase_ms) / p.frame_ms) % p.frames);
         }
         const AtlasEntry* entry = level.frame_entries[level.first_frame[i] + frame];

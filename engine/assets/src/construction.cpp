@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <charconv>
 #include <cctype>
+#include <cmath>
+#include <limits>
 #include <map>
 
 namespace a1503::assets {
@@ -181,6 +183,8 @@ const char* refusal_text(Refusal refusal) {
     case Refusal::WeavingResearch: return "weaving mills require research";
     case Refusal::MiningResearch: return "large ore mines require research";
     case Refusal::MiningSite: return "requires a marked mountain site";
+    case Refusal::MineralClimate: return "this mineral requires a different climate";
+    case Refusal::MineralDeposit: return "needs a surveyed deposit";
     case Refusal::CivicResearch: return "requires research";
     case Refusal::Shore: return "needs the shore: land behind, sea in front";
     case Refusal::NotABuilding: return "cannot be built";
@@ -352,6 +356,76 @@ PlacementCheck check_placement(const Island& island, const ObjectLookup& lookup,
     return check_terrain_placement(island, lookup, object, x, y, rotation, ignore, false);
 }
 
+std::vector<DepositSurvey> survey_deposits(const Island& island) {
+    constexpr double max_distance_squared = 16.0;
+    std::vector<DepositSurvey> result(island.mining_occurrences.size());
+    std::vector<int> nearby(island.mining_sites.size());
+    for (std::size_t i = 0; i < result.size(); ++i) {
+        const auto& deposit = island.mining_occurrences[i];
+        if (!std::isfinite(deposit.x) || !std::isfinite(deposit.y)) continue;
+        auto& found = result[i];
+        auto shortest = std::numeric_limits<double>::infinity();
+        bool tied = false;
+        for (std::size_t j = 0; j < island.mining_sites.size(); ++j) {
+            const auto& site = island.mining_sites[j];
+            const double dx = static_cast<double>(deposit.x) - site.x;
+            const double dy = static_cast<double>(deposit.y) - site.y;
+            const double d = dx * dx + dy * dy;
+            if (d == shortest) {
+                tied = true;
+            } else if (d < shortest) {
+                shortest = d;
+                found.site = j;
+                tied = false;
+            }
+        }
+        if (!found.site) continue;
+        found.distance = std::sqrt(shortest);
+        if (shortest > max_distance_squared) {
+            found.match = DepositMatch::TooFar;
+        } else if (tied) {
+            found.match = DepositMatch::Tie;
+            for (std::size_t j = 0; j < island.mining_sites.size(); ++j) {
+                const auto& site = island.mining_sites[j];
+                const double dx = static_cast<double>(deposit.x) - site.x;
+                const double dy = static_cast<double>(deposit.y) - site.y;
+                if (dx * dx + dy * dy == shortest) ++nearby[j];
+            }
+        } else {
+            ++nearby[*found.site];
+            found.match = DepositMatch::Linked;
+        }
+    }
+    for (std::size_t i = 0; i < result.size(); ++i) {
+        auto& found = result[i];
+        if (found.match != DepositMatch::Linked) continue;
+        const auto raw = island.mining_occurrences[i].raw_value;
+        if (nearby[*found.site] != 1) found.match = DepositMatch::SharedSite;
+        else if (island.climate == 0 || raw == 0 || raw > static_cast<unsigned>(std::numeric_limits<int>::max())) {
+            found.match = DepositMatch::Unmodelled;
+        }
+    }
+    return result;
+}
+
+void prepare_ore_reserves(Island& island) {
+    if (island.ore_reserves) return;
+    auto& reserves = island.ore_reserves.emplace();
+    const auto survey = survey_deposits(island);
+    for (std::size_t i = 0; i < survey.size(); ++i) {
+        if (survey[i].match != DepositMatch::Linked) continue;
+        const auto& site = island.mining_sites[*survey[i].site];
+        const int tons = static_cast<int>(island.mining_occurrences[i].raw_value);
+        reserves.try_emplace(std::pair{site.x, site.y}, OreReserve{tons, tons});
+    }
+}
+
+const OreReserve* ore_reserve_at(const Island& island, int x, int y) {
+    if (!island.ore_reserves) return nullptr;
+    const auto reserve = island.ore_reserves->find({x, y});
+    return reserve == island.ore_reserves->end() ? nullptr : &reserve->second;
+}
+
 std::uint16_t ore_mine_upgrade(std::uint32_t id) {
     if (id == 1205) return 1216;
     if (id == 1210) return 1217;
@@ -359,7 +433,85 @@ std::uint16_t ore_mine_upgrade(std::uint32_t id) {
 }
 
 bool is_ore_mine(std::uint32_t id) {
-    return ore_mine_upgrade(id) != 0 || id == 1216 || id == 1217;
+    return mountain_resource(id) == MountainResource::Ore;
+}
+
+MountainResource mountain_resource(std::uint32_t id) {
+    switch (id) {
+    case 1201: case 1208: return MountainResource::Stone;
+    case 1203: return MountainResource::Salt;
+    case 1205: case 1210: case 1216: case 1217: return MountainResource::Ore;
+    case 1206: case 1212: return MountainResource::Gold;
+    case 1214: return MountainResource::Gems;
+    case 1218: case 1220: return MountainResource::Marble;
+    default: return MountainResource::None;
+    }
+}
+
+const char* mountain_resource_name(MountainResource resource) {
+    switch (resource) {
+    case MountainResource::Stone: return "Stone";
+    case MountainResource::Salt: return "Rock salt";
+    case MountainResource::Ore: return "Iron ore";
+    case MountainResource::Gold: return "Gold";
+    case MountainResource::Gems: return "Gems";
+    case MountainResource::Marble: return "Marble";
+    case MountainResource::None: return "";
+    }
+    return "";
+}
+
+const char* mountain_resource_climates(MountainResource resource) {
+    switch (resource) {
+    case MountainResource::Salt: return "Tundra or Nord";
+    case MountainResource::Gold: return "Dschungel or Steppe";
+    case MountainResource::Gems: return "Steppe";
+    case MountainResource::Marble: return "Nord";
+    case MountainResource::Ore: return "non-polar climates";
+    case MountainResource::Stone: return "all climates";
+    case MountainResource::None: return "";
+    }
+    return "";
+}
+
+Refusal mountain_resource_refusal(const Island& island, MountainResource resource, const MiningSite& site) {
+    const int climate = island.climate;
+    // INFO uses Polar, Tundra, Nord, Prairie, Jungle, Steppe in this order.
+    switch (resource) {
+    case MountainResource::None: return Refusal::NotABuilding;
+    case MountainResource::Stone: return Refusal::None;
+    case MountainResource::Ore: return climate == 0 ? Refusal::MiningSite : Refusal::None;
+    case MountainResource::Salt: if (climate != 1 && climate != 2) return Refusal::MineralClimate; break;
+    case MountainResource::Gold: if (climate != 4 && climate != 5) return Refusal::MineralClimate; break;
+    case MountainResource::Gems: if (climate != 5) return Refusal::MineralClimate; break;
+    case MountainResource::Marble: if (climate != 2) return Refusal::MineralClimate; break;
+    }
+    if (island.ore_reserves) return ore_reserve_at(island, site.x, site.y) ? Refusal::None : Refusal::MineralDeposit;
+    // Construction can be checked before the first simulation step or in a terrain preview.
+    const auto matches = survey_deposits(island);
+    const bool linked = std::ranges::any_of(matches, [&](const DepositSurvey& match) {
+        if (match.match != DepositMatch::Linked) return false;
+        const auto& candidate = island.mining_sites[*match.site];
+        return candidate.x == site.x && candidate.y == site.y;
+    });
+    return linked ? Refusal::None : Refusal::MineralDeposit;
+}
+
+PlacementCheck check_mountain_resource_placement(const Island& island, const ObjectLookup& lookup,
+                                                 const AnlageInfo& object, int x, int y, int rotation) {
+    const MiningSite anchor{x, y, rotation & 3};
+    const auto resource = mountain_resource(object.id);
+    const bool known = resource != MountainResource::None && resource != MountainResource::Ore &&
+        std::ranges::any_of(island.authored_mines, [&](const AuthoredMine& original) {
+            return mountain_resource(original.id) == resource && original.site == anchor;
+        });
+    if (!known) {
+        PlacementCheck check;
+        check.refusal = std::ranges::find(island.mining_sites, anchor) != island.mining_sites.end() ?
+                        mountain_resource_refusal(island, resource, anchor) : Refusal::MiningSite;
+        if (!check.ok()) return check;
+    }
+    return check_terrain_placement(island, lookup, object, x, y, rotation, island.buildings.size(), true);
 }
 
 PlacementCheck check_ore_mine_placement(const Island& island, const ObjectLookup& lookup, const AnlageInfo& object,
