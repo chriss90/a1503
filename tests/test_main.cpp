@@ -3875,6 +3875,27 @@ void test_ships() {
     const auto bay = find_route(world, 19.5f, 5.5f, 19.5f, 27.5f);
     CHECK(!bay.empty() && bay.back().y < 25 && is_water(world, static_cast<int>(bay.back().x), static_cast<int>(bay.back().y)));
     CHECK(find_route(world, 15.5f, 15.5f, 5.5f, 5.5f).empty());  // from land
+    {
+        // Below HEIGHT 48 the texture decides: sand (25) is a beach, coastal water (33) is water.
+        // A strip of beach at x 4..5 splits the 10x10 island's water; HEIGHT 8 is always water.
+        std::vector<Island> coast(1);
+        coast[0].width = coast[0].height = 10;
+        coast[0].gfx.assign(100, 33 << 8);
+        coast[0].heights.assign(100, 24);
+        for (int y = 0; y < 10; ++y) {
+            for (int x = 4; x < 6; ++x) coast[0].gfx[static_cast<std::size_t>(y * 10 + x)] = 25 << 8;
+        }
+        coast[0].heights[0] = 8;
+        coast[0].gfx[0] = 25 << 8;
+        std::vector<City> no_cities;
+        World shore{coast, no_cities, players, wares, nullptr, nullptr};
+        shore.width = shore.height = 10;  // the island fills the world: no way round the beach
+        CHECK(is_water(shore, 2, 2) && !is_water(shore, 4, 2) && !is_water(shore, 5, 7) && is_water(shore, 0, 0));
+        CHECK(find_route(shore, 2.5f, 2.5f, 8.5f, 2.5f).empty());  // not across the beach
+        // A ship lying on the beach sets out to the water next to it, then sails on.
+        const auto launch = find_route(shore, 4.5f, 2.5f, 1.5f, 8.5f);
+        CHECK(!launch.empty() && launch.back() == (Waypoint{1.5f, 8.5f}));
+    }
     // Directions: right on the screen 2, down 6, left 10, up 14 (unturned view).
     CHECK(ship_direction(-1, 1) == 2 && ship_direction(1, 1) == 6 && ship_direction(1, -1) == 10 && ship_direction(-1, -1) == 14);
     // Sailing: 2 fields a second along the route.

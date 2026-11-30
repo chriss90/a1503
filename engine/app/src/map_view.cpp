@@ -696,6 +696,53 @@ void MapView::build_mesh(const assets::Island& island, Mesh& mesh) {
     }
 }
 
+void MapView::draw_open_sea() {
+    // The sea texture's 3x3 cells cover 3x3 fields, aligned to the world like the far sea of the
+    // islands (terrain_cell), so the islands' rectangles of open water join it without a seam.
+    if (sea_generation_ != generation_) {
+        sea_generation_ = generation_;
+        sea_vertices_.clear();
+        sea_indices_.clear();
+        const auto& slot = slots_.at(assets::kSeaTexture);
+        const float lo = kInset / assets::kCellsPerTexture;
+        const float hi = 3.0f / assets::kCellsPerTexture - lo;
+        const float light = relief_ ? assets::kFlatLight : 1.0f;
+        const SDL_FColor colour{light, light, light, 1};
+        const float margin = camera_.zoom * 3;
+        for (int by = 0; by < world_height_; by += 3) {
+            for (int bx = 0; bx < world_width_; bx += 3) {
+                const float x0 = static_cast<float>(bx), y0 = static_cast<float>(by);
+                const float x1 = static_cast<float>(std::min(bx + 3, world_width_));
+                const float y1 = static_cast<float>(std::min(by + 3, world_height_));
+                const Point p[4] = {camera_.to_screen(x0, y0), camera_.to_screen(x1, y0), camera_.to_screen(x1, y1),
+                                    camera_.to_screen(x0, y1)};
+                float min_x = p[0].x, max_x = p[0].x, min_y = p[0].y, max_y = p[0].y;
+                for (const auto& q : p) {
+                    min_x = std::min(min_x, q.x);
+                    max_x = std::max(max_x, q.x);
+                    min_y = std::min(min_y, q.y);
+                    max_y = std::max(max_y, q.y);
+                }
+                if (max_x < -margin || max_y < -margin || min_x > camera_.width + margin || min_y > camera_.height + margin) continue;
+                // A block cut by the world's edge shows only its part of the cells.
+                const float u1 = lo + (hi - lo) * (x1 - x0) / 3;
+                const float v1 = lo + (hi - lo) * (y1 - y0) / 3;
+                const SDL_FPoint uv[4] = {{lo, lo}, {u1, lo}, {u1, v1}, {lo, v1}};
+                const auto base = static_cast<int>(sea_vertices_.size());
+                for (int i = 0; i < 4; ++i) {
+                    sea_vertices_.push_back(SDL_Vertex{{p[i].x, p[i].y}, colour,
+                                                       {slot.u + uv[i].x * slot_size_, slot.v + uv[i].y * slot_size_}});
+                }
+                for (const int k : {0, 1, 2, 0, 2, 3}) sea_indices_.push_back(base + k);
+            }
+        }
+    }
+    if (!sea_indices_.empty()) {
+        SDL_RenderGeometry(renderer_, atlas_.get(), sea_vertices_.data(), static_cast<int>(sea_vertices_.size()),
+                           sea_indices_.data(), static_cast<int>(sea_indices_.size()));
+    }
+}
+
 void MapView::step(int delta) {
     Files& list = files();
     if (list.paths.empty()) return;
@@ -1290,8 +1337,11 @@ void MapView::draw() {
         drawn_lift_ = lift;
     }
 
-    if (whole_world_) {
+    if (whole_world_ && camera_.zoom >= kImpostorBelow && atlas_ && slots_.contains(assets::kSeaTexture)) {
+        draw_open_sea();
+    } else if (whole_world_) {
         // The open sea of the whole world, under the islands (which bring their own coastal water).
+        // From afar one colour, the sea texture's average.
         const float ww = static_cast<float>(world_width_);
         const float wh = static_cast<float>(world_height_);
         const Point p[4] = {camera_.to_screen(0, 0), camera_.to_screen(ww, 0), camera_.to_screen(ww, wh), camera_.to_screen(0, wh)};

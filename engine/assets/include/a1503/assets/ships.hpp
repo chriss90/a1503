@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ships sailing (our rules; the game's are not known):
-//   - Water is every world field outside the islands and every island field lower than land
-//     (HEIGHT 48, the beach). Ships go from field to field, also diagonally but not across a
+//   - Water is every world field outside the islands and every island field below HEIGHT 16, or
+//     below 48 with a water texture (not a beach's sand). A ship lying on a beach sets out to water
+//     at most 2 fields away. Ships go from field to field, also diagonally but not across a
 //     corner of land, along the shortest such way (A*), straightened where the water allows.
 //   - A ship sails kShipSpeed fields per second of game time; its direction (16, as its sprites)
 //     follows its course. Each economy step (one second) moves the ships with a route.

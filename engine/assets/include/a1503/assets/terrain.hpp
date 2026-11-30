@@ -42,7 +42,8 @@ struct TerrainCell {
 TerrainCell decode_gfx(std::uint16_t gfx);
 
 // The cell of field (x, y): decode_gfx, except for GFXID 0 (open sea far from the coast, the same
-// value everywhere), which gets cell (x % 3, y % 3) so the water does not repeat one cell.
+// value everywhere), which gets its cell from the world position ((island.x + x) % 3, (island.y + y) % 3),
+// so the water does not repeat one cell and the open sea around the islands continues the pattern.
 TerrainCell terrain_cell(const Island& island, int x, int y);
 
 struct Uv {

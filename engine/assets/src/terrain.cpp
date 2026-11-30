@@ -23,8 +23,9 @@ TerrainCell terrain_cell(const Island& island, int x, int y) {
     const std::uint16_t gfx = island.gfx_at(x, y);
     TerrainCell cell = decode_gfx(gfx);
     if (gfx == 0) {
-        cell.column = x % 3;
-        cell.row = y % 3;
+        // From the world position, so the open sea of all islands and around them forms one pattern.
+        cell.column = (island.x + x) % 3;
+        cell.row = (island.y + y) % 3;
     }
     return cell;
 }

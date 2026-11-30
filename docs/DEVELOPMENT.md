@@ -215,6 +215,7 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 - [x] Podgląd kotwic `SLICE`, `CREW` i `KONTID` pod klawiszem L z wartościami pod kursorem.
 
 - [x] Galeria grafik w menu: lista plików `.tex` z filtrem, siatka miniatur tekstur i powiększenie wybranej.
+- [x] Otwarte morze z teksturą wody w całym świecie i statki omijające plaże.
 
 ## Następne kroki
 
@@ -523,7 +524,11 @@ a niebieski wieloryby. Bledsze linie pokazują trasy alternatywne. Shift+V zmien
 - **bity 8–15:** id tekstury (11–157). Wartość 0 to otwarte morze: jego komórki mają ten sam
   schemat 3×3 co ląd. Daleko od brzegu cały `GFXID` wynosi 0, więc komórka jest wyliczana z pozycji
   pola. Tekstura 32 „Meer01” dla morza to na razie zastępstwo, dopóki nie wiadomo, czym oryginał
-  rysuje morze;
+  rysuje morze. Komórkę liczymy z pozycji w świecie (`(x wyspy + x) % 3`), a otwarte morze poza
+  prostokątami wysp ma tę samą teksturę w blokach 3×3 pól, więc woda wyspy przechodzi w nie bez
+  widocznej krawędzi. Z daleka (zoom poniżej 6) otwarte morze ma średni kolor tekstury. Wyspy z
+  komórkami morza zapisanymi w `GFXID` układają je od `(x + 1) % 3`, a pola z `GFXID` 0 od `x % 3`.
+  To przesunięcie nie jest jeszcze wyjaśnione;
 - **bity 2–7:** numer komórki `n`, gdzie kolumna to `n / 8`, a wiersz `n % 8`, oba w zakresie 0–5.
   Każda tekstura 256×256 to siatka 6×6 komórek (`Data/Wachstum.dat`: `Size: 6, 6`) złożona z 2×2
   ćwiartek po 3×3 komórki. Komórka ma 256/6 ≈ 42,7 teksela;
@@ -1140,7 +1145,12 @@ swoim obrysem. Granice zapisane w scenariuszu pozostają podstawą terytorium.
 ### Statki
 
 Reguły są nasze, bo gra ich w plikach nie opisuje:
-- **Woda:** każde pole świata poza wyspami i każde pole wyspy niższe niż ląd (`HEIGHT` 48, plaża).
+- **Woda:** każde pole świata poza wyspami, każde pole wyspy niższe niż `HEIGHT` 16 i pole niższe
+  niż 48 z teksturą wody. Plaże leżą na wysokości 16–47 tak samo jak płycizny, więc rozstrzyga
+  tekstura: za wodę uznaję tekstury, których pola na wszystkich wyspach instalacji leżą głównie na
+  wysokości 0–8 (0, 22–24, 26, 29, 32, 33, 36–40, 42, 52–62, 70, 100, 101, 114). Piasek plaż, także
+  szarych plaż polarnych (97–99), jest lądem. Statek stojący na plaży może odpłynąć do wody oddalonej
+  najwyżej o 2 pola.
 - **Trasa:** najkrótsza droga po polach wody (A*, 8 sąsiadów, bez ścinania rogów lądu),
   wyprostowana tam, gdzie woda pozwala. Cel na lądzie zamienia się na najbliższą wodę (do 12 pól).
   Szukanie obejmuje prostokąt startu i celu poszerzony o 96 pól. Wybrany statek pokazuje pozostałą

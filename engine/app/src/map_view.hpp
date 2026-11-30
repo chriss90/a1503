@@ -471,6 +471,11 @@ private:
     int world_width_ = 0;
     int world_height_ = 0;
     bool whole_world_ = false;  // scenario: draw the sea of the whole world
+    // The textured open sea around the islands, rebuilt when the camera moves (generation_).
+    void draw_open_sea();
+    std::vector<SDL_Vertex> sea_vertices_;
+    std::vector<int> sea_indices_;
+    std::uint64_t sea_generation_ = 0;
     int substituted_ = 0;
     int missing_ = 0;
     std::uint64_t generation_ = 1;

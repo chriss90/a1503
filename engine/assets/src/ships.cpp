@@ -10,7 +10,22 @@ namespace a1503::assets {
 
 namespace {
 
-constexpr int kLand = 48;    // HEIGHT of the beach: land from there up
+constexpr int kLand = 48;     // HEIGHT of ordinary land: never water from there up
+constexpr int kShallow = 16;  // below this HEIGHT a field is water whatever its texture
+constexpr int kMoored = 2;    // a ship this close to water (on a beach) may still set out
+
+// Felder.tex textures drawn as water: those whose fields lie mostly at HEIGHT 0..8 on all the
+// islands of the installation (0 is the open sea). Beaches lie at 16..47 too, but with sand textures.
+bool water_texture(int texture) {
+    switch (texture) {
+    case 0: case 22: case 23: case 24: case 26: case 29: case 32: case 33: case 36: case 37: case 38:
+    case 39: case 40: case 42: case 52: case 53: case 54: case 55: case 56: case 57: case 58: case 59:
+    case 60: case 61: case 62: case 70: case 100: case 101: case 114:
+        return true;
+    default:
+        return false;
+    }
+}
 constexpr int kMargin = 96;  // fields around start and target the search may go
 
 }  // namespace
@@ -23,7 +38,10 @@ bool is_water(const World& world, int x, int y) {
         const int fy = y - island.y;
         if (fx >= 0 && fy >= 0 && fx < island.width && fy < island.height) {
             if (island.heights.size() < static_cast<std::size_t>(island.width * island.height)) return false;
-            return island.height_at(fx, fy) < kLand;
+            const int height = island.height_at(fx, fy);
+            if (height < kShallow) return true;
+            if (height >= kLand) return false;
+            return island.gfx.size() == island.heights.size() && water_texture(island.gfx_at(fx, fy) >> 8);
         }
     }
     return true;
@@ -35,7 +53,8 @@ using Cell = std::pair<int, int>;
 
 std::vector<Waypoint> route_to(const World& world, float from_x, float from_y, float to_x, float to_y,
                                const std::vector<Cell>* berths = nullptr) {
-    const int sx = static_cast<int>(std::floor(from_x)), sy = static_cast<int>(std::floor(from_y));
+    int sx = static_cast<int>(std::floor(from_x)), sy = static_cast<int>(std::floor(from_y));
+    int moored_x = sx, moored_y = sy;
     int tx = static_cast<int>(std::floor(to_x)), ty = static_cast<int>(std::floor(to_y));
     int left = tx, right = tx, top = ty, bottom = ty;
     if (berths) {
@@ -92,7 +111,24 @@ std::vector<Waypoint> route_to(const World& world, float from_x, float from_y, f
         left = right = tx;
         top = bottom = ty;
     }
-    if (!wet(sx, sy)) return {};
+    if (!wet(sx, sy)) {
+        // A ship lying on a beach sets out to the nearest water next to it.
+        int best = -1;
+        for (int dy = -kMoored; dy <= kMoored; ++dy) {
+            for (int dx = -kMoored; dx <= kMoored; ++dx) {
+                if (!wet(sx + dx, sy + dy)) continue;
+                const int d = dx * dx + dy * dy;
+                if (best < 0 || d < best) {
+                    best = d;
+                    moored_x = sx + dx;
+                    moored_y = sy + dy;
+                }
+            }
+        }
+        if (best < 0) return {};
+        sx = moored_x;
+        sy = moored_y;
+    }
     // A* over the fields, 8 neighbours, no corner of land cut.
     std::vector<float> cost(static_cast<std::size_t>(w * h), 1e30f);
     std::vector<std::int32_t> from(static_cast<std::size_t>(w * h), -1);
@@ -143,7 +179,11 @@ std::vector<Waypoint> route_to(const World& world, float from_x, float from_y, f
         fields.push_back(Waypoint{static_cast<float>(x0 + at % w) + 0.5f, static_cast<float>(y0 + at / w) + 0.5f});
     }
     std::reverse(fields.begin(), fields.end());
-    fields.front() = Waypoint{from_x, from_y};
+    if (static_cast<int>(std::floor(from_x)) == sx && static_cast<int>(std::floor(from_y)) == sy) {
+        fields.front() = Waypoint{from_x, from_y};
+    } else {
+        fields.insert(fields.begin(), Waypoint{from_x, from_y});  // off the beach first
+    }
     fields.back() = Waypoint{to_x, to_y};
     // Straightened: from each point straight to the farthest one the water allows.
     const auto clear = [&](Waypoint a, Waypoint b) {
