@@ -62,6 +62,7 @@ std::uint32_t mix(std::uint32_t h) {
 
 // Figures mark the parts in their owner's colour with pure green, which is replaced keeping its brightness.
 void recolour(assets::RgbaImage& image, int colour_index) {
+    if (colour_index == kNoColour) return;
     const auto& colour = assets::kPlayerColours[static_cast<std::size_t>(colour_index) % assets::kPlayerColours.size()];
     for (auto& p : image.pixels) {
         if (p.a == 0 || p.g < 60 || p.g < 2 * std::max(p.r, p.b)) continue;
@@ -130,7 +131,6 @@ void ObjectLayer::set_islands(const std::vector<assets::Island>& islands, const 
     Camera view;
     view.rotation = view_rotation & 3;
     placed_.clear();
-    wildlife_.clear();
     max_lift_ = 0;
     unknown_ = 0;
     units_ = 0;
@@ -156,7 +156,6 @@ void ObjectLayer::set_islands(const std::vector<assets::Island>& islands, const 
     if (files_.empty()) return;
     for (std::size_t island_index = 0; island_index < islands.size(); ++island_index) {
         const auto& island = islands[island_index];
-        add_wildlife(island);
         // Objects larger than one field are stored several times with the same record (up to 24
         // times for 6x6); each is drawn once.
         std::set<std::uint64_t> seen;
@@ -500,67 +499,17 @@ void ObjectLayer::build_level(int level) {
             items.size(), atlases.size(), kAtlasWidth, total_height, static_cast<double>(SDL_GetTicksNS() - started) / 1e6);
 }
 
-void ObjectLayer::add_wildlife(const assets::Island& island) {
-    if (island.climate != 2 || island.wildlife.empty()) return;  // deer on Nord islands
-    const auto index = [&](int x, int y) { return static_cast<std::size_t>(y * island.width + x); };
-    std::vector<bool> occupied(island.heights.size());
-    for (const auto* list : {&island.objects, &island.buildings}) {
-        for (const auto& object : *list) {
-            const auto* info = this->object(object.id);
-            const bool turned = (object.rotation & 1) != 0;
-            const int width = info ? (turned ? info->size_y : info->size_x) : 1;
-            const int height = info ? (turned ? info->size_x : info->size_y) : 1;
-            for (int y = object.y; y < std::min(island.height, object.y + height); ++y) {
-                for (int x = object.x; x < std::min(island.width, object.x + width); ++x) {
-                    occupied[index(x, y)] = true;
-                }
-            }
-        }
+void ObjectLayer::set_ambient(const std::vector<assets::Island>& islands, const std::vector<assets::City>& cities, int changed) {
+    if (!figuren_) return;
+    if (ambient_.size() != islands.size()) {
+        ambient_.resize(islands.size());
+        changed = -1;
     }
-    // Markers can be dense. Give one deer to each 16x16 patch with a passable edge.
-    std::set<std::pair<int, int>> patches;
-    for (const auto& marker : island.wildlife) {
-        if (marker.x == 0 || marker.y == 0) continue;
-        const auto patch = std::pair{marker.x / 16, marker.y / 16};
-        if (patches.contains(patch)) continue;
-        const std::array corners{std::pair{marker.x - 1, marker.y - 1}, std::pair{marker.x, marker.y - 1},
-                                 std::pair{marker.x, marker.y}, std::pair{marker.x - 1, marker.y}};
-        for (std::size_t i = 0; i < corners.size(); ++i) {
-            const auto [x, y] = corners[i];
-            const auto [nx, ny] = corners[(i + 1) % corners.size()];
-            const int h = island.height_at(x, y), nh = island.height_at(nx, ny);
-            if (h < 48 || nh < 48 || std::abs(h - nh) > 8 || occupied[index(x, y)] || occupied[index(nx, ny)]) continue;
-            const auto world = [&](int fx, int fy) {
-                return Point{static_cast<float>(island.x + fx) + 0.5f, static_cast<float>(island.y + fy) + 0.5f};
-            };
-            wildlife_.push_back({world(x, y), world(nx, ny), h, nh, phase_for(island.x + x, island.y + y, 0)});
-            patches.insert(patch);
-            break;
-        }
-    }
-}
-
-void ObjectLayer::draw_wildlife(const Camera& camera, float lift_per_height, std::uint64_t now) {
-    assets::Unit deer;
-    deer.figure = 501;
-    deer.player = -1;
-    for (const auto& walk : wildlife_) {
-        constexpr std::uint64_t leg_ms = 5000;
-        constexpr std::uint64_t walk_ms = 1600;
-        const auto cycle = (now + walk.phase_ms) % (2 * leg_ms);
-        const bool returning = cycle >= leg_ms;
-        const auto elapsed = cycle % leg_ms;
-        const bool moving = elapsed < walk_ms;
-        const auto fraction = static_cast<float>(std::min(elapsed, walk_ms)) / static_cast<float>(walk_ms);
-        const float t = returning ? 1.0f - fraction : fraction;
-        const float x = std::lerp(walk.start.x, walk.end.x, t), y = std::lerp(walk.start.y, walk.end.y, t);
-        const float lift = std::lerp(static_cast<float>(walk.start_height), static_cast<float>(walk.end_height), t) * lift_per_height;
-        const Point p = camera.to_screen(x, y, lift);
-        const float margin = 2 * camera.zoom;
-        if (p.x < -margin || p.y < -margin || p.x > camera.width + margin || p.y > camera.height + margin) continue;
-        const float heading = returning ? -1.0f : 1.0f;
-        deer.direction = assets::ship_direction((walk.end.x - walk.start.x) * heading, (walk.end.y - walk.start.y) * heading) / 2;
-        draw_unit(camera, deer, x, y, moving ? 4 : 1, {}, lift, now + walk.phase_ms);
+    const assets::ObjectLookup lookup = [&](std::uint16_t id) { return object(id); };
+    for (std::size_t index = 0; index < islands.size(); ++index) {
+        if (changed >= 0 && index != static_cast<std::size_t>(changed)) continue;
+        const auto& island = islands[index];
+        ambient_[index] = {island.x, island.y, assets::plan_ambient(island, lookup, cities, static_cast<int>(index))};
     }
 }
 
@@ -607,15 +556,47 @@ void ObjectLayer::draw_unit(const Camera& camera, const assets::Unit& unit, floa
     SDL_RenderTexture(renderer_, sp.texture.get(), nullptr, &dst);
 }
 
-void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island) {
+void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island, std::optional<std::uint64_t> ambient_time) {
     drawn_ = 0;
-    if (placed_.empty() || files_.empty()) return;
+    if ((placed_.empty() && !ambient_time) || files_.empty()) return;
+    struct MovingFigure {
+        float depth;
+        assets::AmbientPose pose;
+        std::uint16_t figure;
+        std::uint64_t animation_ms;
+    };
+    std::vector<MovingFigure> moving;
+    if (ambient_time && island == kAll) {
+        for (const auto& region : ambient_) {
+            for (const auto& actor : region.actors) {
+                auto pose = assets::ambient_pose(actor, *ambient_time);
+                pose.x += static_cast<float>(region.x);
+                pose.y += static_cast<float>(region.y);
+                const auto p = camera.to_screen(pose.x, pose.y, pose.height * lift_per_height);
+                const float margin = 3 * camera.zoom;
+                if (p.x < -margin || p.y < -margin || p.x > camera.width + margin || p.y > camera.height + margin) continue;
+                moving.push_back({camera.depth(pose.x, pose.y), pose, actor.figure, *ambient_time + actor.phase_ms});
+            }
+        }
+        std::stable_sort(moving.begin(), moving.end(), [](const MovingFigure& a, const MovingFigure& b) { return a.depth < b.depth; });
+    }
+    const auto draw_moving = [&](const MovingFigure& actor) {
+        const auto& pose = actor.pose;
+        assets::Unit unit;
+        unit.figure = actor.figure;
+        unit.player = -1;
+        unit.direction = assets::ship_direction(static_cast<float>(pose.dx), static_cast<float>(pose.dy)) / 2;
+        draw_unit(camera, unit, pose.x, pose.y, pose.action, {}, pose.height * lift_per_height, actor.animation_ms);
+    };
     // The sprite level whose field width is nearest above the screen's (sharper when shrunk).
     const float field = 2 * camera.zoom;
     level_ = field >= 0.75f * assets::kAnlagenFieldWidth ? 0 : field >= 0.375f * assets::kAnlagenFieldWidth ? 1 : 2;
     Level& level = levels_[static_cast<std::size_t>(level_)];
     if (!level.built) build_level(level_);
-    if (level.pages.empty()) return;
+    if (level.pages.empty()) {
+        for (const auto& actor : moving) draw_moving(actor);
+        return;
+    }
     const float scale = field / static_cast<float>(assets::kAnlagenFieldWidth >> level_);
     const std::uint64_t now = time_ms_ ? *time_ms_ : SDL_GetTicks();
 
@@ -683,7 +664,7 @@ void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island) 
         auto& vertices = p.shadow ? shadow_vertices_[static_cast<std::size_t>(e.page)] : vertices_;
         auto& indices = p.shadow ? shadow_indices_[static_cast<std::size_t>(e.page)] : indices_;
         if (!p.shadow) {
-            quads_.push_back(Quad{entry, x0, y0, x1, y1});
+            quads_.push_back(Quad{entry, x0, y0, x1, y1, p.depth});
             continue;
         }
         const auto base = static_cast<int>(vertices.size());
@@ -699,7 +680,12 @@ void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island) 
                            static_cast<int>(shadow_vertices_[page].size()), shadow_indices_[page].data(),
                            static_cast<int>(shadow_indices_[page].size()));
     }
+    auto walker = moving.begin();
     for (const auto& q : quads_) {
+        while (walker != moving.end() && walker->depth < q.depth) {
+            flush();
+            draw_moving(*walker++);
+        }
         const AtlasEntry& e = *q.entry;
         if (e.page != batch_page) {
             flush();
@@ -714,6 +700,7 @@ void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island) 
         ++drawn_;
     }
     flush();
+    for (; walker != moving.end(); ++walker) draw_moving(*walker);
 }
 
 }  // namespace a1503::app

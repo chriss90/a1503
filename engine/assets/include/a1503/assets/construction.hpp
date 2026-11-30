@@ -95,7 +95,7 @@ bool in_reach(const Footprint& from, int reach, int x, int y);
 bool in_reach(const Footprint& from, int reach, const Footprint& to);
 
 enum class Refusal { None, OutsideIsland, Water, NotLevel, Occupied, Rocks, Shore, NotYet, NotABuilding, NotYourLand, TooExpensive,
-                     SecondCity, OthersLand, Locked, NoShip, Pier, Bridge, WeavingResearch };
+                     SecondCity, OthersLand, Locked, NoShip, Pier, Bridge, WeavingResearch, MiningResearch, MiningSite, CivicResearch };
 const char* refusal_text(Refusal refusal);
 
 struct PlacementCheck {
@@ -103,6 +103,8 @@ struct PlacementCheck {
     std::vector<std::size_t> cleared;  // indices into island.objects: the plants the building replaces
     std::uint16_t blocker = 0;         // the object in the way (Occupied, Rocks), else 0
     int pier_rotation = -1;            // piers turn towards the connecting road or pier
+    int mine_base_height = -1;        // lowest field under a new mine
+    std::optional<std::size_t> replaced_building;
     bool ok() const { return refusal == Refusal::None; }
 };
 
@@ -118,6 +120,13 @@ std::uint16_t road_pier(const AnlageInfo& object);
 PlacementCheck check_placement(const Island& island, const ObjectLookup& lookup, const AnlageInfo& object, int x,
                                int y, int rotation, std::size_t ignore = static_cast<std::size_t>(-1));
 
+bool is_ore_mine(std::uint32_t id);
+std::uint16_t ore_mine_upgrade(std::uint32_t id); // zero unless this is a small ore mine
+
+// Checks the mountain terrain and any small mine a large one can replace.
+PlacementCheck check_ore_mine_placement(const Island& island, const ObjectLookup& lookup, const AnlageInfo& object,
+                                       int x, int y, int rotation, std::optional<std::size_t> upgrade = std::nullopt);
+
 // Puts the building on the island (one record, at ground height or the pier's deck height)
 // and removes the plants `check` found under it. `check` must be ok.
 void place_building(Island& island, std::uint16_t id, int x, int y, int rotation, const PlacementCheck& check);
@@ -126,6 +135,9 @@ void place_bridge(Island& island, const std::vector<IslandObject>& segments, con
 // ---- roads
 
 bool is_road(const AnlageInfo& object);
+// Connection bits in order +x, +y, -x, -y, including the axis of each bridge piece.
+int transport_directions(const AnlageInfo& object, int rotation);
+bool entrance_has_road(const Island& island, const ObjectLookup& lookup, int building_x, int building_y, BuildingExit exit);
 bool is_clearable_plant(const AnlageInfo& object);
 
 // The pieces of one kind of road, found by their titles.

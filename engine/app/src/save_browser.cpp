@@ -106,9 +106,14 @@ bool MapView::load_game(const fs::path& file) {
         if (!actions_.empty() || economy_.seconds > 0) open_current();
         if (!error_.empty()) throw std::runtime_error(error_);
         close_save_browser();
+        unlocked_.clear();
         economy_.economy_rules = rules;
         const auto done = assets::replay(world(), object_lookup(), objects_.object_ids(), actions, &economy_, &last_step_);
         actions_ = std::move(actions);
+        research_page_ = 0;
+        if (build_ && !build_->demolish && (build_->id == 1341 || build_->id == 1342)) {
+            select_build_button(build_->tab, build_->button);
+        }
         after_change(-1, true, false);
         build_message_ = "Loaded " + std::to_string(done) + " of " + std::to_string(actions_.size()) + " actions";
         SDL_Log("Loaded %s: %zu of %zu actions done", path_text(file).c_str(), done, actions_.size());

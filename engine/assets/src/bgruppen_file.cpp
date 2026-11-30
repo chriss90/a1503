@@ -3,7 +3,9 @@
 
 #include "a1503/assets/chunk_file.hpp"
 
+#include <charconv>
 #include <cstdlib>
+#include <optional>
 
 namespace a1503::assets {
 
@@ -13,6 +15,21 @@ std::string_view trim(std::string_view s) {
     while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\r')) s.remove_prefix(1);
     while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.remove_suffix(1);
     return s;
+}
+
+std::optional<std::array<int, 3>> price_levels(std::string_view list) {
+    std::array<int, 3> levels{};
+    for (std::size_t i = 0; i < levels.size(); ++i) {
+        const auto comma = list.find(',');
+        if ((comma == std::string_view::npos) != (i == levels.size() - 1)) return std::nullopt;
+        const auto item = trim(list.substr(0, comma));
+        if (item.empty()) return std::nullopt;
+        const auto end = item.data() + item.size();
+        const auto parsed = std::from_chars(item.data(), end, levels[i]);
+        if (parsed.ec != std::errc{} || parsed.ptr != end) return std::nullopt;
+        if (comma != std::string_view::npos) list.remove_prefix(comma + 1);
+    }
+    return levels;
 }
 
 template <typename T>
@@ -58,6 +75,9 @@ BGruppen parse_bgruppen(std::string_view text) {
         if (section == "[WAREN]") {
             if (key == "Id") ware = std::string(value);
             if (key == "Preis" && !ware.empty()) out.prices[ware] = std::atoi(std::string(value).c_str());
+            if (key == "PreisLevel" && !ware.empty()) {
+                if (const auto levels = price_levels(value)) out.retail_price_levels[ware] = *levels;
+            }
             if (key == "Bonus" && !ware.empty()) {
                 const auto comma = value.find(',');
                 if (comma == std::string_view::npos) continue;

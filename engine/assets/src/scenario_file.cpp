@@ -11,20 +11,6 @@ namespace a1503::assets {
 
 namespace {
 
-// A mini-chunk at `at`: 6-byte name, uint16 length; or 0xFF00, then the uint16 length and the content
-// 10 bytes after the name. False if it does not fit.
-bool mini_chunk(Bytes data, std::size_t at, std::size_t& body, std::size_t& length) {
-    if (at + 8 > data.size()) return false;
-    length = read_u16(data, at + 6);
-    body = at + 8;
-    if (length == 0xFF00) {
-        if (at + 10 > data.size()) return false;
-        length = read_u16(data, at + 8);
-        body = at + 10;
-    }
-    return body + length <= data.size();
-}
-
 bool is_mini_name(Bytes data, std::size_t at) {
     if (at + 6 > data.size() || data[at] == 0) return false;
     for (std::size_t i = 0; i < 6; ++i) {
@@ -52,7 +38,7 @@ void for_each_mini(Bytes data, std::size_t at, std::size_t end, Visit visit) {
     while (at < end && is_mini_name(data, at)) {
         std::size_t body = 0;
         std::size_t length = 0;
-        if (!mini_chunk(data, at, body, length) || body + length > end) break;
+        if (!read_mini_chunk(data, at, body, length) || body + length > end) break;
         visit(mini_name(data, at), body, length);
         at = body + length;
     }
@@ -96,7 +82,7 @@ std::vector<Unit> find_units(Bytes spieler) {
         for (auto at = text.find(tag); at != std::string_view::npos; at = text.find(tag, at + 1)) {
             std::size_t body = 0;
             std::size_t length = 0;
-            if (!mini_chunk(spieler, at, body, length) || length < 20) continue;
+            if (!read_mini_chunk(spieler, at, body, length) || length < 20) continue;
             if (text.substr(body + 16, 4) != "HEAD") continue;
             Unit unit;
             unit.kind = kind;
@@ -114,13 +100,13 @@ std::vector<Unit> find_units(Bytes spieler) {
                 if (const auto name = content.find(std::string_view("NAME\0\0", 6)); name != std::string_view::npos) {
                     std::size_t nbody = 0;
                     std::size_t nlength = 0;
-                    if (mini_chunk(spieler, body + name, nbody, nlength)) unit.name = name_at(spieler, nbody, nlength);
+                    if (read_mini_chunk(spieler, body + name, nbody, nlength)) unit.name = name_at(spieler, nbody, nlength);
                 }
                 // The mini-chunks after the first 16 bytes: HEAD, WAREN, PRIVAT.
                 for (std::size_t at_chunk = body + 16; at_chunk + 8 <= body + length;) {
                     std::size_t cbody = 0;
                     std::size_t clength = 0;
-                    if (!mini_chunk(spieler, at_chunk, cbody, clength) || cbody + clength > body + length) break;
+                    if (!read_mini_chunk(spieler, at_chunk, cbody, clength) || cbody + clength > body + length) break;
                     if (text.substr(at_chunk, 6) == std::string_view("WAREN\0", 6)) {
                         unit.holds = static_cast<int>(clength / 8);
                         for (std::size_t h = 0; h + 8 <= clength; h += 8) {
@@ -201,7 +187,7 @@ std::vector<City> find_cities(Bytes spieler, int player) {
     for (auto at = text.find("STADT2"); at != std::string_view::npos; at = text.find("STADT2", at + 1)) {
         std::size_t body = 0;
         std::size_t length = 0;
-        if (!mini_chunk(spieler, at, body, length) || length < 6 + 8) continue;
+        if (!read_mini_chunk(spieler, at, body, length) || length < 6 + 8) continue;
         if (text.substr(body + 6, 5) != "HEAD2") continue;
         City city;
         city.player = player;

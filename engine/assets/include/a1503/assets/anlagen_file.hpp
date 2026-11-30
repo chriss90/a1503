@@ -20,6 +20,9 @@
 //       PRODTYPE  what the object is: "PIONIER", "SIEDLER", "BUERGER", "KAUFLEUTE", "ARISTOKRATEN"
 //                 (houses of the five classes), "HANDWERK", "PLANTAGE", "MARKT", "KONTOR",
 //                 "STRASSE", "ROHSTOFF" (plants), ... (70 kinds)
+//       ENTRANCE  float x, y pairs, relative to the object's unrotated footprint
+//       WALKMASK  uint32 rows of blocked subcells, three subcells per field in each direction
+//       FIREPOS   float dx, lift, dy triples, horizontal offsets from the footprint centre
 //       HAEUSER   ENTRY chunks, the graphic sets, all drawn: uint16 index, uint16 type, then three
 //                 floats: an offset from the object's position in a 3D frame (x, height, y): in
 //                 fields along world x, upwards, along world y (checked on chimneys, flag poles and
@@ -61,6 +64,7 @@
 #include "a1503/assets/gfx_file.hpp"
 
 #include <array>
+#include <compare>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -113,6 +117,22 @@ struct GraphicSet {
     bool animated() const { return frames > 1 && frame_ms > 0 && type != kSetPlant; }
 };
 
+struct EntrancePoint {
+    float x, y; // local fields from the unrotated footprint's corner
+};
+
+struct BuildingExit {
+    int x, y;   // field along the footprint's edge
+    int dx, dy; // one step outward
+    int inward_mask() const { return dx > 0 ? 0b0100 : dx < 0 ? 0b0001 : dy > 0 ? 0b1000 : 0b0010; }
+    friend bool operator==(const BuildingExit&, const BuildingExit&) = default;
+    friend auto operator<=>(const BuildingExit&, const BuildingExit&) = default;
+};
+
+struct FirePosition {
+    float x, lift, y; // horizontal offsets in fields, vertical offset in camera zoom units
+};
+
 struct AnlageInfo {
     std::uint32_t id = 0;
     std::string ware;
@@ -132,12 +152,18 @@ struct AnlageInfo {
     std::array<int, 4> build_materials{};  // HEAD: tools, wood, bricks, marble (see above)
     int size_x = 1;
     int size_y = 1;
+    std::vector<EntrancePoint> entrances;
+    std::vector<BuildingExit> exits;  // reachable perimeter tiles derived from WALKMASK
+    std::vector<FirePosition> fire_positions;
     std::vector<GraphicSet> sets;  // in the file's order
     // The first set's title, palette and sprites.
     std::string title;
     std::uint32_t palette = 0;
     std::array<std::vector<SpriteInfo>, kAnlagenZoomLevels> sprites;
 };
+
+BuildingExit turn_exit(const AnlageInfo& object, BuildingExit exit, int rotation);
+EntrancePoint turn_entrance(const AnlageInfo& object, EntrancePoint point, int rotation);
 
 SpriteInfo parse_sprite_record(Bytes record);
 

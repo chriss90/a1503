@@ -48,6 +48,10 @@ std::vector<Chunk> parse_chunks(Bytes bytes, std::size_t base_offset = 0);
 // with data after their chunks (the island files *.scp end with bytes that are no chunk).
 std::vector<Chunk> parse_chunks_lenient(Bytes bytes, std::size_t base_offset = 0);
 
+// Reads the payload offset and length of a mini-chunk with a 6-byte name and a 16-bit length.
+// Returns false when the header or payload is truncated.
+bool read_mini_chunk(Bytes bytes, std::size_t offset, std::size_t& body, std::size_t& length);
+
 // The children of a chunk: its data parsed as chunks, after skipping the first `skip` bytes.
 std::vector<Chunk> children(const Chunk& chunk, std::size_t skip = 0);
 

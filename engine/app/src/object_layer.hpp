@@ -7,6 +7,7 @@
 
 #include "camera.hpp"
 #include "draw.hpp"
+#include "a1503/assets/ambient.hpp"
 #include "a1503/assets/anlagen_file.hpp"
 #include "a1503/assets/figuren_file.hpp"
 #include "a1503/assets/island_file.hpp"
@@ -48,8 +49,9 @@ public:
     static constexpr int kAll = -1;
     static constexpr int kAtSea = -2;
     // Animations show the frame of `time_ms` (by default the time since SDL started).
-    void draw(const Camera& camera, float lift_per_height, int island = -1);
-    void draw_wildlife(const Camera& camera, float lift_per_height, std::uint64_t now);
+    void draw(const Camera& camera, float lift_per_height, int island = kAll,
+              std::optional<std::uint64_t> ambient_time = std::nullopt);
+    void set_ambient(const std::vector<assets::Island>& islands, const std::vector<assets::City>& cities, int changed = -1);
     // One moving unit at world point (x, y), in its direction plus the view's, and in its
     // player's colour. Lift is in camera zoom units, and time selects a frame of the action.
     void draw_unit(const Camera& camera, const assets::Unit& unit, float x, float y, int action,
@@ -81,15 +83,11 @@ public:
     int level() const { return level_; }
 
 private:
-    struct WildlifeWalk {
-        Point start;
-        Point end;
-        int start_height;
-        int end_height;
-        std::uint32_t phase_ms;
+    struct AmbientIsland {
+        int x, y;
+        std::vector<assets::AmbientActor> actors;
     };
-    std::vector<WildlifeWalk> wildlife_;
-    void add_wildlife(const assets::Island& island);
+    std::vector<AmbientIsland> ambient_;
 
     struct Placed {
         float wx = 0;   // where the hot point stands, in fields
@@ -132,6 +130,7 @@ private:
     struct Quad {
         const AtlasEntry* entry;
         float x0, y0, x1, y1;
+        float depth;
     };
 
     void build_level(int level);

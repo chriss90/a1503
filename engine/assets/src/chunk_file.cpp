@@ -31,6 +31,20 @@ std::uint32_t read_u32(Bytes bytes, std::size_t offset) {
            (static_cast<std::uint32_t>(bytes[offset + 3]) << 24);
 }
 
+// A mini-chunk at `at`: 6-byte name, uint16 length; or 0xFF00, then the uint16 length and the content
+// 10 bytes after the name. False if it does not fit.
+bool read_mini_chunk(Bytes data, std::size_t at, std::size_t& body, std::size_t& length) {
+    if (at > data.size() || data.size() - at < 8) return false;
+    length = read_u16(data, at + 6);
+    body = at + 8;
+    if (length == 0xFF00) {
+        if (data.size() - at < 10) return false;
+        length = read_u16(data, at + 8);
+        body = at + 10;
+    }
+    return length <= data.size() - body;
+}
+
 bool starts_with_chunk(Bytes bytes) {
     if (bytes.size() < kChunkHeaderSize || !is_chunk_name(bytes)) return false;
     return read_u32(bytes, 12) <= bytes.size() - kChunkHeaderSize;

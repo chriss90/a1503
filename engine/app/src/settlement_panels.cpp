@@ -379,8 +379,11 @@ void MapView::draw_house_details(const assets::HouseholdStatus& status, const st
         if (gates.empty() && materials.empty()) draw_text(renderer_, x, top + 96 * s, s, kGold, "Ready to upgrade");
     }
     draw_text(renderer_, x, top + 142 * s, 0.9f * s, kGold, "Need");
-    draw_text(renderer_, x + width - 82 * s, top + 142 * s, 0.9f * s, kGold, "City %");
-    draw_text(renderer_, x + width - 34 * s, top + 142 * s, 0.9f * s, kGold, "Local");
+    const bool walking = economy_.economy_rules >= assets::EconomyRules::ResidentServices;
+    const float city_x = x + width - (walking ? 107.0f : 82.0f) * s;
+    const float local_x = x + width - (walking ? 62.0f : 34.0f) * s;
+    draw_text(renderer_, city_x, top + 142 * s, 0.9f * s, kGold, walking ? "City" : "City %");
+    draw_text(renderer_, local_x, top + 142 * s, 0.9f * s, kGold, walking ? "Access" : "Local");
     const auto count = static_cast<int>(status.needs.size());
     const int first = std::clamp(house_need_first_, 0, last_page_start(count, list.rows));
     for (int i = first; i < std::min(first + list.rows, count); ++i) {
@@ -388,11 +391,21 @@ void MapView::draw_house_details(const assets::HouseholdStatus& status, const st
         const float y = list.area.y + static_cast<float>(i - first) * list.row_height;
         const float ts = 0.9f * s;
         const auto label = need_label(need.name) + (need.daily ? "" : " *");
-        draw_text(renderer_, x, y, ts, kWhite, fit_text(label, width - 82 * s, ts));
+        draw_text(renderer_, x, y, ts, kWhite, fit_text(label, city_x - x - 2 * s, ts));
         const auto supply = need.city_supply ? std::to_string(static_cast<int>(std::clamp(*need.city_supply, 0.0, 1.0) * 100)) + "%" : "-";
-        draw_text(renderer_, x + width - 79 * s, y, ts, need.city_supply && *need.city_supply < 0.5 ? kRed : kGold, supply);
-        if (need.local_service) {
-            draw_text(renderer_, x + width - 30 * s, y, ts, *need.local_service ? kGold : kRed, *need.local_service ? "Yes" : "No");
+        draw_text(renderer_, city_x + 3 * s, y, ts, need.city_supply && *need.city_supply < 0.5 ? kRed : kGold, supply);
+        if (need.walking_access) {
+            const char* access = "";
+            SDL_Color color = kRed;
+            switch (*need.walking_access) {
+                case assets::ServiceAccess::Missing: access = "No site"; break;
+                case assets::ServiceAccess::OutOfRange: access = "Too far"; break;
+                case assets::ServiceAccess::Blocked: access = "Blocked"; break;
+                case assets::ServiceAccess::Reachable: access = "Open"; color = kGold; break;
+            }
+            draw_text(renderer_, local_x, y, ts, color, access);
+        } else if (need.local_service) {
+            draw_text(renderer_, local_x + 4 * s, y, ts, *need.local_service ? kGold : kRed, *need.local_service ? "Yes" : "No");
         }
     }
     if (count > list.rows) {

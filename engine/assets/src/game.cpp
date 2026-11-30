@@ -308,8 +308,13 @@ BuildCheck check_build(const World& world, const ObjectLookup& lookup, const Anl
         check.placement.refusal = Refusal::OutsideIsland;
         return check;
     }
-    if (weaving_mill_locked(world, requested.id)) {
-        check.placement.refusal = Refusal::WeavingResearch;
+    if (const auto topic = missing_research(world, requested.id)) {
+        if (*topic == ResearchTopic::LargeOreMine) check.placement.refusal = Refusal::MiningResearch;
+        else if (*topic == ResearchTopic::WeavingMill) check.placement.refusal = Refusal::WeavingResearch;
+        else {
+            check.placement.refusal = Refusal::CivicResearch;
+            check.missing = research_name(*topic);
+        }
         return check;
     }
     const auto& target = world.islands[static_cast<std::size_t>(island)];
@@ -321,7 +326,33 @@ BuildCheck check_build(const World& world, const ObjectLookup& lookup, const Anl
         return check;
     }
     const AnlageInfo* selected = &requested;
-    check.placement = check_placement(target, lookup, requested, x, y, rotation);
+    const bool mountain_mines = world.economy && world.economy->economy_rules >= EconomyRules::MountainMines;
+    if (mountain_mines && is_ore_mine(requested.id)) {
+        std::optional<std::size_t> upgrade;
+        if (!ore_mine_upgrade(requested.id)) {
+            for (std::size_t i = 0; i < target.buildings.size(); ++i) {
+                const auto& b = target.buildings[i];
+                if (b.x != x || b.y != y || b.rotation != (rotation & 3)) continue;
+                const auto id = ore_mine_upgrade(b.id);
+                if (!id) continue;
+                const auto* next = lookup(id);
+                if (!next || next->size_x != requested.size_x || next->size_y != requested.size_y) continue;
+                upgrade = i;
+                check.id = id;
+                selected = next;
+                break;
+            }
+        }
+        check.placement = check_ore_mine_placement(target, lookup, *selected, x, y, rotation, upgrade);
+    } else {
+        std::optional<std::size_t> well;
+        if (requested.id == 1342 && world.economy && world.economy->economy_rules >= EconomyRules::CivicResearch) {
+            const auto it = std::ranges::find_if(target.buildings, [&](const IslandObject& b) { return b.id == 1341 && b.x == x && b.y == y; });
+            if (it != target.buildings.end()) well = static_cast<std::size_t>(it - target.buildings.begin());
+        }
+        check.placement = check_placement(target, lookup, requested, x, y, rotation, well.value_or(target.buildings.size()));
+        if (check.placement.ok()) check.placement.replaced_building = well;
+    }
     if (mode == BuildMode::Current && check.placement.refusal == Refusal::Water) {
         const auto id = road_pier(requested);
         const auto bridge_id = id == 2529 ? std::uint16_t{2536} :
@@ -694,6 +725,8 @@ DemolishResult demolish(const World& world, const ObjectLookup& lookup, const st
     }
     const auto at = *building_covering(target, lookup, fx, fy);
     const IslandObject gone = target.buildings[at];
+    target.fires.erase({gone.x, gone.y});
+    target.fire_crews.erase({gone.x, gone.y});
     // All its records (objects larger than one field are stored several times).
     std::erase_if(target.buildings, [&](const IslandObject& b) {
         if (result.bridge) return result.bridge->contains(b.x, b.y);
@@ -834,10 +867,8 @@ std::string format_savegame(const std::string& scenario, const std::vector<Actio
                 << a.island << " " << a.id << " " << a.x << " " << a.y << " " << a.rotation << "\n";
         } else if (a.kind == Action::Kind::Wait) {
             out << "wait " << a.seconds << "\n";
-        } else if (a.kind == Action::Kind::ResearchStoneBridge) {
-            out << "research_stone_bridge " << a.city << "\n";
-        } else if (a.kind == Action::Kind::ResearchWeavingMill) {
-            out << "research_weaving_mill " << a.city << "\n";
+        } else if (const auto topic = research_topic(a.kind)) {
+            out << research_command(*topic) << " " << a.city << "\n";
         } else if (a.kind == Action::Kind::UpgradeWarehouse) {
             out << "upgrade_warehouse " << a.island << " " << a.id << " " << a.x << " " << a.y << "\n";
         } else if (a.kind == Action::Kind::Sail) {
@@ -875,7 +906,7 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
     int version = 0;
     const auto [end, error] = std::from_chars(line.data() + prefix.size(), line.data() + line.size(), version);
     if (error != std::errc{} || end != line.data() + line.size() ||
-        version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::ResearchUnlocks)) {
+        version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::ResidentServices)) {
         throw FormatError("not an a1503 savegame");
     }
     const auto rules = static_cast<EconomyRules>(version);
@@ -921,17 +952,17 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
             a.kind = word == "load" ? Action::Kind::Load : Action::Kind::Unload;
         } else if (word == "wait" && (words >> a.seconds) && a.seconds >= 0) {
             a.kind = Action::Kind::Wait;
-        } else if (word == "research_stone_bridge" && (words >> a.city) && a.city >= 0) {
-            a.kind = Action::Kind::ResearchStoneBridge;
-        } else if (word == "research_weaving_mill" && rules >= EconomyRules::ResearchUnlocks && (words >> a.city) && a.city >= 0) {
-            a.kind = Action::Kind::ResearchWeavingMill;
         } else if (word == "upgrade_warehouse" && (words >> a.island >> id >> a.x >> a.y) && (id == 1304 || id == 1306)) {
             a.kind = Action::Kind::UpgradeWarehouse;
             a.id = static_cast<std::uint16_t>(id);
         } else if ((word == "sell" || word == "buy") && (words >> a.city >> a.ware >> a.keep) && a.keep >= -1) {
             a.kind = word == "sell" ? Action::Kind::Sell : Action::Kind::Buy;
         } else {
-            throw FormatError("savegame line " + std::to_string(number) + ": \"" + line + "\"");
+            const auto topic = research_topic(std::string_view(word));
+            if (!topic || !research_available(rules, *topic) || !(words >> a.city) || a.city < 0) {
+                throw FormatError("savegame line " + std::to_string(number) + ": \"" + line + "\"");
+            }
+            a.kind = research_action(*topic);
         }
         actions.push_back(a);
     }
@@ -1161,9 +1192,8 @@ std::size_t replay(const World& scenario, const ObjectLookup& lookup, const std:
             if (ok) ++done;
             continue;
         }
-        if (a.kind == Action::Kind::ResearchStoneBridge || a.kind == Action::Kind::ResearchWeavingMill) {
-            const auto topic = a.kind == Action::Kind::ResearchStoneBridge ? ResearchTopic::StoneBridge : ResearchTopic::WeavingMill;
-            if (economy && start_research(*economy, world, lookup, a.city, topic)) ++done;
+        if (const auto research = research_topic(a.kind)) {
+            if (economy && start_research(*economy, world, lookup, a.city, *research)) ++done;
             continue;
         }
         if (a.kind == Action::Kind::UpgradeWarehouse) {

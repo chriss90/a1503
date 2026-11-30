@@ -41,7 +41,7 @@ constexpr const char* kUsage =
     "The game folder can also be set with the environment variable A1503_DATA.\n"
     "Keys: Esc back/quit, F12 screenshot; graphics viewer: Left/Right texture, Up/Down file;\n"
     "island viewer: drag/WASD move, wheel zoom, PgUp/PgDn island, Tab isometric/top-down,\n"
-    "C build menu (T turns the building, X demolishes), F5 save, F9 load, R relief, [ ] height scale, O objects, H shadows, N city names, B borders, Q/E turn,\n"
+    "C build menu (T turns the building, X demolishes), F5 save, F9 load, R relief, [ ] height scale, O objects, H shadows, N city names, B borders, I entrances, Ctrl align to roads, M mining survey, F locate fire, Q/E turn,\n"
     "click a city: its stock.\n";
 
 }  // namespace

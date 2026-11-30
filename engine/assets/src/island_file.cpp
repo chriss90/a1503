@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "a1503/assets/island_file.hpp"
 
+#include <algorithm>
+#include <bit>
+#include <cmath>
+
 namespace a1503::assets {
 
 namespace {
@@ -69,6 +73,47 @@ const char* climate_name(int climate) {
 
 namespace {
 
+void read_island_markers(const Chunk& chunk, Island& island) {
+    const bool sites = chunk.name == "BERGWERK2";
+    const auto data = chunk.data;
+    for (std::size_t at = 0; at < data.size();) {
+        std::size_t body = 0, length = 0;
+        if (!read_mini_chunk(data, at, body, length)) break;
+        const std::string_view name(reinterpret_cast<const char*>(data.data() + at), 6);
+        const auto record = data.subspan(body, length);
+        at = body + length;
+
+        if (sites && name == std::string_view("ENTRY\0", 6) && length == 4) {
+            const int x = read_u16(record, 0) & 0xFFF;
+            const int y = read_u16(record, 1) >> 4;
+            const int rotation = record[3];
+            if (x < island.width && y < island.height && rotation < 4) {
+                island.mining_sites.push_back({x, y, rotation});
+            }
+        } else if (!sites && name == "ENTRY2" && length >= 16) {
+            const float x = std::bit_cast<float>(read_u32(record, 4));
+            const float y = std::bit_cast<float>(read_u32(record, 8));
+            if (!(x >= 0 && x < static_cast<float>(island.width) && y >= 0 && y < static_cast<float>(island.height))) continue;
+            const auto type = read_u16(record, 2);
+            if (type == 390 && length == 24) {
+                const float z = std::bit_cast<float>(read_u32(record, 12));
+                if (std::isfinite(z)) {
+                    island.mining_occurrences.push_back({x, y, z, read_u16(record, 0), read_u32(record, 16), read_u32(record, 20)});
+                }
+            } else if (type == 389 && length == 42 && read_u16(record, 22) == 18 &&
+                       std::string_view(reinterpret_cast<const char*>(record.data() + 16), 6) == std::string_view("WHALE\0", 6)) {
+                WhaleMarker whale{x, y};
+                for (std::size_t i = 0; i < whale.offsets.size(); ++i) {
+                    const auto part = 24 + 6 * i;
+                    whale.offsets[i] = {std::bit_cast<std::int8_t>(record[part + 2]), std::bit_cast<std::int8_t>(record[part + 3]),
+                                        read_u16(record, part + 4)};
+                }
+                island.whales.push_back(whale);
+            }
+        }
+    }
+}
+
 Island fill_island(Island island, const std::vector<Chunk>& parts) {
     if (island.width <= 0 || island.height <= 0 || island.width > kMaxSize || island.height > kMaxSize) {
         throw FormatError("implausible island size " + std::to_string(island.width) + "x" + std::to_string(island.height));
@@ -81,10 +126,15 @@ Island fill_island(Island island, const std::vector<Chunk>& parts) {
             read_block(chunk, island.width, island.height, island.gfx);
         } else if (chunk.name == "HEIGHT") {
             read_block(chunk, island.width, island.height, island.heights);
+        } else if (chunk.name == "FRUCHTBAR" && chunk.data.size() == cells &&
+                   std::ranges::none_of(chunk.data, [](std::uint8_t value) { return value > 10; })) {
+            island.fertility.assign(chunk.data.begin(), chunk.data.end());
         } else if (chunk.name == "GELAENDE") {
             read_objects(chunk, island.width, island.height, island.objects);
         } else if (chunk.name == "PROD2") {
             read_objects(chunk, island.width, island.height, island.buildings);
+        } else if (chunk.name == "BERGWERK2" || chunk.name == "OCCUR") {
+            read_island_markers(chunk, island);
         } else if (chunk.name == "HIRSCH") {
             for (std::size_t at = 0; at + 8 <= chunk.data.size(); at += 8) {
                 const int x = read_u16(chunk.data, at);

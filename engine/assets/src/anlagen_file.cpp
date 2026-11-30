@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <set>
 
 namespace a1503::assets {
 
@@ -69,12 +70,66 @@ std::uint32_t set_palette(const std::vector<std::uint32_t>& colors, const Graphi
     return 0;
 }
 
+void parse_access(AnlageInfo& object, Bytes entrance, Bytes mask) {
+    if (entrance.size() % 8 != 0) return;
+    for (std::size_t at = 0; at < entrance.size(); at += 8) {
+        const float x = std::bit_cast<float>(read_u32(entrance, at));
+        const float y = std::bit_cast<float>(read_u32(entrance, at + 4));
+        if (x >= 0 && y >= 0 && x < static_cast<float>(object.size_x) && y < static_cast<float>(object.size_y)) {
+            object.entrances.push_back({x, y});
+        }
+    }
+    const int width = 3 * object.size_x, height = 3 * object.size_y;
+    if (object.entrances.empty() || width > 32 || mask.size() != static_cast<std::size_t>(4 * height)) return;
+
+    const auto inside = [&](int x, int y) { return x >= 0 && y >= 0 && x < width && y < height; };
+    const auto blocked = [&](int x, int y) { return (read_u32(mask, static_cast<std::size_t>(y) * 4) & (1u << x)) != 0; };
+    std::vector<bool> visited(static_cast<std::size_t>(width * height));
+    std::vector<std::pair<int, int>> queue;
+    const auto enqueue = [&](int x, int y) {
+        if (!inside(x, y) || blocked(x, y)) return;
+        const auto index = static_cast<std::size_t>(y * width + x);
+        if (visited[index]) return;
+        visited[index] = true;
+        queue.emplace_back(x, y);
+    };
+    constexpr std::pair<int, int> neighbours[]{{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
+    for (const auto entrance_point : object.entrances) {
+        const int x = std::min(width - 1, static_cast<int>(3 * entrance_point.x));
+        const int y = std::min(height - 1, static_cast<int>(3 * entrance_point.y));
+        // Some markers lie in the wall itself. Try its immediately adjacent open subcells.
+        if (!blocked(x, y)) enqueue(x, y);
+        else for (const auto& [dx, dy] : neighbours) enqueue(x + dx, y + dy);
+    }
+    std::set<BuildingExit> exits;
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+        const auto [x, y] = queue[i];
+        for (const auto& [dx, dy] : neighbours) {
+            if (!inside(x + dx, y + dy)) exits.insert({x / 3, y / 3, dx, dy});
+            else enqueue(x + dx, y + dy);
+        }
+    }
+    object.exits.assign(exits.begin(), exits.end());
+}
+
+void parse_fire_positions(AnlageInfo& object, Bytes data) {
+    if (data.size() % 12 != 0) return;
+    for (std::size_t at = 0; at < data.size(); at += 12) {
+        const float x = std::bit_cast<float>(read_u32(data, at));
+        const float lift = std::bit_cast<float>(read_u32(data, at + 4));
+        const float y = std::bit_cast<float>(read_u32(data, at + 8));
+        if (std::abs(x) <= static_cast<float>(object.size_x) && std::abs(y) <= static_cast<float>(object.size_y) &&
+            lift >= 0 && lift <= 8) object.fire_positions.push_back({x, lift, y});
+    }
+}
+
 void parse_objects(Bytes data, std::map<std::uint32_t, AnlageInfo>& objects) {
     for (const auto& entry : parse_chunks_lenient(data)) {
         if (entry.name != "ENTRY" || entry.data.size() < 8) continue;
         AnlageInfo object;
         object.id = read_u32(entry.data, 4);
         std::vector<std::uint32_t> colors;
+        Bytes entrance, walk_mask, fire_positions;
         for (const auto& chunk : parse_chunks_lenient(entry.data.subspan(8))) {
             if (chunk.name == "HEAD" && chunk.data.size() >= 2) {
                 object.size_x = std::max<int>(1, chunk.data[0]);
@@ -110,12 +165,20 @@ void parse_objects(Bytes data, std::map<std::uint32_t, AnlageInfo>& objects) {
                 object.infra_min = zero_terminated(chunk.data);
             } else if (chunk.name == "PRODTYPE") {
                 object.kind = zero_terminated(chunk.data);
+            } else if (chunk.name == "ENTRANCE") {
+                entrance = chunk.data;
+            } else if (chunk.name == "WALKMASK") {
+                walk_mask = chunk.data;
+            } else if (chunk.name == "FIREPOS") {
+                fire_positions = chunk.data;
             } else if (chunk.name == "HAEUSER") {
                 for (const auto& set : parse_chunks_lenient(chunk.data)) {
                     if (set.name == "ENTRY") object.sets.push_back(parse_set(set));
                 }
             }
         }
+        parse_access(object, entrance, walk_mask);
+        parse_fire_positions(object, fire_positions);
         for (auto& set : object.sets) set.palette = set_palette(colors, &set);
         if (!object.sets.empty()) {
             object.title = object.sets.front().title;
@@ -129,6 +192,24 @@ void parse_objects(Bytes data, std::map<std::uint32_t, AnlageInfo>& objects) {
 }
 
 }  // namespace
+
+BuildingExit turn_exit(const AnlageInfo& object, BuildingExit exit, int rotation) {
+    int width = object.size_x, height = object.size_y;
+    for (int r = 0; r < (rotation & 3); ++r) {
+        exit = {exit.y, width - 1 - exit.x, exit.dy, -exit.dx};
+        std::swap(width, height);
+    }
+    return exit;
+}
+
+EntrancePoint turn_entrance(const AnlageInfo& object, EntrancePoint point, int rotation) {
+    float width = static_cast<float>(object.size_x), height = static_cast<float>(object.size_y);
+    for (int r = 0; r < (rotation & 3); ++r) {
+        point = {point.y, width - point.x};
+        std::swap(width, height);
+    }
+    return point;
+}
 
 SpriteInfo parse_sprite_record(Bytes record) {
     if (record.size() < 36) throw FormatError("sprite record too short");

@@ -198,8 +198,10 @@ void MapView::open_current() {
     close_save_browser();
     const Uint64 started = SDL_GetTicksNS();
     actions_.clear();
+    unlocked_.clear();
     economy_ = {};
-    economy_.economy_rules = assets::EconomyRules::ResearchUnlocks;
+    economy_.economy_rules = assets::EconomyRules::ResidentServices;
+    research_page_ = 0;
     last_step_ = {};
     plant_islands_changed_.clear();
     unlogged_seconds_ = 0;
@@ -285,6 +287,7 @@ void MapView::open_current() {
     const Uint64 loaded = SDL_GetTicksNS();
     build_meshes();
     objects_.set_islands(islands_, units_, cities_, players_, camera_.rotation);
+    objects_.set_ambient(islands_, cities_);
     if (objects_.flag_count()) {
         SDL_Log("%zu flags in a player's colour, %zu of them outside every city's territory", objects_.flag_count(),
                 objects_.ownerless_flags());
@@ -1129,6 +1132,19 @@ Screen MapView::handle(const SDL_Event& event) {
         case SDLK_H: objects_.set_shadows(!objects_.shadows()); break;
         case SDLK_N: names_on_ = !names_on_; break;
         case SDLK_B: borders_on_ = !borders_on_; break;
+        case SDLK_F:
+            if (!event.key.repeat) focus_fire();
+            break;
+        case SDLK_I:
+            if (!event.key.repeat) entrance_overlay_ = !entrance_overlay_;
+            break;
+        case SDLK_LCTRL:
+        case SDLK_RCTRL:
+            if (build_) update_hover(mouse_x_ - map_rect_.x, mouse_y_ - map_rect_.y);
+            break;
+        case SDLK_M:
+            if (!event.key.repeat) mining_survey_on_ = !mining_survey_on_;
+            break;
         case SDLK_Q: turn_view(-1); break;
         case SDLK_E: turn_view(1); break;
         case SDLK_U: {
@@ -1153,6 +1169,9 @@ Screen MapView::handle(const SDL_Event& event) {
     case SDL_EVENT_KEY_UP:
         if (road_drag_ && (event.key.key == SDLK_LSHIFT || event.key.key == SDLK_RSHIFT)) {
             update_road_drag(mouse_x_, mouse_y_);
+        }
+        if (build_ && (event.key.key == SDLK_LCTRL || event.key.key == SDLK_RCTRL)) {
+            update_hover(mouse_x_ - map_rect_.x, mouse_y_ - map_rect_.y);
         }
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -1275,15 +1294,16 @@ void MapView::draw() {
     }
     // Objects only in the isometric view: their sprites are drawn for it. Far away they are in the pictures.
     const Uint64 t_terrain = SDL_GetTicksNS();
-    if (objects_on_ && camera_.isometric) objects_.draw(camera_, lift, far ? ObjectLayer::kAtSea : ObjectLayer::kAll);
-    if (objects_on_ && camera_.isometric && !far) {
+    if (objects_on_ && camera_.isometric) {
         const auto now = settings_.play ? static_cast<std::uint64_t>((static_cast<double>(economy_.seconds) + clock_carry_) * 1000)
                                         : SDL_GetTicks();
-        objects_.draw_wildlife(camera_, lift, settings_.time_ms.value_or(now));
+        const std::optional<std::uint64_t> ambient_time = far ? std::nullopt : std::optional{settings_.time_ms.value_or(now)};
+        objects_.draw(camera_, lift, far ? ObjectLayer::kAtSea : ObjectLayer::kAll, ambient_time);
     }
     draw_sailing_ships(lift);
     draw_collection_carts(lift);
     draw_tavern_porters(lift);
+    draw_fire_incidents(lift);
     draw_paused_production(lift);
     const Uint64 t_objects = SDL_GetTicksNS();
     draw_build_ghost(lift);
@@ -1297,7 +1317,12 @@ void MapView::draw() {
     const float ui = ui_scale(window_);
     const float line = kGlyph * ui + 6;
     draw_borders(ui, lift);
+    const bool placing_mine = placing_ore_mine();
+    const bool show_survey = placing_mine || mining_survey_on_;
+    const std::string survey = show_survey ? draw_mining_survey(ui, lift, placing_mine && !mining_survey_on_) : "";
     draw_city_names(ui, lift);
+    const bool show_access = entrance_overlay_ || (build_ && (SDL_GetModState() & SDL_KMOD_CTRL));
+    const std::string access = show_access ? draw_building_access(ui, lift) : "";
     SDL_SetRenderViewport(renderer_, nullptr);
 
     const Files& list = source_ == MapSource::Islands ? island_files_ : scenario_files_;
@@ -1317,8 +1342,14 @@ void MapView::draw() {
         state += scale;
     }
     const std::string& problem = !error_.empty() ? error_ : objects_.error();
-    const std::string info = problem.empty() ? info_ + state : problem;
-    const std::string hints = std::string("Drag/WASD move  Wheel/+- zoom  PgUp/PgDn ") +
+    std::size_t fires = 0;
+    for (const auto& island : islands_) fires += island.fires.size();
+    std::string info = show_survey ? survey : info_ + state;
+    if (show_access && !access.empty()) info = access;
+    if (fires > 0) info = std::to_string(fires) + (fires == 1 ? " house on fire" : " houses on fire") + " | F to locate";
+    if (!problem.empty()) info = problem;
+    const auto info_color = problem.empty() && fires == 0 ? kWhite : kRed;
+    const std::string hints = std::string("I entrances  M mining survey  Drag/WASD move  Wheel/+- zoom  PgUp/PgDn ") +
                               (source_ == MapSource::Islands ? "island" : "scenario") +
                               "  Q/E turn  Tab view  R relief  [ ] height  O objects  H shadows  N names  B borders  U frame  click: city  Esc menu" +
                               (settings_.play && source_ == MapSource::Scenarios ? "  Space pause  1-4 speed" : "");
@@ -1328,16 +1359,137 @@ void MapView::draw() {
         const float s = layout_.scale;
         draw_status_bar(title, list.paths.empty() ? title : list.paths[list.current].filename().string());
         const float footer_width = layout_.bottom.w - 20 * s;
-        draw_text(renderer_, layout_.bottom.x + 10 * s, layout_.bottom.y + 6 * s, 0.85f * s, problem.empty() ? kWhite : kRed,
-                  fit_text(info, footer_width, 0.85f * s));
+        const float info_scale = (show_access || show_survey || fires > 0 ? 1.0f : 0.85f) * s;
+        if (show_access || show_survey || fires > 0) {
+            const SDL_FRect backdrop{layout_.bottom.x, layout_.bottom.y + 2 * s, layout_.bottom.w, 16 * s};
+            SDL_SetRenderDrawColor(renderer_, 31, 26, 21, 225);
+            SDL_RenderFillRect(renderer_, &backdrop);
+        }
+        draw_text(renderer_, layout_.bottom.x + 10 * s, layout_.bottom.y + 6 * s, info_scale, info_color,
+                  fit_text(info, footer_width, info_scale));
         draw_text(renderer_, layout_.bottom.x + 10 * s, layout_.bottom.y + 19 * s, 0.85f * s, kGrey,
                   fit_text(hints, footer_width, 0.85f * s));
         return;
     }
     draw_city_panel(ui, line * 3 + 12);
     draw_text(renderer_, 10, 8, ui, kGold, title);
-    draw_text(renderer_, 10, 8 + line, ui, problem.empty() ? kWhite : kRed, info);
+    draw_text(renderer_, 10, 8 + line, ui, info_color, info);
     draw_text(renderer_, 10, 8 + line * 2, ui, kGrey, hints);
+}
+
+std::string MapView::draw_building_access(float ui, float lift) {
+    std::optional<SelectedBuilding> selected = selected_building_;
+    if (build_ && !build_->demolish && hover_ && build_->id) {
+        selected = SelectedBuilding{hover_->island, hover_building_id_ ? hover_building_id_ : build_->id,
+                                    hover_->x, hover_->y, hover_->rotation};
+    }
+    if (!selected) return entrance_overlay_ ? "Entrances | Select or place a building" : "";
+    const auto& target = *selected;
+    const auto* object = objects_.object(target.id);
+    if (!object || object->entrances.empty()) return entrance_overlay_ ? "No entrance points in building data" : "";
+    const auto& island = islands_[static_cast<std::size_t>(target.island)];
+    if (target.x < 0 || target.y < 0 || target.x >= island.width || target.y >= island.height) return "";
+    const auto lookup = object_lookup();
+    const float x = static_cast<float>(island.x + target.x), y = static_cast<float>(island.y + target.y);
+    const float height = island.height_at(target.x, target.y) * lift;
+    const float r = 3 * ui;
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer_, 120, 221, 247, 255);
+    for (const auto point : object->entrances) {
+        const auto door = assets::turn_entrance(*object, point, target.rotation);
+        const auto p = camera_.to_screen(x + door.x, y + door.y, height);
+        const SDL_FRect marker{p.x - r, p.y - r, 2 * r, 2 * r};
+        SDL_RenderFillRect(renderer_, &marker);
+    }
+    int connected = 0;
+    for (const auto& raw : object->exits) {
+        const auto exit = assets::turn_exit(*object, raw, target.rotation);
+        const bool road = assets::entrance_has_road(island, lookup, target.x, target.y, exit);
+        connected += road;
+        const float edge_x = x + static_cast<float>(exit.x) + 0.5f;
+        const float edge_y = y + static_cast<float>(exit.y) + 0.5f;
+        const auto a = camera_.to_screen(edge_x, edge_y, height);
+        const auto b = camera_.to_screen(edge_x + static_cast<float>(exit.dx) * 0.85f,
+                                        edge_y + static_cast<float>(exit.dy) * 0.85f, height);
+        if (road) SDL_SetRenderDrawColor(renderer_, 153, 249, 112, 255);
+        else SDL_SetRenderDrawColor(renderer_, 247, 193, 101, 255);
+        SDL_RenderLine(renderer_, a.x, a.y, b.x, b.y);
+        const SDL_FRect end{b.x - r, b.y - r, 2 * r, 2 * r};
+        SDL_RenderRect(renderer_, &end);
+    }
+    return "Entrances | " + std::to_string(connected) + "/" + std::to_string(object->exits.size()) + " road links | Ctrl to align";
+}
+
+bool MapView::placing_ore_mine() const {
+    return build_ && !build_->demolish && assets::is_ore_mine(build_->id) &&
+           economy_.economy_rules >= assets::EconomyRules::MountainMines;
+}
+
+std::string MapView::draw_mining_survey(float ui, float lift, bool placement) {
+    if (camera_.zoom < kImpostorBelow) return "Mining survey: zoom in to see markers";
+    const float size = 4 * ui;
+    const auto project = [&](const assets::Island& island, float x, float y) {
+        const float height = island.height_at(static_cast<int>(x), static_cast<int>(y)) * lift;
+        return camera_.to_screen(static_cast<float>(island.x) + x, static_cast<float>(island.y) + y, height);
+    };
+    const auto visible = [&](Point p) {
+        return p.x >= -2 * size && p.x <= camera_.width + 2 * size &&
+               p.y >= -2 * size && p.y <= camera_.height + 2 * size;
+    };
+    const float mouse_x = mouse_x_ - map_rect_.x;
+    const float mouse_y = mouse_y_ - map_rect_.y;
+    float hover_distance = 4 * size * size;
+    const auto closer = [&](Point p) {
+        const float dx = mouse_x - p.x, dy = mouse_y - p.y;
+        const float distance = dx * dx + dy * dy;
+        if (distance >= hover_distance) return false;
+        hover_distance = distance;
+        return true;
+    };
+    std::string hovered;
+    std::array<Point, 4> offsets;
+    for (std::size_t rotation = 0; rotation < offsets.size(); ++rotation) {
+        const assets::BridgeSpan direction{0, 0, static_cast<int>(rotation)};
+        const Point step = camera_.project(static_cast<float>(direction.dx()), static_cast<float>(direction.dy()));
+        const float ratio = 2 * size / std::hypot(step.x, step.y);
+        offsets[rotation] = {step.x * ratio, step.y * ratio};
+    }
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    for (const auto& island : islands_) {
+        if (placement && island.climate == 0) continue;
+        SDL_SetRenderDrawColor(renderer_, 251, 198, 84, 255);
+        for (const auto& site : island.mining_sites) {
+            const float x = static_cast<float>(site.x) + 0.5f;
+            const float y = static_cast<float>(site.y) + 0.5f;
+            const Point p = project(island, x, y);
+            if (!visible(p)) continue;
+            const SDL_FRect box{p.x - size, p.y - size, 2 * size, 2 * size};
+            SDL_RenderRect(renderer_, &box);
+            const auto offset = offsets[static_cast<std::size_t>(site.rotation)];
+            SDL_RenderLine(renderer_, p.x, p.y, p.x + offset.x, p.y + offset.y);
+            if (closer(p)) hovered = "Mining site " + std::to_string(site.x) + "," + std::to_string(site.y) +
+                                     " on island " + std::to_string(island.number) + " | rotation " + std::to_string(site.rotation);
+        }
+        if (placement) continue;
+        SDL_SetRenderDrawColor(renderer_, 117, 224, 242, 255);
+        for (const auto& occurrence : island.mining_occurrences) {
+            const Point p = project(island, occurrence.x, occurrence.y);
+            if (!visible(p)) continue;
+            const SDL_FPoint diamond[]{{p.x, p.y - size}, {p.x + size, p.y}, {p.x, p.y + size},
+                                       {p.x - size, p.y}, {p.x, p.y - size}};
+            SDL_RenderLines(renderer_, diamond, 5);
+            if (closer(p)) {
+                char details[112];
+                SDL_snprintf(details, sizeof details, "Occurrence %.1f,%.1f on island %u | raw value %u",
+                             static_cast<double>(occurrence.x), static_cast<double>(occurrence.y),
+                             island.number, occurrence.raw_value);
+                hovered = details;
+            }
+        }
+    }
+    if (!hovered.empty()) return hovered;
+    if (placement) return "Place the mine at a gold marker or upgrade a small mine";
+    return "Mining survey: gold squares = sites | cyan diamonds = occurrences";
 }
 
 // The part of the world the world map shows: all of it, or at zoom 2 and 4 a half or a quarter
@@ -1725,6 +1877,7 @@ void MapView::draw_building_side_panel() {
     if (texts_) {
         if (const auto text = texts_->entry("ANLAGEN", static_cast<int>(info->id))) name = *text;
     }
+    if (sel.id == 1342) name = assets::research_name(assets::ResearchTopic::DeepWell);
     if (house_details_) {
         if (const auto status = assets::household_status(economy_, world(), object_lookup(), sel.island, sel.x, sel.y, sel.id)) {
             draw_house_details(*status, name);
@@ -1761,6 +1914,13 @@ void MapView::draw_building_side_panel() {
         y += 15 * s;
     };
     line(std::to_string(info->size_x) + " x " + std::to_string(info->size_y) + " fields", kWhite);
+    if (economy_.economy_rules >= assets::EconomyRules::CivicResearch) {
+        if (const int bonus = assets::irrigation_bonus(info->id); bonus > 0) {
+            line("Fertility +" + std::to_string(bonus) + " pp", kGold);
+        } else if (info->kind == "BIBLIOTHEK") {
+            line("Knowledge limit +10", kGold);
+        }
+    }
     for (const auto& city : cities_) {
         if (city.island == sel.island && city.owns(sel.x, sel.y)) {
             const auto& c = assets::kPlayerColours[static_cast<std::size_t>(city_colour(city))];
@@ -1770,7 +1930,19 @@ void MapView::draw_building_side_panel() {
     }
     if (economy_.economy_rules != assets::EconomyRules::SharedStock &&
         sel.island >= 0 && static_cast<std::size_t>(sel.island) < islands_.size()) {
-        const auto& buildings = islands_[static_cast<std::size_t>(sel.island)].buildings;
+        const auto& island = islands_[static_cast<std::size_t>(sel.island)];
+        if (const auto fire = island.fires.find({sel.x, sel.y}); fire != island.fires.end()) {
+            line("Burns down in " + std::to_string(assets::kFireBurnAge - fire->second.age) + " s", kRed);
+        }
+        if (economy_.economy_rules >= assets::EconomyRules::CityFires && info->kind == "FEUERWEHR") {
+            const auto crew = island.fire_crews.find({sel.x, sel.y});
+            if (crew == island.fire_crews.end()) line("Crew ready", kGold);
+            else if (crew->second.waiting) line("Crew route blocked", kRed);
+            else if (crew->second.returning) line("Crew returning", kGold);
+            else if (crew->second.position + 1 == crew->second.route.size()) line("Crew fighting fire", kGold);
+            else line("Crew on the way", kGold);
+        }
+        const auto& buildings = island.buildings;
         const auto it = std::ranges::find_if(buildings, [&](const auto& b) {
             return b.x == sel.x && b.y == sel.y && b.id == sel.id;
         });
@@ -1903,6 +2075,97 @@ bool MapView::click_production_controls(float x, float y) {
     return true;
 }
 
+void MapView::focus_fire() {
+    for (const auto& island : islands_) {
+        if (island.fires.empty()) continue;
+        const auto [x, y] = island.fires.begin()->first;
+        const auto building = std::ranges::find_if(island.buildings, [&](const auto& b) { return b.x == x && b.y == y; });
+        if (building == island.buildings.end()) continue;
+        const auto* info = objects_.object(building->id);
+        const auto area = info ? assets::footprint(*info, x, y, building->rotation) : assets::Footprint{x, y};
+        camera_.center = {static_cast<float>(island.x + x) + static_cast<float>(area.width) / 2,
+                          static_cast<float>(island.y + y) + static_cast<float>(area.height) / 2};
+        camera_.zoom = std::max(camera_.zoom, 16.0f);
+        update_hover_at_mouse();
+        return;
+    }
+}
+
+void MapView::draw_fire_incidents(float lift) {
+    if (economy_.economy_rules < assets::EconomyRules::CityFires) return;
+    const bool effects = objects_on_ && camera_.isometric && camera_.zoom >= kImpostorBelow;
+    const float phase = static_cast<float>(clock_carry_);
+    const auto animation_ms = settings_.time_ms.value_or(static_cast<std::uint64_t>(
+        (static_cast<double>(economy_.seconds) + clock_carry_) * 1000));
+    const auto visible = [&](Point screen) {
+        const float margin = 4 * camera_.zoom;
+        return screen.x >= -margin && screen.y >= -margin && screen.x <= camera_.width + margin &&
+               screen.y <= camera_.height + margin;
+    };
+    assets::Unit flame;
+    flame.figure = 1596;
+    flame.player = -1;
+    assets::Unit firefighter;
+    firefighter.figure = 145;
+    firefighter.player = -1;
+    for (const auto& island : islands_) {
+        for (const auto& [tile, fire] : island.fires) {
+            const auto [fx, fy] = tile;
+            const auto building = std::ranges::find_if(island.buildings, [&](const auto& b) { return b.x == fx && b.y == fy; });
+            if (building == island.buildings.end()) continue;
+            const auto* info = objects_.object(building->id);
+            if (!info) continue;
+            const auto area = assets::footprint(*info, fx, fy, building->rotation);
+            const float x = static_cast<float>(island.x + fx) + static_cast<float>(area.width) / 2;
+            const float y = static_cast<float>(island.y + fy) + static_cast<float>(area.height) / 2;
+            const float base = static_cast<float>(building->height) * lift;
+            float roof = base + 1.25f;
+            for (const auto& fire_pos : info->fire_positions) roof = std::max(roof, base + fire_pos.lift);
+            const auto point = camera_.to_screen(x, y, roof);
+            if (!visible(point)) continue;
+            if (effects && info->fire_positions.empty()) {
+                objects_.draw_unit(camera_, flame, x, y, 0, {}, roof, animation_ms);
+            } else if (effects) {
+                for (std::size_t i = 0; i < info->fire_positions.size(); ++i) {
+                    const auto& fire_pos = info->fire_positions[i];
+                    const auto place = assets::turn_entrance(*info, {static_cast<float>(info->size_x) / 2 + fire_pos.x,
+                                                                  static_cast<float>(info->size_y) / 2 + fire_pos.y},
+                                                              building->rotation);
+                    objects_.draw_unit(camera_, flame, static_cast<float>(island.x + fx) + place.x,
+                                       static_cast<float>(island.y + fy) + place.y, 0, {}, base + fire_pos.lift, animation_ms + i * 173);
+                }
+            }
+            const float size = std::clamp(camera_.zoom * 0.45f, 6.0f, 11.0f);
+            const SDL_FRect badge{point.x - size, point.y - (effects ? 3 * size : size), 2 * size, 2 * size};
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer_, 88, 27, 18, 248);
+            SDL_RenderFillRect(renderer_, &badge);
+            SDL_SetRenderDrawColor(renderer_, 252, 172, 91, 255);
+            SDL_RenderRect(renderer_, &badge);
+            const float text_scale = size / 9.0f;
+            draw_text(renderer_, point.x - text_width("!", text_scale) / 2, badge.y + size - 4 * text_scale, text_scale, kWhite, "!");
+        }
+        if (!effects) continue;
+        for (const auto& [station, crew] : island.fire_crews) {
+            const auto [ax, ay] = crew.route[crew.position];
+            const bool fighting = !crew.returning && crew.position + 1 == crew.route.size();
+            const auto next = crew.returning ? (crew.position > 0 ? crew.position - 1 : 0) :
+                              std::min(crew.position + 1, crew.route.size() - 1);
+            const auto [bx, by] = crew.route[next];
+            const float t = crew.waiting || next == crew.position ? 0.0f : phase;
+            const float x = static_cast<float>(island.x + ax) + 0.5f + static_cast<float>(bx - ax) * t;
+            const float y = static_cast<float>(island.y + ay) + 0.5f + static_cast<float>(by - ay) * t;
+            const auto height = [&](int fx, int fy) { return static_cast<float>(std::max<int>(48, island.height_at(fx, fy))); };
+            const float elevation = std::lerp(height(ax, ay), height(bx, by), t) * lift;
+            if (!visible(camera_.to_screen(x, y, elevation))) continue;
+            const auto [dx, dy] = fighting ? std::pair{crew.target.first - ax, crew.target.second - ay} :
+                                              std::pair{bx - ax, by - ay};
+            firefighter.direction = assets::ship_direction(static_cast<float>(dx), static_cast<float>(dy)) / 2;
+            objects_.draw_unit(camera_, firefighter, x, y, fighting ? 12 : 4, {}, elevation, crew.waiting ? 0 : animation_ms);
+        }
+    }
+}
+
 void MapView::draw_paused_production(float lift) {
     if (!objects_on_ || !camera_.isometric || camera_.zoom < kImpostorBelow ||
         economy_.economy_rules < assets::EconomyRules::ProductionControls) return;
@@ -1986,33 +2249,62 @@ int MapView::selected_research_city() const {
     return -1;
 }
 
-SDL_FRect MapView::research_button(assets::ResearchTopic topic) const {
-    const float top = topic == assets::ResearchTopic::StoneBridge ? 271.0f : 354.0f;
-    return hud_.on_building_panel(layout_, {16, top, 188, 26});
+int MapView::research_page_count() const {
+    const auto count = std::ranges::count_if(assets::kResearchTopics, [&](const auto topic) {
+        return assets::research_available(economy_.economy_rules, topic);
+    });
+    return static_cast<int>((count + 2) / 3);
+}
+
+SDL_FRect MapView::research_button(int row) const {
+    return hud_.on_building_panel(layout_, {16, 235.0f + 52.0f * static_cast<float>(row), 188, 23});
+}
+
+SDL_FRect MapView::research_arrow(int direction) const {
+    return hud_.on_building_panel(layout_, {direction < 0 ? 16.0f : 166.0f, 394, 38, 22});
 }
 
 void MapView::draw_research(int city) {
     const float s = layout_.scale;
-    const auto background = hud_.on_building_panel(layout_, {12, 203, 196, 206});
+    const auto background = hud_.on_building_panel(layout_, {12, 203, 196, 218});
     SDL_SetRenderDrawColor(renderer_, 31, 26, 21, 255);
     SDL_RenderFillRect(renderer_, &background);
     const auto area = hud_.on_building_panel(layout_, {16, 210, 188, 40});
     const auto school = assets::research_status(economy_, world(), object_lookup(), city, assets::ResearchTopic::StoneBridge);
-    draw_wrapped(area.x, area.y, area.w, s, kGold,
-                 "Knowledge " + std::to_string(school.knowledge) + " / " + std::to_string(school.capacity));
-    for (const auto topic : assets::kResearchTopics) {
-        const bool stone = topic == assets::ResearchTopic::StoneBridge;
-        if (!stone && economy_.economy_rules < assets::EconomyRules::ResearchUnlocks) continue;
-        const auto status = stone ? school : assets::research_status(economy_, world(), object_lookup(), city, topic);
+    const auto knowledge = "Knowledge " + std::to_string(school.knowledge) + " / " + std::to_string(school.capacity);
+    draw_wrapped(area.x, area.y, area.w, 0.95f * s, kGold, knowledge + (school.library_bonus ? " (+10 library)" : ""));
+    const int pages = research_page_count();
+    research_page_ = std::clamp(research_page_, 0, pages - 1);
+    for (int row = 0; row < 3; ++row) {
+        const auto index = static_cast<std::size_t>(3 * research_page_ + row);
+        if (index >= assets::kResearchTopics.size()) break;
+        const auto topic = assets::kResearchTopics[index];
+        if (!assets::research_available(economy_.economy_rules, topic)) break;
+        const auto status = topic == assets::ResearchTopic::StoneBridge ? school :
+            assets::research_status(economy_, world(), object_lookup(), city, topic);
         const auto& project = economy_.research(topic);
         const auto cost = assets::research_cost(topic);
-        const auto button = research_button(topic);
-        draw_panel_button(button, stone ? "Stone bridge" : "Weaving mill", status.can_start);
+        const auto button = research_button(row);
+        draw_panel_button(button, assets::research_name(topic), status.can_start);
         std::string info = std::to_string(cost.knowledge) + " knowledge, " + std::to_string(cost.gold) + " gold";
+        std::string requirement;
         if (project.complete) info = "Unlocked";
-        else if (project.seconds_left > 0) info = std::to_string(project.seconds_left) + " s remaining";
-        else if (status.capacity < cost.knowledge) info += ". Raise the city's limit.";
-        draw_wrapped(button.x, button.y + button.h + 5 * s, button.w, 0.9f * s, project.complete ? kGold : kWhite, info);
+        else if (project.seconds_left > 0) {
+            info = std::to_string(project.seconds_left) + " s remaining";
+            if (project.city == city && status.needs_university) requirement = "Restore the university";
+        } else if (status.missing_prerequisite) {
+            requirement = "Research " + std::string(assets::research_name(*status.missing_prerequisite)) + " first";
+        } else if (status.needs_university) requirement = "Requires a university";
+        else if (status.capacity < cost.knowledge) requirement = "Raise the city's limit";
+        const float y = draw_wrapped(button.x, button.y + button.h + 3 * s, button.w, 0.85f * s,
+                                     project.complete ? kGold : kWhite, info);
+        if (!requirement.empty()) draw_wrapped(button.x, y, button.w, 0.85f * s, kGrey, requirement);
+    }
+    if (pages > 1) {
+        draw_panel_button(research_arrow(-1), "<", research_page_ > 0);
+        draw_panel_button(research_arrow(1), ">", research_page_ + 1 < pages);
+        const auto label = std::to_string(research_page_ + 1) + " / " + std::to_string(pages);
+        draw_text(renderer_, area.x + (area.w - text_width(label, s)) / 2, research_arrow(1).y + 5 * s, s, kGold, label);
     }
 }
 
@@ -2021,15 +2313,27 @@ bool MapView::click_research(float x, float y) {
     const int city = selected_research_city();
     if (city < 0) return false;
     const SDL_FPoint cursor{x, y};
-    for (const auto topic : assets::kResearchTopics) {
-        const bool stone = topic == assets::ResearchTopic::StoneBridge;
-        if (!stone && economy_.economy_rules < assets::EconomyRules::ResearchUnlocks) continue;
-        const auto button = research_button(topic);
+    const int pages = research_page_count();
+    research_page_ = std::clamp(research_page_, 0, pages - 1);
+    if (pages > 1) {
+        for (const int direction : {-1, 1}) {
+            const auto arrow = research_arrow(direction);
+            if (!SDL_PointInRectFloat(&cursor, &arrow)) continue;
+            research_page_ = std::clamp(research_page_ + direction, 0, pages - 1);
+            return true;
+        }
+    }
+    for (int row = 0; row < 3; ++row) {
+        const auto index = static_cast<std::size_t>(3 * research_page_ + row);
+        if (index >= assets::kResearchTopics.size()) break;
+        const auto topic = assets::kResearchTopics[index];
+        if (!assets::research_available(economy_.economy_rules, topic)) break;
+        const auto button = research_button(row);
         if (!SDL_PointInRectFloat(&cursor, &button)) continue;
         if (assets::start_research(economy_, world(), object_lookup(), city, topic)) {
             log_wait();
             assets::Action action;
-            action.kind = stone ? assets::Action::Kind::ResearchStoneBridge : assets::Action::Kind::ResearchWeavingMill;
+            action.kind = assets::research_action(topic);
             action.city = city;
             actions_.push_back(action);
             if (save_path_) save_game(*save_path_);
@@ -2379,6 +2683,14 @@ Screen MapView::option_clicked(OptionAction action) {
     return self;
 }
 
+std::uint16_t MapView::menu_build_id(const assets::BuildButton& button) const {
+    if (button.ids.empty()) return 0;
+    if (button.ids.front() == 1341 && economy_.economy_rules >= assets::EconomyRules::CivicResearch &&
+        economy_.research(assets::ResearchTopic::DeepWell).complete &&
+        std::ranges::find(button.ids, 1342) != button.ids.end()) return 1342;
+    return button.ids.front();
+}
+
 void MapView::select_build_button(int tab, int button) {
     road_drag_.reset();
     area_drag_.reset();
@@ -2396,7 +2708,7 @@ void MapView::select_build_button(int tab, int button) {
         build_message_ = b.name + ": not matched to a building yet";
         return;
     }
-    build_->id = b.ids.front();
+    build_->id = menu_build_id(b);
     build_message_.clear();
     if (const auto* info = objects_.object(build_->id)) {
         build_->road = assets::is_road(*info);
@@ -2420,7 +2732,7 @@ bool MapView::unlocked(std::uint16_t id) {
     }
     if (const auto it = unlocked_.find(id); it != unlocked_.end()) return it->second;
     const assets::AnlageInfo* object = object_lookup()(id);
-    return unlocked_[id] = !object || (!assets::weaving_mill_locked(world(), id) && assets::has_level_anywhere(world(), object_lookup(), *object));
+    return unlocked_[id] = !object || (!assets::missing_research(world(), id) && assets::has_level_anywhere(world(), object_lookup(), *object));
 }
 
 void MapView::draw_build_panel() {
@@ -2461,7 +2773,8 @@ void MapView::draw_build_panel() {
             hovered_rect = item.rect;
         }
         // A building not to be had yet shows the game's "?"; one not matched yet its grey icon.
-        const bool locked = !b.ids.empty() && !unlocked(b.ids.front());
+        const auto id = menu_build_id(b);
+        const bool locked = id && !unlocked(id);
         SDL_Texture* icon = locked ? hud_.texture("NO_KLICK#" + std::to_string(inside(item.rect) ? 1 : 0))
                                    : hud_.build_icon(tab.thumbnail, static_cast<std::size_t>(item.button), b.ids.empty() ? 2 : chosen || inside(item.rect) ? 1 : 0);
         if (icon) {
@@ -2487,13 +2800,19 @@ void MapView::draw_build_panel() {
     // The tooltip, as in the game: the name and what it needs, over the icons.
     if (hovered >= 0) {
         const auto& b = tab.buttons[static_cast<std::size_t>(hovered)];
+        const auto id = menu_build_id(b);
+        const auto name = id == 1342 ? assets::research_name(assets::ResearchTopic::DeepWell) : b.name;
         std::string need;
-        if (!b.ids.empty() && !unlocked(b.ids.front())) {
-            if (const auto* info = objects_.object(b.ids.front())) assets::has_level_anywhere(world(), object_lookup(), *info, &need);
-            need = assets::weaving_mill_locked(world(), b.ids.front()) ? "Weaving mill research" : need.empty() ? b.needs : english_classes(need);
+        if (id && !unlocked(id)) {
+            if (const auto* info = objects_.object(id)) assets::has_level_anywhere(world(), object_lookup(), *info, &need);
+            if (const auto topic = assets::missing_research(world(), id)) {
+                need = std::string(assets::research_name(*topic)) + " research";
+            } else {
+                need = need.empty() ? b.needs : english_classes(need);
+            }
         }
         const float ts = 1.15f * s;
-        const float tw = std::max(text_width(b.name, ts), need.empty() ? 0.0f : text_width(need, ts)) + 12 * s;
+        const float tw = std::max(text_width(name, ts), need.empty() ? 0.0f : text_width(need, ts)) + 12 * s;
         const float th = (need.empty() ? 1 : 2) * 10.5f * ts + 8 * s;
         const float tx = std::clamp(hovered_rect.x + hovered_rect.w / 2 - tw / 2, p.x + 2 * s, p.x + p.w - tw - 2 * s);
         const SDL_FRect box{tx, hovered_rect.y + hovered_rect.h * 0.55f, tw, th};
@@ -2501,7 +2820,7 @@ void MapView::draw_build_panel() {
         SDL_RenderFillRect(renderer_, &box);
         SDL_SetRenderDrawColor(renderer_, 200, 165, 90, 255);
         SDL_RenderRect(renderer_, &box);
-        float y = draw_wrapped(box.x + 6 * s, box.y + 4 * s, tw, ts, kWhite, b.name);
+        float y = draw_wrapped(box.x + 6 * s, box.y + 4 * s, tw, ts, kWhite, name);
         if (!need.empty()) draw_wrapped(box.x + 6 * s, y, tw, ts, kRed, need);
     }
     // The chosen building: name, picture, size, costs, what it needs.
@@ -2546,8 +2865,9 @@ void MapView::draw_build_panel() {
         const auto& b = tab.buttons[static_cast<std::size_t>(shown)];
         const bool alternate = hover_ && hover_building_id_ && hover_building_id_ != build_->id;
         const auto name = alternate && texts_ ? texts_->entry("ANLAGEN", hover_building_id_) : std::nullopt;
-        y = draw_wrapped(g.left, y, p.x + p.w - 6 * s - g.left, 1.2f * s, kGold, name.value_or(b.name));
-        const auto* info = alternate ? objects_.object(hover_building_id_) : b.ids.empty() ? nullptr : objects_.object(b.ids.front());
+        const auto label = build_->id == 1342 ? assets::research_name(assets::ResearchTopic::DeepWell) : b.name;
+        y = draw_wrapped(g.left, y, p.x + p.w - 6 * s - g.left, 1.2f * s, kGold, name.value_or(label));
+        const auto* info = objects_.object(alternate ? hover_building_id_ : build_->id);
         if (shown == build_->button && building_picture_) {
             const SDL_FRect box{p.x + p.w - 8 * s - 70 * s, y, 70 * s, 50 * s};
             const float fit = std::min({box.w / building_picture_w_, box.h / building_picture_h_, s});
@@ -2558,7 +2878,8 @@ void MapView::draw_build_panel() {
         const float text_w = p.x + p.w - 6 * s - g.left - (shown == build_->button && building_picture_ ? 72 * s : 0);
         if (info) {
             const bool bridge = hover_ && !hover_bridge_.empty();
-            const auto c = bridge ? hover_bridge_cost_ : assets::costs(*info);
+            const auto* upgrade = shown == build_->button && hover_check_.replaced_building ? objects_.object(hover_building_id_) : nullptr;
+            const auto c = bridge ? hover_bridge_cost_ : assets::costs(upgrade ? *upgrade : *info);
             std::string cost = bridge ? std::to_string(hover_bridge_.size()) + " fields" :
                                std::to_string(info->size_x) + "x" + std::to_string(info->size_y);
             cost += ": " + std::to_string(c.gold) + " gold";
@@ -2578,10 +2899,11 @@ void MapView::draw_build_panel() {
                     y = draw_wrapped(g.left, y, text_w, s, kWhite, amount + " " + names[k]);
                 }
             }
-            if (!unlocked(b.ids.front())) {
+            if (!unlocked(build_->id)) {
                 std::string missing;
                 assets::has_level_anywhere(world(), object_lookup(), *info, &missing);
-                const auto need = assets::weaving_mill_locked(world(), b.ids.front()) ? "Weaving mill research" :
+                const auto topic = assets::missing_research(world(), build_->id);
+                const auto need = topic ? std::string(assets::research_name(*topic)) + " research" :
                     missing.empty() ? b.needs : english_classes(missing);
                 y = draw_wrapped(g.left, y, text_w, 1.0f * s, kRed, "needs " + need);
             }
@@ -2610,10 +2932,13 @@ void MapView::draw_build_panel() {
         return;
     }
     if (build_->id && hover_ && (message.empty() || !build_->road)) {
-        message = assets::refusal_text(hover_check_.refusal);
+        message = hover_check_.ok() && hover_check_.replaced_building ?
+            (build_->id == 1342 ? "Upgrade well" : "Upgrade small ore mine") :
+            assets::refusal_text(hover_check_.refusal);
         if (hover_check_.blocker && texts_) {
             if (const auto name = texts_->entry("ANLAGEN", hover_check_.blocker)) message += ": " + *name;
         }
+        if (hover_check_.refusal == assets::Refusal::CivicResearch) message = "Research " + hover_missing_ + " first";
         if (hover_check_.refusal == assets::Refusal::TooExpensive) message = "missing: " + hover_missing_;
         if (hover_check_.refusal == assets::Refusal::Locked) message = "needs " + english_classes(hover_missing_);
         if (hover_check_.ok() && hover_founds_) {
@@ -2764,6 +3089,34 @@ void MapView::update_hover(float mx, float my) {
         return Hover{field->island, field->x - (f.width - 1) / 2, field->y - (f.height - 1) / 2, rotation};
     };
     hover_ = at(build_->rotation);
+    if (placing_ore_mine()) {
+        const auto& island = islands_[static_cast<std::size_t>(field->island)];
+        const bool large = !assets::ore_mine_upgrade(info->id);
+        bool over_small_mine = false;
+        if (large) {
+            const auto existing = assets::building_covering(island, object_lookup(), field->x, field->y);
+            if (existing && assets::ore_mine_upgrade(island.buildings[*existing].id)) {
+                const auto& mine = island.buildings[*existing];
+                hover_ = Hover{field->island, mine.x, mine.y, mine.rotation};
+                over_small_mine = true;
+            }
+        }
+        if (!over_small_mine && island.climate != 0) {
+            const float lift = lift_per_height();
+            const float radius = 2.5f * camera_.zoom;
+            float nearest = radius * radius;
+            for (const auto& site : island.mining_sites) {
+                const Point p = camera_.to_screen(static_cast<float>(island.x + site.x) + 0.5f,
+                                                  static_cast<float>(island.y + site.y) + 0.5f,
+                                                  island.height_at(site.x, site.y) * lift);
+                const float dx = p.x - mx, dy = p.y - my;
+                const float distance = dx * dx + dy * dy;
+                if (distance >= nearest) continue;
+                nearest = distance;
+                hover_ = Hover{field->island, site.x, site.y, site.rotation};
+            }
+        }
+    }
     auto check = assets::check_build(world(), object_lookup(), *info, hover_->island, hover_->x, hover_->y, hover_->rotation);
     if (assets::is_shore_building(*info) && check.placement.refusal == assets::Refusal::Shore) {
         for (int turn = 1; turn < 4; ++turn) {
@@ -2773,6 +3126,28 @@ void MapView::update_hover(float mx, float my) {
             hover_ = other;
             check = again;
             break;
+        }
+    }
+    if (!info->exits.empty() && !assets::is_shore_building(*info) && !placing_ore_mine() &&
+        (SDL_GetModState() & SDL_KMOD_CTRL)) {
+        const auto& island = islands_[static_cast<std::size_t>(field->island)];
+        const auto lookup = object_lookup();
+        const auto links = [&](const Hover& candidate) {
+            return std::ranges::count_if(info->exits, [&](const auto& exit) {
+                return assets::entrance_has_road(island, lookup, candidate.x, candidate.y,
+                                                 assets::turn_exit(*info, exit, candidate.rotation));
+            });
+        };
+        auto best = check.ok() ? links(*hover_) : 0;
+        for (int turn = 1; turn < 4; ++turn) {
+            const auto candidate = at((build_->rotation + turn) & 3);
+            const auto score = links(candidate);
+            if (score <= best) continue;
+            auto rotated = assets::check_build(world(), lookup, *info, candidate.island, candidate.x, candidate.y, candidate.rotation);
+            if (!rotated.ok()) continue;
+            hover_ = candidate;
+            check = std::move(rotated);
+            best = score;
         }
     }
     hover_check_ = check.placement;
@@ -2918,6 +3293,7 @@ void MapView::after_change(int island, bool territory_changed, bool persist) {
         build_world_map();
     }
     objects_.set_islands(islands_, units_, cities_, players_, camera_.rotation);
+    objects_.set_ambient(islands_, cities_, island);
     if (selected_building_ && (island < 0 || selected_building_->island == island)) refresh_selected_building();
     for (auto& mesh : meshes_) {
         if (island < 0 || mesh.island == island) mesh.impostor.reset();
@@ -3081,7 +3457,8 @@ void MapView::place_hovered() {
     if (!check.ok()) {
         build_message_ = assets::refusal_text(check.placement.refusal);
         if (check.placement.refusal == assets::Refusal::Locked) build_message_ += ": needs " + english_classes(check.missing);
-        if (check.placement.refusal == assets::Refusal::TooExpensive) build_message_ += " " + check.missing;
+        if (check.placement.refusal == assets::Refusal::TooExpensive || check.placement.refusal == assets::Refusal::CivicResearch)
+            build_message_ += " " + check.missing;
         return;
     }
     log_wait();
@@ -3095,8 +3472,9 @@ void MapView::place_hovered() {
     after_change(hover_->island, market);
     const auto& b = build_menu_[static_cast<std::size_t>(build_->tab)].buttons[static_cast<std::size_t>(build_->button)];
     const auto alternate_name = check.id != build_->id && texts_ ? texts_->entry("ANLAGEN", check.id) : std::nullopt;
-    const std::string name = alternate_name.value_or(b.name);
-    build_message_ = "built: " + name;
+    const auto label = check.id == 1342 ? assets::research_name(assets::ResearchTopic::DeepWell) : b.name;
+    const std::string name = alternate_name.value_or(label);
+    build_message_ = (check.placement.replaced_building ? "upgraded: " : "built: ") + name;
     std::string left;
     const int stock_city = check.city >= 0 ? check.city : check.founds ? static_cast<int>(cities_.size()) - 1 : -1;
     if (const int human = human_player(); human >= 0 && stock_city >= 0) {
@@ -3211,9 +3589,19 @@ void MapView::advance_one_second() {
         SDL_Log("Game time %lld s: %d house(s) fell back to the class below", static_cast<long long>(economy_.seconds), last_step_.fallen);
     }
     const bool research_finished = last_step_.research_finished;
-    if (research_finished && build_) update_hover_at_mouse();
-    if (last_step_.risen > 0 || last_step_.fallen > 0) after_change(-1);  // houses look different now
-    else if (research_finished && save_path_) save_game(*save_path_);
+    if (research_finished && build_) {
+        if (build_->id == 1341 && economy_.research(assets::ResearchTopic::DeepWell).complete) {
+            select_build_button(build_->tab, build_->button);
+        }
+        update_hover_at_mouse();
+    }
+    const bool fire_event = last_step_.fires_started > 0 || last_step_.fires_extinguished > 0 || last_step_.houses_burned > 0;
+    if (fire_event) {
+        SDL_Log("Game time %lld s: %d fire(s) started, %d extinguished, %d homes destroyed",
+                static_cast<long long>(economy_.seconds), last_step_.fires_started, last_step_.fires_extinguished, last_step_.houses_burned);
+    }
+    if (last_step_.risen > 0 || last_step_.fallen > 0 || last_step_.houses_burned > 0) after_change(-1);
+    else if ((research_finished || fire_event) && save_path_) save_game(*save_path_);
 }
 
 void MapView::log_wait() {

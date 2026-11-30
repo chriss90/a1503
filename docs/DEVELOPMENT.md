@@ -62,16 +62,50 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 - [x] Ikony skarbca i mieszkańców oraz przyciski pauzy i tempa na pasku stanu.
 - [x] Badanie tkalni w szkole lub na uniwersytecie, blokada budowy i odtwarzanie postępu z zapisu.
 
+- [x] Odczyt miejsc górniczych i znaczników wystąpień z danych wyspy. Przegląd na mapie pod
+  klawiszem M i w narzędziu diagnostycznym.
+- [x] Badanie dużej kopalni rudy, odblokowanie obu wariantów i odtworzenie postępu z zapisu.
+
+- [x] Budowa kopalni rudy na oznaczonych stokach, z automatycznym obrotem i podglądem stanowisk.
+- [x] Rozbudowa małej kopalni na miejscu, z zachowaniem zapasu i odtworzeniem z zapisu.
+
+- [x] Piesi w miastach, z trasami po połączonych drogach i mostach oraz aktualizacją po zmianach zabudowy.
+- [x] Zwierzęta dobrane do sześciu klimatów i wieloryby przy pozycjach z `OCCUR`.
+- [x] Rysowanie postaci otoczenia razem z obiektami według głębokości, z obsługą pauzy i tempa gry.
+
+- [x] Badania studni, głębokiej studni, straży pożarnej i biblioteki. Panel z trzema stronami tematów i wymaganiami.
+- [x] Odczyt `FRUCHTBAR`, plony zależne od żyzności i nawadnianie w zasięgu studni.
+- [x] Rozbudowa studni na miejscu i jednorazowy bonus biblioteki do limitu wiedzy w miastach gracza.
+- [x] Odtwarzanie nowych badań i rozbudowy ze stanu zapisu w wersji 15.
+
+- [x] Pożary domów, rozprzestrzenianie między sąsiadami, ubytek mieszkańców i wypalanie budynków.
+- [x] Automatyczne wyjazdy straży pożarnej, gaszenie i powrót załogi z uwzględnieniem przeszkód.
+- [x] Alarm, przejście do pożaru pod klawiszem F i odtworzenie akcji straży z zapisu w wersji 16.
+
+- [x] Odczyt `ENTRANCE` i `WALKMASK` oraz obliczanie dojść po obrocie budynku.
+- [x] Podgląd dojść na mapie pod klawiszem I i obrót projektowanego budynku przy Ctrl.
+- [x] Trasy wozów, tragarzy i straży przez dostępne wejścia w zapisach od wersji 17.
+- [x] Odczyt `FIREPOS` i umieszczanie efektów ognia na zapisanych punktach budynku.
+
+- [x] Dojścia mieszkańców do straganów, karczm i usług przez dostępne wejścia, z uwzględnieniem
+  przeszkód i kierunku mostów. Nowe reguły sprzedaży i obsługi obowiązują od wersji zapisu 18.
+- [x] Panel domu odróżnia brak placówki, zbyt daleką placówkę i zablokowane dojście. Aktualizuje
+  dostępność po zmianach zabudowy także na pauzie.
+- [x] Odczyt 11 zestawów `PreisLevel` i polecenie `a1503-tool prices` do porównania ich z ceną
+  bazową i premiami klimatycznymi.
+
 ## Następne kroki
 
 1. Miasta: potwierdzić funkcję punktu `SLICE` i znaczenie parametrów `VK`/`EK` na zapisach
    porównawczych oraz sprawdzić bajt koloru w działającej instalacji oryginalnej gry.
-2. Postaci w ruchu po mapie: ruch pozostałych postaci po drogach (akcja 4) i zwierzęta w innych klimatach.
+2. Postaci w ruchu: ustalić przeznaczenie odwołań `WHALE` i zasady pojawiania się poszczególnych zwierząt.
 3. Zestawy grafik: znaczenie trybu `ANIM`, głębokość pikseli (`Z`) zamiast stałej kolejności,
    gdzie gra stawia rzeki i przybój.
 4. Ustalić prawdziwą skalę wysokości, teksturę morza, znaczenie bajtów krycia i orientację świata.
-5. Budowanie dalej: kolejne badania i zapis stanu świata.
-6. Gra dalej: wejścia do budynków i ustalenie modyfikatorów `PreisLevel`.
+5. Kolejne badania i zapis stanu świata.
+6. Ustalić, kiedy gra stosuje poszczególne wartości `PreisLevel`, na podstawie porównania cen sprzedaży.
+7. Górnictwo: rozpoznać typy złóż i ich powiązania ze stanowiskami, ustalić warunki odkrycia
+   i wyczerpywania pokładów oraz reguły budowy kopalń innych surowców.
 
 ## Uruchamianie
 
@@ -177,6 +211,7 @@ bin/a1503-tool chunks "$A1503_DATA/Figuren.dat" 3        # drzewo chunków
 bin/a1503-tool textures "$A1503_DATA/ToolGfx/Startup.tex" # palety i tekstury
 bin/a1503-tool export "$A1503_DATA/ToolGfx/Startup.tex" 2 menu.png
 bin/a1503-tool text "$A1503_DATA/Languages/Texte.dat" STARTUP:SPLASH
+bin/a1503-tool prices "$A1503_DATA/Data/BGruppen.dat"    # ceny bazowe, premie klimatyczne i PreisLevel
 bin/a1503-tool island "$A1503_DATA/Scenes/Islands/Nord/N_064x064_0001_0B.scp" wyspa.png 32
 bin/a1503-tool anlage "$A1503_DATA/Anlagen.dat" 501 pionierhaus.png 0   # obiekt i jego sprite'y
 bin/a1503-tool scenario "$A1503_DATA/Languages/Eng/Scenes/0100Kampagne01/S01_07_01.sze"   # świat, jednostki, miasta i ich załogi
@@ -251,7 +286,9 @@ grafik, które pasują do ekranu 1024×768.
 ### Ceny i mieszkańcy (`Data/BGruppen.dat`)
 
 Plik tekstowy (CP1252, komentarze po `;`):
-- `[WAREN]`: pary `Id: EISENERZ` / `Preis: 15`, czyli cena towaru w złocie (48 towarów);
+- `[WAREN]` zawiera 48 cen bazowych `Preis` i premie `Bonus` przypisane do klimatów. Jedenaście
+  towarów ma dodatkowo po trzy liczby `PreisLevel`. Dla soli to `0,5,8`, dla biżuterii `0,10,15`.
+  Narzędzie `a1503-tool prices` pokazuje wszystkie odczytane wartości.
 - `[BGRUPPE]`: pięć klas mieszkańców (`BGruppeNr: PIONIER`, `SIEDLER`, `BUERGER`, `KAUFLEUTE`,
   `ARISTOKRATEN`, te same nazwy co rodzaje domów w `PRODTYPE`), `Wohnmax` (ilu mieszkańców mieści
   dom: 8, 15, 28, 42, 30), tabele nastroju `NahrungTab`, `BedarfTab`, `InfraTab` (po 21 wartości od
@@ -299,15 +336,30 @@ chunki leżą wtedy obok, a nie w środku. Rozmiary wysp: 64, 80, 128 i 256 pól
 | `GELAENDE` | blok jak wyżej, potem rekordy po 6 B: `u16` obiekt (bity 0–13 id w `Anlagen.dat`, bity 14–15 obrót), `u8` licznik wzrostu (0–19), `u8` wysokość, `u8 x`, `u8 y` w bloku | sprawdzone (niżej) |
 | `PROD2` | te same bloki i rekordy co `GELAENDE`, ale dla tego, co zbudowali ludzie: drogi, mury, pomosty, place, domy, farmy (w scenariuszach; w plikach wysp puste) | sprawdzone (niżej) |
 | `HIRSCH` | 13 919 rekordów po 8 B w 9 scenariuszach: `u16 x, u16 y` (nieparzyste współrzędne lokalne, interpretowane jako środki kwadratów 2×2), `u16 0`, `u16` 0, 137, 138 albo 255 | układ sprawdzony, znaczenie ostatniego pola pozostaje otwarte |
-| `FRUCHTBAR`, `FLUESSE`, `BERGWERK2`, `OCCUR`, `ANBAU`, … | żyzność, rzeki, surowce | jeszcze nie odczytane |
+| `BERGWERK2` | rekordy `ENTRY` po 4 B: 12 bitów x, 12 bitów y i 1 B obrotu | potencjalne miejsca górnicze |
+| `OCCUR` | typ 389: 42 B z pozycją `float x, y, z` i podrekordem `WHALE` (18 B). Trzy wpisy po 6 B: `u16` pole wstępne, `i8 dx, i8 dy, u16` odwołanie | 988 pozycji na wodzie. Wszystkie 2705 przesuniętych punktów, które leżą w granicach wyspy, też wypadają w wodzie |
+| `OCCUR` | rekordy `ENTRY2`, typ 390: `u16` znaczniki nagłówka, `u16` typ, `float x, y, z`, dwa surowe `u32` | znaczenie ostatnich dwóch liczb pozostaje do ustalenia |
+| `FRUCHTBAR` | `szerokość × wysokość` bajtów od 0 do 10, wierszami | a1503 używa ich jako bazowej żyzności 0–100% w krokach 10 p.p. |
+| `FLUESSE`, `ANBAU`, … | rzeki i inne dane | jeszcze nie odczytane |
 
 Bloki mają 32×32 pola (16 na brzegu wysp 80×80) i razem pokrywają całą wyspę.
 
-a1503 traktuje `HIRSCH` jako znaczniki dla animowanych jeleni na wyspach Nord. Na każde
-16×16 pól przypada najwyżej jeden jeleń, który chodzi między dwoma sąsiednimi polami lądu
-i zatrzymuje się na końcach. Wybór odcinka uwzględnia wysokość terenu oraz obrysy budynków
-i obiektów. Jeleń korzysta z akcji 4 i 1 figury `501` z `Figuren.dat`. Jest widoczny z bliska,
-a podczas rozgrywki porusza się w rytmie czasu gry. To animacja otoczenia.
+W 1112 blokach `FRUCHTBAR` z plików wysp i scenariuszy rozmiar zgadzał się z liczbą pól, a bajty
+mieściły się w zakresie 0–10. Dla istniejących rekordów upraw (ID 700–759) odczyt wierszami dał
+24 947 trafień w wartość 10, a odczyt kolumnami 18 746. a1503 stosuje układ wierszowy.
+Brak poprawnego bloku daje bazową żyzność 100%.
+
+a1503 używa znaczników `HIRSCH` we wszystkich sześciu klimatach. Na każde 16×16 pól przypada
+najwyżej jedno zwierzę. W zależności od klimatu wybrana jest figura lisa polarnego (`516`),
+białego zająca (`514`), jelenia (`501`), brązowego zająca (`502`), goryla (`531`)
+lub wielbłąda (`507`). Zwierzę chodzi po wolnych polach lądu o zbliżonej wysokości i zatrzymuje
+się na końcach. Wybór figur według klimatu jest regułą a1503.
+
+Wieloryb (`1202`) pływa między pozycją rekordu typu 389 a jednym z osiągalnych punktów
+`WHALE`. Trasa biegnie po wodzie w granicach wyspy i omija pola zabudowane. Gdy zapisane przesunięcia
+nie wskazują celu w lokalnej wodzie, a1503 wybiera krótki odcinek w pobliżu pozycji głównej. Końcowe pole
+`u16` pozostaje surowym odwołaniem. `a1503-tool island` wypisuje pozycje i przesunięcia,
+a `a1503-tool scenario` podaje liczbę znaczników przy każdej wbudowanej wyspie.
 
 **Grafika pola (`GFXID`)** wskazuje fragment tekstury z `Textures/Felder.tex`:
 - **bity 8–15:** id tekstury (11–157). Wartość 0 to otwarte morze: jego komórki mają ten sam
@@ -349,6 +401,15 @@ wysokości.
 - **Punkt zaczepienia:** obiekt stoi w środku swoich pól. Dla obiektów większych niż 1×1 to
   przypuszczenie.
 
+**Przegląd górniczy.** Wciśnij M w podglądzie wyspy, scenariusza lub podczas gry i przybliż mapę.
+Złote kwadraty pokazują miejsca i zapisany obrót, a turkusowe romby wskazują wystąpienia typu 390.
+Najedź kursorem na znacznik, aby zobaczyć jego współrzędne lokalne. `a1503-tool island` wypisuje
+rekordy wraz z surowymi polami, a `a1503-tool scenario` podaje ich liczbę dla każdej wbudowanej wyspy.
+W 464 plikach wysp i 55 scenariuszach odczytano 15 529 miejsc i 3372 wystąpienia. We wszystkich
+118 przypadkach, w których kotwica istniejącego obiektu górniczego (ID 1200–1220) pokrywała się
+ze znacznikiem miejsca, zgadzał się też obrót. Stan odkrycia, rodzaj pokładu i zasobność wymagają
+dalszego potwierdzenia.
+
 ### Obiekty (`Anlagen.dat`)
 
 | Chunk | Zawartość |
@@ -359,8 +420,18 @@ wysokości.
 | `HAEUSER` | zestawy grafik `ENTRY`, rysowane wszystkie (niżej): `u16 numer, u16 typ, float ×3` (przesunięcie), potem `TITLE` (np. `GrosseFichte02`), `ANIM`, `SHADOW` i `TEXTURES` dla zoomów 0, 1, 2: `u32 zoom, u32 liczba`, potem rekordy po 36 B: `u16 szer, u16 wys, u16 paleta (pozycja na liście COLORS), u16 bity, char[12] format, i16 hotX, i16 hotY, u32 przesunięcie, u32 rozmiar, u32 ?` |
 | `ANIM` | `u16 0, u16 klatki, u16 ms na klatkę, u16 tryb` (0, 1 albo 2, znaczenie nieznane), 16 B zer |
 | `SHADOW` | `u32 3, u32 0`, potem chunki zestawu (`ANIM`, `TEXTURES`, `TITLE`) ze sprite'ami `BSH_ALPHA`: cień każdego sprite'a zestawu |
+| `ENTRANCE` | pary `float x, y` od narożnika obrysu dla obrotu zerowego |
+| `WALKMASK` | wiersze `u32` z bitami zajętych podpol. Każde pole dzieli się na 3×3 podpola |
+| `FIREPOS` | trójki `float dx, wysokość, dy`. Pozycje poziome są względem środka budynku |
 | `BODY2`, `GFXDATA`, `SOUND2` | jeszcze nie używane (`GFXDATA` zaczyna się nazwą pliku `.tga` grafika) |
 | `TEXTURES` (3×) | piksele sprite'ów zoomu 0, 1, 2 (147, 39 i 10 MB): `u32 zoom, u32 liczba`, potem dane; przesunięcie z rekordu liczy się od końca tych 8 bajtów |
+
+W `Anlagen.dat` wejścia mają 314 typy obiektów, a punkty ognia 26.
+W 5614 z 5945 miejsc scenariuszy z rozpoznanymi dojściami i przyległą drogą co najmniej jedno
+dojście wychodzi na drogę dla obrotu zapisanego w scenariuszu. Przy przeciwnym znaku obrotów
+pasuje 5281 miejsc. Dojścia a1503 wyznacza przez przejście od punktów `ENTRANCE` po wolnych
+podpolach `WALKMASK` aż do krawędzi obrysu. Gdy punkt wypada w ścianie, sprawdza sąsiednie
+podpola. Brak rozpoznanego dojścia pozostawia dostęp przez zwykły obwód.
 
 **Piksele sprite'ów (`BSH_RGB` + przyrostek)** są kodowane wierszami (RLE). Bajt `s`: `0xFF` to
 koniec, `0xFE` to następny wiersz, a w innym wypadku pomija się `s` przezroczystych pikseli i czyta
@@ -537,8 +608,14 @@ podaje długość całego pliku).
   odgrywa jeden ze swoich drobnych ruchów (akcje 1–3; ma je 52 postacie), i tak na zmianę. Każdy
   żołnierz ma własny rytm. Jak często robi to gra, nie wiadomo. Statki mają po 1 klatce, więc
   stoją.
-- **Zwierząt i mieszkańców** scenariusze nie zapisują (gra tworzy je w trakcie), choć ich postacie są
-  w `Figuren.dat`: jelenie, sarny, krowy, owce, wilki, wieloryby i inne.
+- **Ruch otoczenia.** Piesi (`298`, `299`, `301`, `302`, `304`) ruszają z dróg położonych
+  w granicach miast. Na kwadrat 12×12 pól przypada najwyżej jedna trasa o długości od 3 do 8 pól.
+  Piesi przechodzą przez połączone drogi i wzdłuż przęseł mostów, korzystając z tej samej sieci
+  co transport towarów. Trasy są przeliczane po zmianach na wyspie.
+  Pieszych, zwierzęta lądowe i wieloryby widać z bliska w widoku izometrycznym. Ich sprite'y
+  są rysowane według tej samej głębokości co budynki, bez koloru właściciela. Akcja 4 odpowiada
+  za ruch. Pozycję wylicza czas gry, więc pauza zatrzymuje ruch, a zmiana tempa go przyspiesza.
+  To animacja otoczenia bez wpływu na zapisy, transport i gospodarkę.
 - **Kolor gracza:** części w kolorze gracza są czysto zielone. a1503 zastępuje je kolorem gracza
   (wyżej, przy scenariuszach), zachowując jasność.
 
@@ -610,6 +687,12 @@ scenariuszach:
   dokładnie tam, gdzie stoją. Pozostałe dotykają innych budowli (484), stoją na krawędzi płaskowyżu
   (112) albo na kamieniach (77). Gra jest więc w tych miejscach łagodniejsza.
 
+**Wejścia do budynków.** Klawisz **I** pokazuje wejścia zaznaczonego lub projektowanego budynku.
+Turkusowe punkty pochodzą z danych budynku, zielone dojścia stykają się z drogą, a złote kończą się
+poza siecią drogową. Przytrzymaj **Ctrl** podczas ustawiania budynku. Spośród dozwolonych obrotów
+podgląd wybierze ten z największą liczbą połączeń z drogą, jeśli może poprawić bieżące ustawienie.
+[Klawisz Ctrl i dojścia](https://anno-capsu.netlify.app/1503/colony_development.html)
+
 **Drogi** (`PRODTYPE STRASSE`) ustaliłem na 33 000 polach dróg w scenariuszach. Element i obrót
 pola drogi wynikają z tego, którzy z czterech sąsiadów (+x, +y, −x, −y) są drogami. Tak samo jest dla
 dróg polnych (`Feldweg…`) i brukowanych (`Pflasterstrasse…`):
@@ -648,6 +731,22 @@ częściowo w morzu:
 Z 286 budynków gry reguły pozwalają postawić 260 (91%) tam, gdzie stoją. W menu budynek sam obraca
 się przodem do morza, jeśli w wybranym obrocie nie pasuje.
 Kontor poza terytorium zakłada nowe miasto (niżej).
+
+**Kopalnie rudy.** W menu górnictwa wybierz **Ore mine** lub **Large ore mine**.
+W przybliżeniu złote kwadraty pokazują stanowiska. Najedź na znacznik, a podgląd dopasuje obrót
+kopalni. Cały obrys musi być na lądzie i na ziemi gracza, bez kolizji z innymi budowlami.
+Kopalnia może stanąć na stoku i zachowuje elementy skał `FELSEN`, `KLIPPE` i `STEIN`.
+W 25 z 26 kopalń o położeniu i obrocie zgodnych ze znacznikiem wysokość obiektu odpowiadała
+najniższemu polu obrysu. Tę regułę stosuje a1503 przy nowej budowie.
+
+Po ukończeniu badania wybierz **Large ore mine** i kliknij obrys małej kopalni. a1503 pobiera pełny
+koszt nowego obiektu i zachowuje miejsce, obrót, wysokość, lokalny zapas rudy oraz ustawienia pracy.
+Przy rozbudowie `1205` przechodzi w `1216`, a `1210` w `1217`. Cykl produkcji zaczyna się od nowa.
+Pomoc z instalacji opisuje automatyczny obrót i możliwość rozbudowy
+(`help/Bergwerke_und_Minen.htm`, `help/Erzvorkommen.htm`).
+
+W nowych grach do wstępnego wyboru stanowiska służy `BERGWERK2` na wyspach poza klimatem polarnym.
+Przypisanie surowców do stanowisk, odkrywanie i zużycie zapasów pod ziemią pozostają do ustalenia.
 
 **Rysowanie dróg.** Kliknij pierwsze pole i przeciągnij do celu. Podgląd pokazuje prosty odcinek
 lub trasę z jednym zakrętem. Przytrzymaj Shift, aby zmienić stronę zakrętu. Niebieskie pola to
@@ -691,10 +790,56 @@ odblokowuje mosty kamienne we wszystkich miastach gracza. Przedłuż brukowaną 
 narzędzie zaproponowało most kamienny, gdy po drugiej stronie jest brzeg w jego zasięgu.
 
 Tkalnia (`1005`) wymaga osobnego badania za 20 punktów wiedzy i 300 złota. W a1503 trwa ono
-60 sekund gry. Szkoła lub uniwersytet może prowadzić badanie tkalni albo mostu kamiennego.
+60 sekund gry. Szkoła lub uniwersytet prowadzi jedno badanie naraz.
 Po ukończeniu tkalnia staje się dostępna w warsztatach we wszystkich miastach gracza, z zachowaniem
 wymagań populacji i budowy. Chaty tkaczy pozostają dostępne według swoich zwykłych zasad.
 Pomoc dołączona do instalacji (`help/Weberei.htm`) opisuje wymóg zbadania tkalni.
+
+Duża kopalnia rudy (`1216` i `1217`) wymaga 40 punktów wiedzy i 500 złota. W a1503 badanie
+trwa 60 sekund gry. Ukończenie odblokowuje oba warianty w menu górnictwa, z zachowaniem reguł
+umiejscowienia i kosztów budowy. Wymóg badania opisuje pomoc dołączona do instalacji
+(`help/Grosse_Erzmine.htm`). [Koszty badań](https://anno-capsu.netlify.app/1503/research_trees)
+
+Następne strony panelu badań otwierają strzałki pod listą. Cztery dodatkowe tematy kończą się po
+60 sekundach gry.
+
+| Badanie | Wiedza | Złoto | Wymagania |
+| --- | ---: | ---: | --- |
+| Studnia | 5 | 50 | Szkoła lub uniwersytet |
+| Głęboka studnia | 20 | 200 | Studnia i uniwersytet |
+| Straż pożarna | 5 | 50 | Studnia oraz szkoła lub uniwersytet |
+| Biblioteka | 60 | 2000 | Uniwersytet |
+
+Studnia i głęboka studnia korzystają z jednego przycisku w zakładce rolnictwa. Po ukończeniu
+badania głębokiej studni kliknij istniejącą studnię, aby rozbudować ją za pełny koszt nowej.
+W a1503 studnie dodają odpowiednio 20 i 40 p.p. żyzności do pól uprawnych w zasięgu budynku
+według `Anlagen.dat`. Na jednym polu działa najwyższa premia, a żyzność nie przekracza 100%.
+Wydajność uprawy zależy od sumy żyzności jej dojrzałych pól. Panel gospodarstwa pokazuje wynik.
+
+Jedna zbudowana biblioteka podnosi limit wiedzy o 10 w każdym własnym mieście z miejscem do badań
+i dodatnim limitem z populacji. Kolejne biblioteki utrzymują jedną premię. Utrata ostatniej ją usuwa.
+Badanie wymagające uniwersytetu wznawia się po jego odbudowie. Straż pożarna jest dostępna do budowy
+po badaniu w zakładce budynków publicznych.
+Pomoc instalacji opisuje budynki w `help/Brunnen.htm`, `help/Tiefer_Brunnen.htm`,
+`help/Feuerwehr.htm` i `help/Bibliothek.htm`. [Koszty i zależności badań](https://anno-capsu.netlify.app/1503/research_trees)
+
+### Pożary i straż pożarna
+
+Pasek u dołu mapy pokazuje liczbę płonących domów. Wciśnij **F**, aby przenieść widok do pożaru.
+Z bliska widać płomienie i strażaka, a panel domu pokazuje czas do zawalenia. Panel straży pokazuje,
+czy załoga jest gotowa, w drodze, gasi pożar, wraca lub czeka na przejście.
+
+Co 10 minut gry, przy braku aktywnego pożaru, a1503 wybiera dom pionierów lub osadników w jednym
+z własnych miast z co najmniej ośmioma domami. Wybór zależy od czasu i współrzędnych. Po 20 sekundach
+ogień może przejść na jeden dom tego samego miasta przylegający bokiem. Łańcuch obejmuje do trzech
+domów. Co 10 sekund płonący dom traci mieszkańca, a po 65 sekundach się zawala. Rozbiórka płonącego
+domu usuwa źródło ognia. Czas i limity są regułami a1503.
+
+Straż wysyła jedną załogę do osiągalnego pożaru w zasięgu stacji (`Anlagen.dat`). Dojście jest możliwe
+drogą, mostem lub wolnym polem lądu. Gaszenie trwa sześć sekund pracy. Czas przejścia i gaszenia
+podlega pauzie oraz tempu gry. Po zmianie trasy załoga może zawrócić lub poszukać dojścia do stacji.
+Pomoc instalacji opisuje zdarzenie w `help/Feuer.htm` i budynek w `help/Feuerwehr.htm`.
+[Pożary i zasięg straży](https://anno-capsu.netlify.app/1503/colony_development.html)
 
 ### Zakładanie miast
 
@@ -793,7 +938,7 @@ otwiera scenariusz od nowa i wykonuje akcje jeszcze raz według tych samych regu
 magazyn i elementy dróg wychodzą takie same. Plik jest tekstowy, jedna akcja na wiersz:
 
 ```text
-a1503-save 12
+a1503-save 18
 scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 build <wyspa> <id obiektu> <x> <y> <obrót>
 found <wyspa> <id kontoru> <x> <y> <obrót>
@@ -806,6 +951,11 @@ stop_ship_trade <statek>
 wait <sekundy>
 research_stone_bridge <miasto>
 research_weaving_mill <miasto>
+research_large_ore_mine <miasto>
+research_well <miasto>
+research_deep_well <miasto>
+research_fire_brigade <miasto>
+research_library <miasto>
 upgrade_warehouse <wyspa> <nowe id kontoru> <x> <y>
 ```
 
@@ -823,6 +973,20 @@ wybierz zapis klawiszami strzałek i PgUp/PgDn. **Load selected** lub Enter wczy
 lub **Save**. Esc anuluje wpisywanie i wraca z listy do Opcji. Pliki z błędami lub brakującym
 scenariuszem są opisane na liście. F5 i F9 nadal obsługują szybki zapis i wczytanie.
 
+Wersja 18 sprawdza dojście z domu do straganu, karczmy lub usługi. Wersja 17 i starsze nadal
+liczą dostępność według zasięgu. Połączenia piesze są wyliczane z odtworzonej mapy.
+
+Wersja 17 kieruje wozy, tragarzy i straż przez dojścia wyznaczone z danych budynków.
+Starsze zapisy odtwarzają trasy według obwodu budynku.
+Wersja 16 włącza pożary oraz gaszenie. Wiersze `wait` wraz z akcjami budowy i rozbiórki odtwarzają
+siłę pożaru, stan domów oraz położenie i pracę strażaków. Starsze zapisy zachowują swoje reguły.
+Wersja 15 uruchamia badania cywilne i produkcję zależną od żyzności. Akcja `build` z ID głębokiej
+studni może zastąpić zwykłą studnię. Wczytanie odtwarza też zmianę limitu wiedzy po budowie lub
+rozbiórce biblioteki.
+Wersja 14 odtwarza budowę kopalni rudy na stoku i rozbudowę. Wiersz `build` z ID dużej
+kopalni zastępuje małą o tej samej kotwicy i obrocie. Wersje do 13 zachowują dotychczasowe
+reguły umiejscowienia i obsadzenia pola.
+Wersja 13 włącza badanie dużej kopalni rudy i wymóg jego ukończenia przed budową.
 Wersja 12 włącza badanie tkalni i wymóg jego ukończenia przed budową. Wersja 11 włącza sterowanie produkcją. Wersja 10 włącza wypas i podwójną
 produkcję małych gospodarstw.
 Wersja 9 włącza zbiory, wycinkę i odrastanie roślin. Wersja 8 włącza kursy
@@ -839,7 +1003,7 @@ dla pierwszego kontoru odtwarzają poprzednią kolejność finansowania: najpier
 istniejących miast, potem ładownie pobliskich statków.
 Wiersz `market` odtwarza budowę rynku wraz z przyłączeniem pól. Wiersze `build` ze starszych
 zapisów nadal odtwarzają budowę rynku według reguł sprzed rozszerzania terytorium.
-Wiersze `research_stone_bridge` i `research_weaving_mill` zapisują rozpoczęcie badania w wybranym mieście.
+Wiersze `research_…` zapisują rozpoczęcie konkretnego badania w wybranym mieście.
 Wiersze `wait` odtwarzają naliczanie wiedzy i postęp badania.
 Wiersz `upgrade_warehouse` odtwarza rozbudowę istniejącego kontoru o jeden poziom.
 Wiersze `ship_trade`, `stop_ship_trade` i `wait` odtwarzają ustawienia szlaku, jego przebieg
@@ -881,7 +1045,8 @@ Przykłady:
 - **Przetwórnie:** warsztat pobiera tonę surowca od producenta w swoim zasięgu. Gdy jej tam
   brakuje, może sięgnąć do magazynu przez rynek główny lub kontor w swoim zasięgu. Dostawy
   odbywają się między budynkami tego samego miasta. Bezpośredni odbiór surowca przez warsztat
-  nadal opiera się na zasięgu. Konkretne wejścia do budynków pozostają w planie.
+  nadal opiera się na zasięgu. Wozy, tragarze i załogi straży od wersji 17 uwzględniają dojścia
+  wyznaczone z danych budynków.
   [Poradnik, zasięg i przewóz towarów](https://timhowgego.wordpress.com/anno_1503/started/)
 - **Pola i drzewa:** farma potrzebuje dojrzałego pola właściwej uprawy w zasięgu i na terytorium
   miasta. Pola przechodzą stadia wzrostu przez czas zapisany w `Anlagen.dat`. Każde dojrzałe pole
@@ -929,15 +1094,19 @@ ich czas nie obejmuje drogi do łowiska, więc u nas łowią na razie za szybko.
   na starcie, nowo zbudowane mają jednego mieszkańca.
 - **Sprzedaż:** każdy dom nalicza popyt według `Menge`. Zakupy odbywają się całymi tonami ze
   wspólnego magazynu miasta, jeśli odpowiedni stragan jest w zasięgu domu. Stragan sprzedaje oba
-  towary wymienione w `WARE`, np. żywność i sól. Domy kupują alkohol z osobnego zapasu karczmy
-  w swoim zasięgu.
+  towary wymienione w `WARE`, np. żywność i sól. Domy kupują alkohol z osobnego zapasu karczmy.
+- **Dojście:** od wersji zapisu 18 potrzebne są jednocześnie placówka w zasięgu domu i ciągłe
+  przejście między ich wejściami. Drogi, dostępny ląd i mosty tworzą połączenia. Zabudowa i woda
+  mogą je przerwać, a most łączy brzegi tylko w osi przęsła. Dla obiektu bez danych wejścia
+  sprawdzane są pola wzdłuż obwodu. Odległość jest mierzona między budynkami, a otwarte dojście
+  może prowadzić okrężnie. [Poradnik o zasięgu usług](https://anno-capsu.netlify.app/1503/colony_development.html)
 - **Dostawy do karczm:** tragarz chodzi po dostępnym lądzie i mostach, omijając budynki. Wybiera
   producenta alkoholu w zasięgu karczmy, a gdy nie ma dostępnego producenta z zapasem, idzie do
   rynku lub kontoru w zasięgu. Pobiera do 2 ton i dodaje je do zapasu karczmy po powrocie.
   Karczma zleca kolejny kurs, gdy ma najwyżej 2 tony. Po zablokowaniu drogi powrotnej tragarz
   szuka objazdu lub czeka z ładunkiem na otwarcie przejścia. Widać go na mapie izometrycznej,
-  a panel karczmy pokazuje zapas i przewidywany czas powrotu. Dokładne drzwi wejściowe pozostają
-  w planie. [Poradnik o straganach i karczmach](https://anno-capsu.netlify.app/1503/colony_buildings)
+  a panel karczmy pokazuje zapas i przewidywany czas powrotu. Od wersji zapisu 17 tragarz wybiera
+  dojścia z danych budynku. [Poradnik o straganach i karczmach](https://anno-capsu.netlify.app/1503/colony_buildings)
 - **Nastrój:** dla każdej potrzeby liczy się udział popytu zaspokojonego przez pobliskie stragany i
   karczmy albo dostępność odpowiedniego budynku w zasięgu domu. `THEATER` to `BADEHAUS`, a
   `PARK` to `PAVILLION` albo `ZIERDE`. Do nastroju liczą się potrzeby z `Force: TRUE`.
@@ -947,15 +1116,17 @@ ich czas nie obejmuje drogi do łowiska, więc u nas łowią na razie za szybko.
 - **Przyrost:** `VermehrTab[nastrój + 2]` mieszkańców na minutę wprowadza się do domu albo z niego
   wyprowadza (pionierzy od −0,25 do +0,5, pusty dom zapełnia się więc w około 16 minut).
 - **Dochody:** za każdą sprzedaną tonę gracz dostaje cenę bazową `Preis` i sumę pasujących premii
-  klimatycznych `Bonus` z `BGruppen.dat`. Wpływ `PreisLevel` wymaga dalszego sprawdzenia. Panel
-  miasta i bilans gracza pokazują sprzedaż z ostatnich 60 sekund gry. Starsze zapisy w wersji 1 i 2
+  klimatycznych `Bonus` z `BGruppen.dat`. Wybór poziomu `PreisLevel` wymaga porównania ze sprzedażą
+  w oryginalnej instalacji. Panel miasta i bilans gracza pokazują sprzedaż z ostatnich 60 sekund gry. Starsze zapisy w wersji 1 i 2
   odtwarzają dotychczasowe podatki. [Poradnik o cenach](https://anno-capsu.netlify.app/1503/colony_development.html) · [Poradnik o dochodach](https://timhowgego.wordpress.com/anno_1503/started/)
 
 W **Overview** miasta widać mieszkańców każdej klasy, liczbę domów, nastrój i braki.
 Po wybraniu własnego domu przycisk **Household needs** pokazuje zajętość, nastrój, następną klasę
-i warunki awansu, w tym brakujące materiały. Kolumna **City %** podaje udział zaspokojenia
-potrzeby używany przez symulację dla całego miasta. Kolumna **Local** sprawdza, czy budynek
-usługowy obsługuje konkretny dom. Gwiazdka oznacza potrzebę liczoną przy awansie.
+i warunki awansu, w tym brakujące materiały. Kolumna **City** podaje procent zaspokojenia
+potrzeby używany przez symulację dla całego miasta. Kolumna **Access** odnosi się do konkretnego domu.
+Pokazuje brak placówki (**No site**), placówkę poza zasięgiem (**Too far**), zablokowane dojście
+(**Blocked**) albo otwarte dojście (**Open**). Dostępność towaru zależy też od zapasu. W starszych
+zapisach kolumna **Local** pokazuje zasięg usług. Gwiazdka oznacza potrzebę liczoną przy awansie.
 
 Bilans gracza pokazuje stan skarbca, stawkę utrzymania i faktyczne przepływy z ostatnich 60 sekund
 gry (lub odkąd gra ruszyła). Wynik operacyjny uwzględnia dochód mieszkańców i pobrane utrzymanie.
@@ -1082,6 +1253,8 @@ budują w single39 farmę i drogę, burzą jej pole, odtwarzają założenie mia
 starszych zapisów, puszczają 10 minut czasu gry, zapisują grę, wczytują ją od nowa i porównują
 budynki, złoto, magazyn i nowe
 miasto. Test gospodarki liczy produkcję, przestój przetwórni i utrzymanie co do monety.
+Test dojść sprawdza wpływ przeszkody i jej rozbiórki na sprzedaż żywności i alkoholu oraz obsługę
+kaplicy, zmianę kierunku mostu i obrotu wejścia, cztery stany w panelu domu i zachowanie wersji 17.
 W `Single_01` testy stawiają też rynek główny, sprawdzają przyłączenie pola lądu i jego zwolnienie
 po rozbiórce.
 

@@ -4,6 +4,8 @@
 #include "a1503/assets/bgruppen_file.hpp"
 #include "a1503/assets/ships.hpp"
 #include "a1503/assets/terrain.hpp"
+#include "foot_routes.hpp"
+#include "fires.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +19,49 @@ bool is_research_building(const AnlageInfo& object) { return object.kind == "SCH
 
 namespace {
 
-int knowledge_capacity(const BGruppen& classes, const std::vector<double>& inhabitants, bool university) {
+struct ResearchDefinition {
+    const char* name;
+    EconomyRules since;
+    Action::Kind action;
+    std::string_view command;
+    ResearchCost cost;
+    bool university = false;
+    std::optional<ResearchTopic> prerequisite = std::nullopt;
+};
+
+constexpr std::array<ResearchDefinition, kResearchTopics.size()> kResearch{{
+    {"Stone bridge", EconomyRules::SharedStock, Action::Kind::ResearchStoneBridge, "research_stone_bridge",
+     {kStoneBridgeKnowledge, kStoneBridgeResearchGold, kStoneBridgeResearchSeconds}},
+    {"Weaving mill", EconomyRules::ResearchUnlocks, Action::Kind::ResearchWeavingMill, "research_weaving_mill", {20, 300, 60}},
+    {"Large ore mine", EconomyRules::MiningResearch, Action::Kind::ResearchLargeOreMine, "research_large_ore_mine", {40, 500, 60}},
+    {"Well", EconomyRules::CivicResearch, Action::Kind::ResearchWell, "research_well", {5, 50, 60}},
+    {"Deep well", EconomyRules::CivicResearch, Action::Kind::ResearchDeepWell, "research_deep_well", {20, 200, 60}, true, ResearchTopic::Well},
+    {"Fire brigade", EconomyRules::CivicResearch, Action::Kind::ResearchFireBrigade, "research_fire_brigade", {5, 50, 60}, false, ResearchTopic::Well},
+    {"Library", EconomyRules::CivicResearch, Action::Kind::ResearchLibrary, "research_library", {60, 2000, 60}, true},
+}};
+
+const ResearchDefinition& research_definition(ResearchTopic topic) {
+    return kResearch[static_cast<std::size_t>(topic)];
+}
+
+// A single completed building grants the bonus across the player's settlements.
+bool has_library(const World& world, const ObjectLookup& lookup) {
+    const int human = human_player(world.players);
+    if (human < 0) return false;
+    const int player = world.players[static_cast<std::size_t>(human)].number;
+    for (const auto& city : world.cities) {
+        if (city.player != player || city.island < 0 || static_cast<std::size_t>(city.island) >= world.islands.size()) continue;
+        for (const auto& b : world.islands[static_cast<std::size_t>(city.island)].buildings) {
+            if (b.id == 1378 && city.owns(b.x, b.y)) {
+                const auto* info = lookup(b.id);
+                if (info && info->kind == "BIBLIOTHEK") return true;
+            }
+        }
+    }
+    return false;
+}
+
+int knowledge_capacity(const BGruppen& classes, const std::vector<double>& inhabitants, bool university, bool library) {
     int capacity = 0;
     for (const auto& [name, points] : classes.knowledge_caps) {
         if (!university && points > 50) continue;
@@ -29,7 +73,7 @@ int knowledge_capacity(const BGruppen& classes, const std::vector<double>& inhab
         }
         if (population + 1e-6 >= level->second.inhabitants) capacity = std::max(capacity, points);
     }
-    return capacity;
+    return library && capacity > 0 ? capacity + 10 : capacity;
 }
 
 int ware_id(std::string_view name, const std::vector<std::string>& ware_types) {
@@ -135,13 +179,14 @@ bool full_house(double residents, int capacity) { return residents >= capacity -
 // Turns the house `key` into one of class `kind` (the European 4x4 houses of Anlagen.dat, ids below
 // 3000; which one by its place), keeping its inhabitants. False if the class has no such house.
 bool rebuild(Economy& economy, const World& world, const ObjectLookup& lookup, const HouseKey& key, std::string_view kind) {
+    const auto [island, x, y, old_id] = key;
+    if (world.islands[static_cast<std::size_t>(island)].fires.contains({x, y})) return false;
     std::vector<std::uint16_t> houses;
     for (const auto id : *world.object_ids) {
         const AnlageInfo* o = lookup(id);
         if (o && o->kind == kind && id < 3000 && o->size_x == 4 && o->size_y == 4) houses.push_back(id);
     }
     if (houses.empty()) return false;
-    const auto [island, x, y, old_id] = key;
     const auto id = houses[static_cast<std::size_t>(x * 7 + y * 13) % houses.size()];
     for (auto& b : world.islands[static_cast<std::size_t>(island)].buildings) {
         if (b.x == x && b.y == y && b.id == old_id) b.id = id;
@@ -209,6 +254,86 @@ struct PlacedBuilding {
     IslandObject* record;
 };
 
+using HouseSites = std::map<HouseKey, std::size_t>;
+using detail::ResidentAccess;
+
+ResidentAccess::BuildingKey access_key(const IslandObject& object) {
+    return {object.x, object.y, object.id, object.rotation};
+}
+
+const ResidentAccess* resident_access(const Economy& economy, const World& world, const ObjectLookup& lookup, int island) {
+    if (economy.economy_rules < EconomyRules::ResidentServices) return nullptr;
+    const auto& land = world.islands[static_cast<std::size_t>(island)];
+    auto& access = economy.resident_access[island];
+    if (access.width == land.width && access.height == land.height && access.terrain == land.heights &&
+        std::ranges::equal(access.buildings, land.buildings, std::ranges::equal_to{}, std::identity{}, access_key)) {
+        return &access;
+    }
+
+    const auto roads = detail::transport_tiles(land, lookup);
+    const auto ground = detail::foot_ground(land, roads, lookup);
+    std::vector<int> components(land.heights.size());
+    // Flood each patch of connected walking tiles once.
+    std::vector<detail::WalkTile> queue;
+    int component = 0;
+    for (int y = 0; y < land.height; ++y) {
+        for (int x = 0; x < land.width; ++x) {
+            const detail::WalkTile start{x, y};
+            const auto at = ground.index(start);
+            if (!ground.walkable(start) || components[at] != 0) continue;
+            components[at] = ++component;
+            queue.clear();
+            queue.push_back(start);
+            for (std::size_t i = 0; i < queue.size(); ++i) {
+                const auto [tx, ty] = queue[i];
+                for (std::size_t d = 0; d < std::size(detail::kRoadDirections); ++d) {
+                    const auto [dx, dy] = detail::kRoadDirections[d];
+                    const detail::WalkTile next{tx + dx, ty + dy};
+                    if (!ground.can_step(queue[i], next, d)) continue;
+                    auto& label = components[ground.index(next)];
+                    if (label != 0) continue;
+                    label = component;
+                    queue.push_back(next);
+                }
+            }
+        }
+    }
+    access.width = land.width;
+    access.height = land.height;
+    access.terrain = land.heights;
+    access.buildings.clear();
+    access.buildings.reserve(land.buildings.size());
+    access.door_components.clear();
+    for (const auto& b : land.buildings) {
+        const auto key = access_key(b);
+        access.buildings.push_back(key);
+        const auto* info = lookup(b.id);
+        if (!info) continue;
+        auto& labels = access.door_components[key];
+        const auto area = footprint(*info, b.x, b.y, b.rotation);
+        for (const auto tile : detail::foot_access(ground, area, info, b.rotation)) {
+            const int label = components[ground.index(tile)];
+            if (std::ranges::find(labels, label) == labels.end()) labels.push_back(label);
+        }
+    }
+    return &access;
+}
+
+bool has_walk(const ResidentAccess* access, const IslandObject& from, const IslandObject& to) {
+    if (!access) return true;
+    const auto a = access->door_components.find(access_key(from));
+    const auto b = access->door_components.find(access_key(to));
+    return a != access->door_components.end() && b != access->door_components.end() &&
+           std::ranges::any_of(a->second, [&](int label) {
+               return std::ranges::find(b->second, label) != b->second.end();
+           });
+}
+
+bool sells_ware(const AnlageInfo& site, std::string_view ware) {
+    if (ware == "WIRTSHAUS" || ware == "ALKOHOL") return site.kind == "WIRT";
+    return site.kind == "MARKTSTAND" && (site.ware == ware || site.secondary_ware == ware);
+}
+
 using NeedSupply = std::map<std::string, double, std::less<>>;
 
 int retail_price(const World& world, const std::string& ware, int climate) {
@@ -223,17 +348,16 @@ int retail_price(const World& world, const std::string& ware, int climate) {
 }
 
 struct TavernSupply {
-    Footprint area;
-    IslandObject* record;
+    const PlacedBuilding* building;
     std::vector<IslandObject*> sources;
     bool market = false;
     bool stocked = false;
     double demand = 0;
 };
 
-NeedSupply sell_to_residents(Economy& economy, const World& world, const ObjectLookup& lookup, int ci,
+NeedSupply sell_to_residents(Economy& economy, const World& world, int ci,
                             const std::vector<House>& houses, const std::vector<PlacedBuilding>& buildings,
-                            const std::map<HouseKey, Footprint>& house_area, StepReport& report) {
+                            const HouseSites& house_sites, const ResidentAccess* access, StepReport& report) {
     auto& city = world.cities[static_cast<std::size_t>(ci)];
     const int climate = world.islands[static_cast<std::size_t>(city.island)].climate;
     const int alcohol = ware_id("ALKOHOL", world.ware_types);
@@ -252,19 +376,19 @@ NeedSupply sell_to_residents(Economy& economy, const World& world, const ObjectL
             }
         }
     }
-    std::map<int, std::vector<Footprint>> outlets;
-    const auto add_outlet = [&](int ware, const Footprint& area) {
-        if (ware >= 0) outlets[ware].push_back(area);
+    std::map<int, std::vector<const PlacedBuilding*>> outlets;
+    const auto add_outlet = [&](int ware, const PlacedBuilding& building) {
+        if (ware >= 0) outlets[ware].push_back(&building);
     };
     for (const auto& b : buildings) {
         if (b.object->kind == "MARKTSTAND") {
-            add_outlet(ware_id(b.object->ware, world.ware_types), b.where);
-            add_outlet(ware_id(b.object->secondary_ware, world.ware_types), b.where);
+            add_outlet(ware_id(b.object->ware, world.ware_types), b);
+            add_outlet(ware_id(b.object->secondary_ware, world.ware_types), b);
         } else if (b.object->kind == "WIRT" && alcohol >= 0) {
             if (tavern_stock) {
                 const HouseKey key{city.island, b.record->x, b.record->y, b.record->id};
                 if (seen_taverns.insert(key).second) {
-                    taverns.push_back({b.where, b.record, {}, false, b.record->local_stock > 0});
+                    taverns.push_back({&b, {}, false, b.record->local_stock > 0});
                 }
                 continue;
             }
@@ -273,12 +397,12 @@ NeedSupply sell_to_residents(Economy& economy, const World& world, const ObjectL
                     in_reach(b.where, std::max(1, b.object->reach), market.where);
             });
             if (!direct_delivery) {
-                if (supplied) add_outlet(alcohol, b.where);
+                if (supplied) add_outlet(alcohol, b);
                 continue;
             }
             const HouseKey key{city.island, b.record->x, b.record->y, b.record->id};
             if (!seen_taverns.insert(key).second) continue;
-            TavernSupply tavern{b.where, b.record, {}, supplied, supplied && city_alcohol > 0};
+            TavernSupply tavern{&b, {}, supplied, supplied && city_alcohol > 0};
             for (const auto* source : alcohol_producers) {
                 if (source->record->local_stock <= 0 ||
                     !in_reach(b.where, std::max(1, b.object->reach), source->where)) continue;
@@ -295,8 +419,11 @@ NeedSupply sell_to_residents(Economy& economy, const World& world, const ObjectL
     };
     std::map<int, Demand> demand;
     for (const auto& h : houses) {
-        const auto* info = lookup(static_cast<std::uint16_t>(std::get<3>(h.key)));
-        const auto& area = house_area.at(h.key);
+        const auto& home = buildings[house_sites.at(h.key)];
+        const auto can_visit = [&](const PlacedBuilding& site) {
+            return in_reach(home.where, std::max(1, home.object->reach), site.where) &&
+                   has_walk(access, *home.record, *site.record);
+        };
         const auto count = economy.inhabitants.at(h.key);
         for (const auto& need : h.people->needs) {
             const int ware = need.ware == "WIRTSHAUS" ? alcohol : ware_id(need.ware, world.ware_types);
@@ -306,14 +433,14 @@ NeedSupply sell_to_residents(Economy& economy, const World& world, const ObjectL
             entry.total += tons;
             if (direct_delivery && ware == alcohol) {
                 const auto tavern = std::ranges::find_if(taverns, [&](const TavernSupply& candidate) {
-                    return candidate.stocked && in_reach(area, std::max(1, info->reach), candidate.area);
+                    return candidate.stocked && can_visit(*candidate.building);
                 });
                 if (tavern != taverns.end()) tavern->demand += tons;
                 continue;
             }
             const auto it = outlets.find(ware);
             if (it != outlets.end() && std::ranges::any_of(it->second, [&](const auto& shop) {
-                    return in_reach(area, std::max(1, info->reach), shop);
+                    return can_visit(*shop);
                 })) entry.covered += tons;
         }
     }
@@ -330,14 +457,15 @@ NeedSupply sell_to_residents(Economy& economy, const World& world, const ObjectL
             int sold_total = 0;
             for (const auto& tavern : taverns) {
                 if (tavern.demand <= 0) continue;
-                auto& owed = tavern.record->tavern_demand;
+                auto& tavern_stockpile = *tavern.building->record;
+                auto& owed = tavern_stockpile.tavern_demand;
                 owed += tavern.demand;
                 const int wanted = static_cast<int>(std::floor(owed + 1e-9));
                 int sold = 0;
-                bool available = (tavern_stock && tavern.record->local_stock > 0) || (tavern.market && city_alcohol > 0);
+                bool available = (tavern_stock && tavern_stockpile.local_stock > 0) || (tavern.market && city_alcohol > 0);
                 if (tavern_stock) {
-                    sold = std::min(wanted, tavern.record->local_stock);
-                    tavern.record->local_stock -= sold;
+                    sold = std::min(wanted, tavern_stockpile.local_stock);
+                    tavern_stockpile.local_stock -= sold;
                 }
                 for (auto* source : tavern.sources) {
                     available = available || source->local_stock > 0;
@@ -392,6 +520,7 @@ NeedSupply sell_to_residents(Economy& economy, const World& world, const ObjectL
 void live(Economy& economy, const World& world, const ObjectLookup& lookup, StepReport& report) {
     if (!world.classes) return;
     const bool retail = economy.economy_rules >= EconomyRules::ResidentSales;
+    const bool library = economy.economy_rules >= EconomyRules::CivicResearch && has_library(world, lookup);
     for (const int ci : human_cities(world)) {
         auto& city = world.cities[static_cast<std::size_t>(ci)];
         const auto houses = houses_of(world, lookup, ci);
@@ -404,14 +533,14 @@ void live(Economy& economy, const World& world, const ObjectLookup& lookup, Step
         }
         // The city's buildings, where they stand.
         std::vector<PlacedBuilding> placed;
-        std::map<HouseKey, Footprint> house_area;
+        HouseSites house_sites;
         bool school = false;
         bool university = false;
         for (auto& b : world.islands[static_cast<std::size_t>(city.island)].buildings) {
             const AnlageInfo* object = lookup(b.id);
             if (!object || !city.owns(b.x, b.y)) continue;
+            house_sites.try_emplace(HouseKey{city.island, b.x, b.y, b.id}, placed.size());
             placed.push_back({object, footprint(*object, b.x, b.y, b.rotation), &b});
-            house_area.try_emplace(HouseKey{city.island, b.x, b.y, b.id}, placed.back().where);
             school = school || is_research_building(*object);
             university = university || object->kind == "HOCHSCHULE";
         }
@@ -422,13 +551,14 @@ void live(Economy& economy, const World& world, const ObjectLookup& lookup, Step
                 const auto it = people.find(&cls);
                 population.push_back(it == people.end() ? 0.0 : it->second);
             }
-            const auto capacity = static_cast<std::int64_t>(knowledge_capacity(*world.classes, population, university));
+            const auto capacity = static_cast<std::int64_t>(knowledge_capacity(*world.classes, population, university, library));
             if (capacity > 0 || economy.study_seconds.contains(ci)) {
                 auto& progress = economy.study_seconds[ci];
                 progress = std::min(progress + 1, capacity * kKnowledgeSecondsPerPoint);
             }
-            for (auto& project : economy.projects) {
-                if (project.city != ci || project.seconds_left <= 0) continue;
+            for (const auto topic : kResearchTopics) {
+                auto& project = economy.research(topic);
+                if (project.city != ci || project.seconds_left <= 0 || (research_definition(topic).university && !university)) continue;
                 if (--project.seconds_left == 0) {
                     project.complete = true;
                     project.city = -1;
@@ -436,22 +566,22 @@ void live(Economy& economy, const World& world, const ObjectLookup& lookup, Step
                 }
             }
         }
-        // A building need: the share of the houses needing it that have such a building in their
-        // service area (houses without one: anywhere in the city).
+        // A building need is measured by the share of homes that can visit.
+        const auto* access = resident_access(economy, world, lookup, city.island);
         const auto reached = [&](const std::string& need) {
-            std::vector<Footprint> there;
+            std::vector<const PlacedBuilding*> there;
             for (const auto& p : placed) {
-                if (meets(need, p.object->kind)) there.push_back(p.where);
+                if (meets(need, p.object->kind)) there.push_back(&p);
             }
             int needing = 0, served = 0;
             for (const auto& h : houses) {
                 if (std::none_of(h.people->needs.begin(), h.people->needs.end(), [&](const Need& n) { return n.ware == need; })) continue;
                 ++needing;
-                const AnlageInfo* object = lookup(static_cast<std::uint16_t>(std::get<3>(h.key)));
-                const int reach = object ? object->reach : 0;
-                const auto area = house_area.find(h.key);
-                if (std::any_of(there.begin(), there.end(), [&](const Footprint& f) {
-                        return reach <= 0 || area == house_area.end() || in_reach(area->second, reach, f);
+                const auto& home = placed[house_sites.at(h.key)];
+                const int reach = home.object->reach;
+                if (std::ranges::any_of(there, [&](const PlacedBuilding* site) {
+                        return (reach <= 0 || in_reach(home.where, reach, site->where)) &&
+                               has_walk(access, *home.record, *site->record);
                     })) {
                     ++served;
                 }
@@ -461,7 +591,7 @@ void live(Economy& economy, const World& world, const ObjectLookup& lookup, Step
         std::map<std::string, double, std::less<>> served;
         NeedSupply met;
         if (retail) {
-            met = sell_to_residents(economy, world, lookup, ci, houses, placed, house_area, report);
+            met = sell_to_residents(economy, world, ci, houses, placed, house_sites, access, report);
         } else {
             // Older saves consume goods straight from city stock.
             std::map<int, double> demand;
@@ -528,7 +658,8 @@ void live(Economy& economy, const World& world, const ObjectLookup& lookup, Step
             const int mood = moods[h.people];
             const auto& growth = h.people->growth;
             const auto at = static_cast<std::size_t>(mood + 2);
-            if (at < growth.size()) count += growth[at] / 60;
+            const auto [island, x, y, id] = h.key;
+            if (at < growth.size() && !world.islands[static_cast<std::size_t>(island)].fires.contains({x, y})) count += growth[at] / 60;
             count = std::clamp(count, 0.0, static_cast<double>(h.people->max_inhabitants));
             if (!retail) {
                 economy.income += count * tax_rate(h.people->name) / 60;
@@ -651,18 +782,39 @@ std::optional<HouseholdStatus> household_status(const Economy& economy, const Wo
         status.missing_materials = rise_shortage(city, *rule, material_wares(world.ware_types));
     }
     status.supplied = true;
+    const auto* access = resident_access(economy, world, lookup, island);
     for (const auto& need : cls->needs) {
         const auto supply = city_supply(economy, ci, need.ware);
         status.supplied = status.supplied && meets_upgrade_need(supply);
         std::optional<bool> service;
-        if (ware_id(need.ware, world.ware_types) < 0) {
+        std::optional<ServiceAccess> walking;
+        const bool retail = ware_id(need.ware, world.ware_types) >= 0;
+        if (access) {
+            const bool shop = retail || need.ware == "WIRTSHAUS";
+            const int reach = shop ? std::max(1, object->reach) : object->reach;
+            walking = ServiceAccess::Missing;
+            for (const auto& b : buildings) {
+                if (!city.owns(b.x, b.y)) continue;
+                const auto* site = lookup(b.id);
+                if (!site || !(shop ? sells_ware(*site, need.ware) : meets(need.ware, site->kind))) continue;
+                if (reach > 0 && !in_reach(area, reach, footprint(*site, b.x, b.y, b.rotation))) {
+                    if (*walking == ServiceAccess::Missing) walking = ServiceAccess::OutOfRange;
+                    continue;
+                }
+                if (has_walk(access, *house, b)) {
+                    walking = ServiceAccess::Reachable;
+                    break;
+                }
+                walking = ServiceAccess::Blocked;
+            }
+        } else if (!retail) {
             service = std::ranges::any_of(buildings, [&](const IslandObject& b) {
                 const auto* site = lookup(b.id);
                 return site && meets(need.ware, site->kind) && city.owns(b.x, b.y) &&
                        (object->reach <= 0 || in_reach(area, object->reach, footprint(*site, b.x, b.y, b.rotation)));
             });
         }
-        status.needs.push_back({need.ware, need.force, supply, service});
+        status.needs.push_back({need.ware, need.force, supply, service, walking});
     }
     return status;
 }
@@ -679,9 +831,20 @@ CashFlow recent_cash_flow(const Economy& economy) {
     return total;
 }
 
-ResearchCost research_cost(ResearchTopic topic) {
-    if (topic == ResearchTopic::WeavingMill) return {20, 300, 60};
-    return {kStoneBridgeKnowledge, kStoneBridgeResearchGold, kStoneBridgeResearchSeconds};
+const char* research_name(ResearchTopic topic) { return research_definition(topic).name; }
+bool research_available(EconomyRules rules, ResearchTopic topic) { return rules >= research_definition(topic).since; }
+Action::Kind research_action(ResearchTopic topic) { return research_definition(topic).action; }
+std::string_view research_command(ResearchTopic topic) { return research_definition(topic).command; }
+ResearchCost research_cost(ResearchTopic topic) { return research_definition(topic).cost; }
+
+std::optional<ResearchTopic> research_topic(Action::Kind action) {
+    const auto it = std::ranges::find(kResearchTopics, action, research_action);
+    return it == kResearchTopics.end() ? std::nullopt : std::optional{*it};
+}
+
+std::optional<ResearchTopic> research_topic(std::string_view command) {
+    const auto it = std::ranges::find(kResearchTopics, command, research_command);
+    return it == kResearchTopics.end() ? std::nullopt : std::optional{*it};
 }
 
 ResearchStatus research_status(const Economy& economy, const World& world, const ObjectLookup& lookup, int city, ResearchTopic topic) {
@@ -703,14 +866,21 @@ ResearchStatus research_status(const Economy& economy, const World& world, const
     if (!school) return status;
     std::vector<double> population;
     for (const auto& cls : city_people(economy, world, lookup, city)) population.push_back(cls.inhabitants);
-    status.capacity = knowledge_capacity(*world.classes, population, university);
+    const bool library = economy.economy_rules >= EconomyRules::CivicResearch && has_library(world, lookup);
+    status.capacity = knowledge_capacity(*world.classes, population, university, library);
+    status.library_bonus = library && status.capacity > 0;
+    const auto& definition = research_definition(topic);
+    status.needs_university = definition.university && !university;
+    if (definition.prerequisite && !economy.research(*definition.prerequisite).complete) {
+        status.missing_prerequisite = definition.prerequisite;
+    }
     if (const auto it = economy.study_seconds.find(city); it != economy.study_seconds.end()) {
         status.knowledge = std::min(status.capacity, static_cast<int>(it->second / kKnowledgeSecondsPerPoint));
     }
     const auto cost = research_cost(topic);
-    const bool available = topic != ResearchTopic::WeavingMill || economy.economy_rules >= EconomyRules::ResearchUnlocks;
-    status.can_start = available && !economy.research(topic).complete &&
+    status.can_start = research_available(economy.economy_rules, topic) && !economy.research(topic).complete &&
                        std::ranges::none_of(economy.projects, [](const auto& project) { return project.seconds_left > 0; }) &&
+                       !status.needs_university && !status.missing_prerequisite &&
                        status.knowledge >= cost.knowledge && player.money >= cost.gold;
     return status;
 }
@@ -724,9 +894,27 @@ bool start_research(Economy& economy, const World& world, const ObjectLookup& lo
     return true;
 }
 
-bool weaving_mill_locked(const World& world, std::uint32_t id) {
-    return id == 1005 && world.economy && world.economy->economy_rules >= EconomyRules::ResearchUnlocks &&
-           !world.economy->research(ResearchTopic::WeavingMill).complete;
+int irrigation_bonus(std::uint32_t id) {
+    if (id == 1341) return 20;
+    if (id == 1342) return 40;
+    return 0;
+}
+
+std::optional<ResearchTopic> missing_research(const World& world, std::uint32_t id) {
+    if (!world.economy) return std::nullopt;
+    ResearchTopic topic;
+    switch (id) {
+    case 1005: topic = ResearchTopic::WeavingMill; break;
+    case 1341: topic = ResearchTopic::Well; break;
+    case 1342: topic = ResearchTopic::DeepWell; break;
+    case 1350: topic = ResearchTopic::FireBrigade; break;
+    case 1378: topic = ResearchTopic::Library; break;
+    case 1216:
+    case 1217: topic = ResearchTopic::LargeOreMine; break;
+    default: return std::nullopt;
+    }
+    if (research_available(world.economy->economy_rules, topic) && !world.economy->research(topic).complete) return topic;
+    return std::nullopt;
 }
 
 ProductionWares production_wares(const AnlageInfo& object, const std::vector<std::string>& ware_types) {
@@ -755,20 +943,16 @@ std::array<ProductionWares, 2> production_lines(const AnlageInfo& object, const 
 
 namespace {
 
-struct TransportTile {
-    int directions;
-    int height;
-    int component = 0;
-};
-
-using RoadComponents = std::map<std::pair<int, int>, TransportTile>;
-constexpr std::pair<int, int> kRoadDirections[] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
+using detail::RoadComponents;
+using detail::transport_tiles;
+using detail::visit_road_neighbours;
 
 struct HarvestSource {
     const AnlageInfo* growing;
     int tons_per_cycle;
     std::vector<IslandObject*> records;
     bool mature = true;
+    int fertility = 100;
 };
 
 struct Workplace {
@@ -791,28 +975,8 @@ struct Workplace {
     double production_seconds() const { return secondary ? info->secondary_production_seconds : info->production_seconds; }
 };
 
-template <typename Tiles, typename Iterator, typename Visit>
-void visit_road_neighbours(Tiles& tiles, Iterator tile, const Visit& visit) {
-    const auto [x, y] = tile->first;
-    for (int direction = 0; direction < 4; ++direction) {
-        if (!(tile->second.directions & (1 << direction))) continue;
-        const auto [dx, dy] = kRoadDirections[direction];
-        const auto next = tiles.find({x + dx, y + dy});
-        if (next != tiles.end() && (next->second.directions & (1 << ((direction + 2) % 4)))) visit(next);
-    }
-}
-
 RoadComponents road_components(const Island& island, const ObjectLookup& lookup) {
-    RoadComponents tiles;
-    for (const auto& b : island.buildings) {
-        const auto* info = lookup(b.id);
-        if (!info) continue;
-        if (is_road(*info)) tiles.try_emplace({b.x, b.y}, TransportTile{0b1111, b.height});
-        if (info->kind == "BRUECKE") {
-            // Bridge pieces run along x at rotations 0 and 2, and along y at rotations 1 and 3.
-            tiles.try_emplace({b.x, b.y}, TransportTile{b.rotation & 1 ? 0b1010 : 0b0101, b.height});
-        }
-    }
+    auto tiles = transport_tiles(island, lookup);
     std::vector<RoadComponents::iterator> pending;
     int component = 0;
     for (auto it = tiles.begin(); it != tiles.end(); ++it) {
@@ -832,13 +996,21 @@ RoadComponents road_components(const Island& island, const ObjectLookup& lookup)
     return tiles;
 }
 
-std::vector<RoadComponents::const_iterator> adjoining_roads(const RoadComponents& roads, const Footprint& area) {
+std::vector<RoadComponents::const_iterator> adjoining_roads(const RoadComponents& roads, const Workplace& work, bool entrances) {
+    const auto& area = work.area;
     std::vector<RoadComponents::const_iterator> result;
     const auto add = [&](int x, int y, int toward_building) {
         const auto tile = roads.find({x, y});
         if (tile == roads.end() || !(tile->second.directions & toward_building)) return;
         result.push_back(tile);
     };
+    if (entrances && !work.info->exits.empty()) {
+        for (const auto& raw : work.info->exits) {
+            const auto exit = turn_exit(*work.info, raw, work.building->rotation);
+            add(area.x + exit.x + exit.dx, area.y + exit.y + exit.dy, exit.inward_mask());
+        }
+        return result;
+    }
     for (int x = area.x; x < area.x + area.width; ++x) {
         add(x, area.y - 1, 0b0010);
         add(x, area.y + area.height, 0b1000);
@@ -909,7 +1081,7 @@ bool grow_plants(Island& island, const ObjectLookup& lookup, bool harvest_cycles
 }
 
 void find_natural_inputs(Island& island, const ObjectLookup& lookup, std::vector<Workplace>& workplaces,
-                         bool crop_growth, std::deque<HarvestSource>* harvest) {
+                         bool crop_growth, std::deque<HarvestSource>* harvest, bool irrigation) {
     std::map<std::string_view, std::vector<Workplace*>> by_input;
     for (auto& work : workplaces) {
         if (work.wares.product < 0) continue;
@@ -921,6 +1093,21 @@ void find_natural_inputs(Island& island, const ObjectLookup& lookup, std::vector
         by_input[work.raw()].push_back(&work);
     }
     if (by_input.empty()) return;
+    struct Well {
+        Footprint area;
+        int reach;
+        int bonus;
+    };
+    std::vector<Well> wells;
+    if (irrigation && !island.fertility.empty()) {
+        for (const auto& building : island.buildings) {
+            const int bonus = irrigation_bonus(building.id);
+            if (bonus == 0) continue;
+            if (const auto* info = lookup(building.id)) {
+                wells.push_back({footprint(*info, building.x, building.y, building.rotation), info->reach, bonus});
+            }
+        }
+    }
     std::map<std::tuple<int, int, int>, HarvestSource*> seen;
     const auto use_resource = [&](IslandObject& object) {
         const auto* resource = lookup(object.id);
@@ -948,7 +1135,16 @@ void find_natural_inputs(Island& island, const ObjectLookup& lookup, std::vector
                 const auto* mature = tree ? mature_tree(candidate, lookup) : mature_crop(candidate, lookup);
                 const auto* growing = mature == resource && candidate->production_seconds > 0 ? candidate : nullptr;
                 const int tons = tree || resource->ware == "ZUCKERROHR" ? 1 : 3;
-                source = &harvest->emplace_back(HarvestSource{growing, tons, {&object}});
+                int fertility = irrigation && !tree ? island.fertility_at(object.x, object.y) : 100;
+                if (fertility < 100) {
+                    int bonus = 0;
+                    for (const auto& well : wells) {
+                        if (well.bonus > bonus && work->city->owns(well.area.x, well.area.y) &&
+                            in_reach(well.area, well.reach, object.x, object.y)) bonus = well.bonus;
+                    }
+                    fertility = std::min(100, fertility + bonus);
+                }
+                source = &harvest->emplace_back(HarvestSource{growing, tons, {&object}, true, fertility});
             }
             if (source) work->harvest_sources.push_back(source);
             else ++work->resources;
@@ -1074,26 +1270,32 @@ bool run_workplace(Economy& economy, int island, Workplace& work, const CitySupp
         };
         const bool forestry = economy.economy_rules >= EconomyRules::HarvestCycles && object.raw == "BAUM";
         HarvestSource* harvest = nullptr;
-        int mature = 0;
+        int mature = 0, fertile_points = 0;
         for (auto* field : work.harvest_sources) {
-            if (!field->mature) continue;
+            if (!field->mature || field->fertility == 0) continue;
             if (!harvest) harvest = field;
-            if (++mature >= work.full_yield && !forestry) break;
+            ++mature;
+            fertile_points += field->fertility;
+            if (fertile_points >= 100 * work.full_yield && !forestry) break;
         }
+        const int points = std::min(100 * work.resources + fertile_points, 100 * work.full_yield);
         work.resources = std::min(work.resources + mature, work.full_yield);
-        const bool has_input = work.resources > 0 && (wares.input < 0 || source || can_use_stock());
+        const bool has_input = points > 0 && (wares.input < 0 || source || can_use_stock());
         auto& b = *work.building;
         b.production_state[work.secondary ? 1 : 0] = has_input ? ProductionState::Working : ProductionState::Waiting;
         if (work.full_yield > 1) {
             auto& percent = pasture_needed(work) > 0 ? b.pasture_yield_percent : b.crop_yield_percent;
-            percent = 100 * work.resources / work.full_yield;
+            percent = points / work.full_yield;
         }
         if (forestry) b.ready_trees = mature;
         const std::size_t line = work.secondary ? 1 : 0;
         auto& done = economy.economy_rules >= EconomyRules::ProductionControls ? b.production_progress[line] :
             economy.progress[{island, b.x, b.y, b.id}][line];
         const double needed = work.production_seconds();
-        if (work.resources > 0 && done < needed) done += work.effort * work.resources / work.full_yield;
+        if (points > 0 && done < needed) {
+            if (points == 100 * work.resources) done += work.effort * work.resources / work.full_yield;
+            else done += work.effort * points / (100 * work.full_yield);
+        }
         const double rounding = work.full_yield > 1 ? 1e-9 : 0;
         if (done + rounding >= needed) {
             if (has_input) {
@@ -1263,106 +1465,18 @@ void collect_with_carts(Economy& economy, int island, const RoadComponents& road
     }
 }
 
-using WalkTile = std::pair<int, int>;
+using detail::WalkTile;
+using detail::FootGround;
+using detail::foot_ground;
+using detail::foot_access;
+using detail::find_foot_route;
 
-struct TavernGround {
-    const Island& island;
-    const RoadComponents& roads;
-    std::vector<bool> blocked;
-
-    std::size_t index(WalkTile tile) const {
-        return static_cast<std::size_t>(tile.second) * static_cast<std::size_t>(island.width) +
-               static_cast<std::size_t>(tile.first);
-    }
-
-    bool walkable(WalkTile tile) const {
-        const auto [x, y] = tile;
-        if (x < 0 || x >= island.width || y < 0 || y >= island.height) return false;
-        const auto at = index(tile);
-        return at < blocked.size() && !blocked[at] &&
-               (island.heights[at] >= BridgeSpan::deck_height || roads.contains(tile));
-    }
-
-    bool can_step(WalkTile from, WalkTile to, std::size_t direction) const {
-        if (!walkable(to)) return false;
-        const auto a = roads.find(from), b = roads.find(to);
-        return (a == roads.end() || (a->second.directions & (1 << direction))) &&
-               (b == roads.end() || (b->second.directions & (1 << ((direction + 2) % 4))));
-    }
-
-    bool can_step(WalkTile from, WalkTile to) const {
-        const WalkTile delta{to.first - from.first, to.second - from.second};
-        const auto direction = std::ranges::find(kRoadDirections, delta);
-        return direction != std::end(kRoadDirections) &&
-               can_step(from, to, static_cast<std::size_t>(direction - std::begin(kRoadDirections)));
-    }
-};
-
-TavernGround tavern_ground(const Island& island, const RoadComponents& roads, const ObjectLookup& lookup) {
-    TavernGround ground{island, roads, std::vector<bool>(island.heights.size())};
-    for (const auto& b : island.buildings) {
-        const auto* info = lookup(b.id);
-        if (!info || roads.contains({b.x, b.y}) || info->kind.starts_with("ROHST") || info->kind == "ZIERDE") continue;
-        const auto area = footprint(*info, b.x, b.y, b.rotation);
-        for (int y = std::max(0, area.y); y < std::min(island.height, area.y + area.height); ++y) {
-            for (int x = std::max(0, area.x); x < std::min(island.width, area.x + area.width); ++x) {
-                const auto at = ground.index({x, y});
-                if (at < ground.blocked.size()) ground.blocked[at] = true;
-            }
-        }
-    }
-    return ground;
+std::vector<WalkTile> workplace_access(const FootGround& ground, const Workplace& work, bool entrances) {
+    return foot_access(ground, work.area, entrances ? work.info : nullptr, work.building->rotation);
 }
 
-std::vector<WalkTile> foot_access(const TavernGround& ground, const Footprint& area) {
-    std::vector<WalkTile> access;
-    const auto add = [&](WalkTile tile) {
-        if (ground.walkable(tile)) access.push_back(tile);
-    };
-    for (int x = area.x; x < area.x + area.width; ++x) {
-        add({x, area.y - 1});
-        add({x, area.y + area.height});
-    }
-    for (int y = area.y; y < area.y + area.height; ++y) {
-        add({area.x - 1, y});
-        add({area.x + area.width, y});
-    }
-    return access;
-}
-
-template <typename Priority>
-std::vector<WalkTile> find_foot_route(const TavernGround& ground, const Footprint& start, const Priority& priority) {
-    auto queue = foot_access(ground, start);
-    std::map<WalkTile, WalkTile> parent;
-    for (const auto tile : queue) parent.emplace(tile, tile);
-    std::optional<WalkTile> destination;
-    int best = 0;
-    for (std::size_t i = 0; i < queue.size(); ++i) {
-        const auto current = queue[i];
-        const int score = priority(current);
-        if (score > best) {
-            destination = current;
-            best = score;
-            if (best == 2) break;
-        }
-        for (std::size_t d = 0; d < std::size(kRoadDirections); ++d) {
-            const auto [dx, dy] = kRoadDirections[d];
-            const WalkTile next{current.first + dx, current.second + dy};
-            if (ground.can_step(current, next, d) && parent.emplace(next, current).second) queue.push_back(next);
-        }
-    }
-    if (!destination) return {};
-    std::vector<WalkTile> route;
-    for (auto at = *destination;; at = parent.at(at)) {
-        route.push_back(at);
-        if (parent.at(at) == at) break;
-    }
-    std::ranges::reverse(route);
-    return route;
-}
-
-TavernDelivery plan_tavern_delivery(const TavernGround& ground, const Workplace& tavern,
-                                    const std::map<CollectionSite, const Workplace*>& sources, int city_stock) {
+TavernDelivery plan_tavern_delivery(const FootGround& ground, const Workplace& tavern,
+                                    const std::map<CollectionSite, const Workplace*>& sources, int city_stock, bool entrances) {
     struct Stop {
         CollectionSite source;
         bool producer;
@@ -1374,7 +1488,7 @@ TavernDelivery plan_tavern_delivery(const TavernGround& ground, const Workplace&
         const bool producer = source->wares.product >= 0;
         const int stock = producer ? source->stock() : city_stock;
         if (stock <= 0 || !in_reach(tavern.area, reach, source->area)) continue;
-        for (const auto tile : foot_access(ground, source->area)) {
+        for (const auto tile : workplace_access(ground, *source, entrances)) {
             const auto [it, added] = stops.try_emplace(tile, Stop{site, producer});
             if (!added && producer && !it->second.producer) it->second = {site, true};
             has_producer = has_producer || producer;
@@ -1383,7 +1497,7 @@ TavernDelivery plan_tavern_delivery(const TavernGround& ground, const Workplace&
     if (stops.empty()) return {};
 
     TavernDelivery delivery;
-    delivery.route = find_foot_route(ground, tavern.area, [&](WalkTile tile) {
+    delivery.route = find_foot_route(ground, workplace_access(ground, tavern, entrances), [&](WalkTile tile) {
         const auto stop = stops.find(tile);
         if (stop == stops.end()) return 0;
         return stop->second.producer || !has_producer ? 2 : 1;
@@ -1394,8 +1508,9 @@ TavernDelivery plan_tavern_delivery(const TavernGround& ground, const Workplace&
 
 constexpr int kTavernPorterCapacity = 2;
 
-void supply_taverns(Economy& economy, int island, const TavernGround& ground, const CitySupply& supply,
+void supply_taverns(Economy& economy, int island, const FootGround& ground, const CitySupply& supply,
                     int alcohol, int& city_stock, std::set<HouseKey>& active_taverns) {
+    const bool entrances = economy.economy_rules >= EconomyRules::BuildingEntrances;
     std::map<CollectionSite, const Workplace*> sources;
     const auto add = [&](const Workplace* source) {
         const auto& b = *source->building;
@@ -1424,7 +1539,7 @@ void supply_taverns(Economy& economy, int island, const TavernGround& ground, co
                         delivery.returning = true;
                     } else {
                         const auto current = delivery.route[delivery.position];
-                        auto detour = find_foot_route(ground, tavern->area, [&](WalkTile tile) {
+                        auto detour = find_foot_route(ground, workplace_access(ground, *tavern, entrances), [&](WalkTile tile) {
                             return tile == current ? 2 : 0;
                         });
                         delivery.waiting = detour.empty();
@@ -1452,7 +1567,7 @@ void supply_taverns(Economy& economy, int island, const TavernGround& ground, co
             continue;
         }
         if (b.local_stock > kTavernPorterCapacity) continue;
-        auto delivery = plan_tavern_delivery(ground, *tavern, sources, city_stock);
+        auto delivery = plan_tavern_delivery(ground, *tavern, sources, city_stock, entrances);
         if (!delivery.route.empty()) economy.tavern_deliveries.emplace(key, std::move(delivery));
     }
 }
@@ -1465,6 +1580,7 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
     const int human = human_player(world.players);
     if (human < 0) return report;
     auto& player = world.players[static_cast<std::size_t>(human)];
+    if (economy.economy_rules >= EconomyRules::CityFires) detail::step_fires(economy, world, lookup, player.number, report);
     const bool timed_collection = economy.economy_rules >= EconomyRules::TimedCollection;
     const bool crop_growth = economy.economy_rules >= EconomyRules::CropGrowthAndTaverns;
     const bool tavern_deliveries = economy.economy_rules >= EconomyRules::TavernDeliveries;
@@ -1525,7 +1641,8 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
         if (market_range) {
             std::deque<HarvestSource> sources;
             if (economy.economy_rules >= EconomyRules::NaturalResources) {
-                find_natural_inputs(island, lookup, workplaces, crop_growth, harvest_cycles ? &sources : nullptr);
+                find_natural_inputs(island, lookup, workplaces, crop_growth, harvest_cycles ? &sources : nullptr,
+                                    economy.economy_rules >= EconomyRules::CivicResearch);
             }
             if (pastures) find_pastures(island, lookup, workplaces);
             const bool needs_road = economy.economy_rules >= EconomyRules::RoadCollection;
@@ -1534,7 +1651,9 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
             for (auto& work : workplaces) {
                 auto& city_supply = supply[work.city];
                 const bool market = work.info->kind == "KONTOR" || work.info->kind == "MARKT";
-                if (needs_road && (market || work.wares.product >= 0)) work.road_access = adjoining_roads(roads, work.area);
+                if (needs_road && (market || work.wares.product >= 0)) {
+                    work.road_access = adjoining_roads(roads, work, economy.economy_rules >= EconomyRules::BuildingEntrances);
+                }
                 if (market) city_supply.markets.push_back(&work);
                 if (alcohol >= 0 && work.info->kind == "WIRT") city_supply.taverns.push_back(&work);
                 if (work.wares.product >= 0) city_supply.producers[work.wares.product].push_back(&work);
@@ -1553,12 +1672,12 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
                 charge_upkeep(economy, *work.info, produces, working, report);
             }
             if (timed_collection) {
-                std::optional<TavernGround> ground;
+                std::optional<FootGround> ground;
                 for (auto* city : cities) {
                     const auto city_supply = supply.find(city);
                     if (city_supply != supply.end()) {
                         if (!city_supply->second.taverns.empty()) {
-                            if (!ground) ground.emplace(tavern_ground(island, roads, lookup));
+                            if (!ground) ground.emplace(foot_ground(island, roads, lookup));
                             auto& stock = city->stock;
                             if (stock.size() <= static_cast<std::size_t>(alcohol)) stock.resize(static_cast<std::size_t>(alcohol) + 1, 0);
                             supply_taverns(economy, static_cast<int>(i), *ground, city_supply->second, alcohol,

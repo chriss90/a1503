@@ -122,8 +122,9 @@ struct CashFlow {
     std::int64_t net() const { return operating() + trader_sales - trader_purchases; }
 };
 
-enum class ResearchTopic { StoneBridge, WeavingMill };
-inline constexpr std::array kResearchTopics{ResearchTopic::StoneBridge, ResearchTopic::WeavingMill};
+enum class ResearchTopic { StoneBridge, WeavingMill, LargeOreMine, Well, DeepWell, FireBrigade, Library };
+inline constexpr std::array kResearchTopics{ResearchTopic::StoneBridge, ResearchTopic::WeavingMill, ResearchTopic::LargeOreMine,
+                                             ResearchTopic::Well, ResearchTopic::DeepWell, ResearchTopic::FireBrigade, ResearchTopic::Library};
 
 struct ResearchProject {
     int city = -1;
@@ -136,6 +137,20 @@ struct ResearchCost {
     int gold;
     int seconds;
 };
+
+namespace detail {
+
+// Derived from island terrain and buildings. Never written to a save.
+struct ResidentAccess {
+    using BuildingKey = std::tuple<int, int, std::uint16_t, int>;
+    int width = 0;
+    int height = 0;
+    std::vector<std::uint8_t> terrain;
+    std::vector<BuildingKey> buildings;
+    std::map<BuildingKey, std::vector<int>> door_components;
+};
+
+}  // namespace detail
 
 struct Economy {
     std::int64_t seconds = 0;  // game time
@@ -164,6 +179,7 @@ struct Economy {
     const ResearchProject& research(ResearchTopic topic) const { return projects[static_cast<std::size_t>(topic)]; }
     ResearchProject& research(ResearchTopic topic) { return projects[static_cast<std::size_t>(topic)]; }
     std::array<CashFlow, 60> cash_by_second{};
+    mutable std::map<int, detail::ResidentAccess> resident_access;  // by island, also read while paused
 };
 
 bool is_research_building(const AnlageInfo& object);
@@ -171,11 +187,26 @@ struct ResearchStatus {
     int knowledge = 0;
     int capacity = 0;
     bool can_start = false;
+    bool library_bonus = false;
+    bool needs_university = false;
+    std::optional<ResearchTopic> missing_prerequisite;
 };
+const char* research_name(ResearchTopic topic);
+bool research_available(EconomyRules rules, ResearchTopic topic);
+Action::Kind research_action(ResearchTopic topic);
+std::string_view research_command(ResearchTopic topic);
+std::optional<ResearchTopic> research_topic(Action::Kind action);
+std::optional<ResearchTopic> research_topic(std::string_view command);
 ResearchCost research_cost(ResearchTopic topic);
 ResearchStatus research_status(const Economy& economy, const World& world, const ObjectLookup& lookup, int city, ResearchTopic topic);
 bool start_research(Economy& economy, const World& world, const ObjectLookup& lookup, int city, ResearchTopic topic);
-bool weaving_mill_locked(const World& world, std::uint32_t id);
+std::optional<ResearchTopic> missing_research(const World& world, std::uint32_t id);
+int irrigation_bonus(std::uint32_t id);
+
+constexpr int kFireInterval = 600; // game seconds between checks for a new fire
+constexpr int kFireSpreadAge = 20;
+constexpr int kFireBurnAge = 65;
+constexpr int kFireCrewEffort = 6;
 
 constexpr int kTraderEvery = 300;   // seconds of game time
 constexpr int kTraderBuysAtMost = 30;  // tons of a ware per visit
@@ -197,6 +228,9 @@ struct StepReport {
     int arrived = 0;   // ships that reached the end of their route
     bool trade_departed = false;
     bool research_finished = false;
+    int fires_started = 0;
+    int fires_extinguished = 0;
+    int houses_burned = 0;
     std::vector<int> plant_islands_changed;  // islands with a harvest or a different growth stage
     double taxes_per_minute = 0;   // at this second's rate (gold)
     double upkeep_per_minute = 0;
@@ -214,11 +248,14 @@ struct ClassPeople {
 };
 std::vector<ClassPeople> city_people(const Economy& economy, const World& world, const ObjectLookup& lookup, int city);
 
+enum class ServiceAccess { Missing, OutOfRange, Blocked, Reachable };
+
 struct HouseholdNeed {
     std::string name;
     bool daily = false;
     std::optional<double> city_supply;
-    std::optional<bool> local_service;
+    std::optional<bool> local_service;  // range indicator in older saves
+    std::optional<ServiceAccess> walking_access;
 };
 
 struct HouseholdStatus {

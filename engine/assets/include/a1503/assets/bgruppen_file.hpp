@@ -51,6 +51,7 @@ struct BuildingLevel {
 struct BGruppen {
     std::map<std::string, int, std::less<>> prices;  // by ware name
     std::map<std::string, std::array<int, 6>, std::less<>> retail_bonuses;  // by ware and island climate
+    std::map<std::string, std::array<int, 3>, std::less<>> retail_price_levels;  // raw PreisLevel values
     std::vector<PeopleClass> classes;
     std::map<std::string, BuildingLevel, std::less<>> levels;  // by INFRAMIN name
     std::map<std::string, int, std::less<>> knowledge_caps;    // by population level

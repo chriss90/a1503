@@ -67,6 +67,9 @@ private:
     void draw_city_names(float ui, float lift);
     void build_borders();
     void draw_borders(float ui, float lift);
+    bool placing_ore_mine() const;
+    std::string draw_mining_survey(float ui, float lift, bool placement);
+    std::string draw_building_access(float ui, float lift);
     void draw_city_panel(float ui, float top);
     // The game's screen frame around the map (key U): bars, world map, the city in the side bar.
     bool hud_active() const { return hud_on_ && hud_.loaded(); }
@@ -113,6 +116,8 @@ private:
     bool click_production_controls(float x, float y);
     SDL_FRect production_button(int line) const;
     void draw_paused_production(float lift);
+    void draw_fire_incidents(float lift);
+    void focus_fire();
     // The building whose fields hold the ground under (sx, sy) in map coordinates.
     struct SelectedBuilding {
         int island = -1;
@@ -180,7 +185,10 @@ private:
     void draw_side_tabs();
     void draw_player_page();
     int selected_research_city() const;
-    SDL_FRect research_button(assets::ResearchTopic topic) const;
+    int research_page_ = 0;
+    int research_page_count() const;
+    SDL_FRect research_button(int row) const;
+    SDL_FRect research_arrow(int direction) const;
     void draw_research(int city);
     bool click_research(float x, float y);
     SDL_FRect warehouse_upgrade_button() const;
@@ -233,6 +241,7 @@ private:
     void draw_build_panel();
     void draw_build_ghost(float lift);
     void update_hover(float mx, float my);
+    std::uint16_t menu_build_id(const assets::BuildButton& button) const;
     void select_build_button(int tab, int button);
     void place_hovered();
     void update_road_drag(float x, float y);
@@ -423,6 +432,8 @@ private:
     std::vector<Border> borders_;
     std::size_t borders_cities_ = 0;  // how many cities borders_ was made for
     bool borders_on_ = true;
+    bool mining_survey_on_ = false;
+    bool entrance_overlay_ = false;
     int selected_city_ = -1;
     float press_x_ = 0;  // where the mouse button went down: a click selects a city
     float press_y_ = 0;

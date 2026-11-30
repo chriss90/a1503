@@ -179,6 +179,9 @@ const char* refusal_text(Refusal refusal) {
     case Refusal::Rocks: return "rocks in the way";
     case Refusal::NotYet: return "stone bridges require research";
     case Refusal::WeavingResearch: return "weaving mills require research";
+    case Refusal::MiningResearch: return "large ore mines require research";
+    case Refusal::MiningSite: return "requires a marked mountain site";
+    case Refusal::CivicResearch: return "requires research";
     case Refusal::Shore: return "needs the shore: land behind, sea in front";
     case Refusal::NotABuilding: return "cannot be built";
     case Refusal::NotYourLand: return "not in a city of yours";
@@ -260,10 +263,8 @@ Refusal check_shore(const Island& island, const Footprint& f, int rotation) {
     return land_behind ? Refusal::None : Refusal::Shore;
 }
 
-}  // namespace
-
-PlacementCheck check_placement(const Island& island, const ObjectLookup& lookup, const AnlageInfo& object, int x,
-                               int y, int rotation, std::size_t ignore) {
+PlacementCheck check_terrain_placement(const Island& island, const ObjectLookup& lookup, const AnlageInfo& object,
+                                       int x, int y, int rotation, std::size_t ignore, bool mountain) {
     PlacementCheck check;
     if (object.infra_min.empty()) {
         check.refusal = Refusal::NotABuilding;
@@ -290,6 +291,7 @@ PlacementCheck check_placement(const Island& island, const ObjectLookup& lookup,
         }
     } else {
         const int level = island.height_at(f.x, f.y);
+        int lowest = level;
         for (int fy = f.y; fy < f.y + f.height; ++fy) {
             for (int fx = f.x; fx < f.x + f.width; ++fx) {
                 const int h = island.height_at(fx, fy);
@@ -297,17 +299,23 @@ PlacementCheck check_placement(const Island& island, const ObjectLookup& lookup,
                     check.refusal = Refusal::Water;
                     return check;
                 }
-                if (h != level) {
+                lowest = std::min(lowest, h);
+                if (!mountain && h != level) {
                     check.refusal = Refusal::NotLevel;
                     return check;
                 }
             }
         }
+        if (mountain) check.mine_base_height = lowest;
     }
     // Other buildings and roads.
     for (std::size_t i = 0; i < island.buildings.size(); ++i) {
         if (i == ignore) continue;
         const auto& b = island.buildings[i];
+        if (mountain && ignore < island.buildings.size()) {
+            const auto& previous = island.buildings[ignore];
+            if (b.id == previous.id && b.x == previous.x && b.y == previous.y && b.rotation == previous.rotation) continue;
+        }
         const AnlageInfo* other = lookup(b.id);
         if (!other) continue;
         const Footprint g = footprint(*other, b.x, b.y, b.rotation);
@@ -324,6 +332,7 @@ PlacementCheck check_placement(const Island& island, const ObjectLookup& lookup,
         if (!other) continue;
         const Footprint g = footprint(*other, o.x, o.y, o.rotation);
         if (!(f.x < g.x + g.width && g.x < f.x + f.width && f.y < g.y + g.height && g.y < f.y + f.height)) continue;
+        if (mountain && (other->kind == "FELSEN" || other->kind == "KLIPPE" || other->kind == "STEIN")) continue;
         if (is_plant(*other) || other->sprites[0].empty()) {
             check.cleared.push_back(i);
         } else {
@@ -333,6 +342,37 @@ PlacementCheck check_placement(const Island& island, const ObjectLookup& lookup,
             return check;
         }
     }
+    return check;
+}
+
+}  // namespace
+
+PlacementCheck check_placement(const Island& island, const ObjectLookup& lookup, const AnlageInfo& object, int x,
+                               int y, int rotation, std::size_t ignore) {
+    return check_terrain_placement(island, lookup, object, x, y, rotation, ignore, false);
+}
+
+std::uint16_t ore_mine_upgrade(std::uint32_t id) {
+    if (id == 1205) return 1216;
+    if (id == 1210) return 1217;
+    return 0;
+}
+
+bool is_ore_mine(std::uint32_t id) {
+    return ore_mine_upgrade(id) != 0 || id == 1216 || id == 1217;
+}
+
+PlacementCheck check_ore_mine_placement(const Island& island, const ObjectLookup& lookup, const AnlageInfo& object,
+                                       int x, int y, int rotation, std::optional<std::size_t> upgrade) {
+    if (!upgrade && (island.climate == 0 || std::ranges::none_of(island.mining_sites, [&](const MiningSite& site) {
+            return site.x == x && site.y == y && site.rotation == (rotation & 3);
+        }))) {
+        PlacementCheck check;
+        check.refusal = Refusal::MiningSite;
+        return check;
+    }
+    auto check = check_terrain_placement(island, lookup, object, x, y, rotation, upgrade.value_or(island.buildings.size()), true);
+    if (check.ok()) check.replaced_building = upgrade;
     return check;
 }
 
@@ -352,8 +392,18 @@ void clear_plants(Island& island, const PlacementCheck& check) {
 
 void place_building(Island& island, std::uint16_t id, int x, int y, int rotation, const PlacementCheck& check) {
     const bool pier = check.pier_rotation >= 0;
-    island.buildings.push_back({id, pier ? check.pier_rotation : rotation & 3, 0,
-                                pier ? kLandHeight : island.height_at(x, y), x, y});
+    if (check.replaced_building) {
+        const auto old = island.buildings[*check.replaced_building];
+        for (auto& building : island.buildings) {
+            if (building.id != old.id || building.x != old.x || building.y != old.y || building.rotation != old.rotation) continue;
+            building.id = id;
+            building.production_progress = {};
+            building.production_state = {};
+        }
+    } else {
+        const int height = pier ? kLandHeight : check.mine_base_height >= 0 ? check.mine_base_height : island.height_at(x, y);
+        island.buildings.push_back({id, pier ? check.pier_rotation : rotation & 3, 0, height, x, y});
+    }
     clear_plants(island, check);
 }
 
@@ -368,6 +418,22 @@ void place_bridge(Island& island, const std::vector<IslandObject>& segments, con
 // ---------------------------------------------------------------- roads
 
 bool is_road(const AnlageInfo& object) { return object.kind == "STRASSE"; }
+
+int transport_directions(const AnlageInfo& object, int rotation) {
+    if (is_road(object)) return 0b1111;
+    if (object.kind == "BRUECKE") return rotation & 1 ? 0b1010 : 0b0101;
+    return 0;
+}
+
+bool entrance_has_road(const Island& island, const ObjectLookup& lookup, int building_x, int building_y, BuildingExit exit) {
+    const int x = building_x + exit.x + exit.dx, y = building_y + exit.y + exit.dy;
+    const int toward_building = exit.inward_mask();
+    return std::ranges::any_of(island.buildings, [&](const auto& b) {
+        if (b.x != x || b.y != y) return false;
+        const auto* info = lookup(b.id);
+        return info && (transport_directions(*info, b.rotation) & toward_building);
+    });
+}
 
 bool RoadKind::contains(std::uint16_t id) const {
     return id && (id == end || id == curve || id == tee || id == cross ||

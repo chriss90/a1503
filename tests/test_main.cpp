@@ -2,6 +2,7 @@
 // Unit tests, and tests against the original data when A1503_DATA names the game folder.
 #include "camera.hpp"
 #include "game_folder.hpp"
+#include "a1503/assets/ambient.hpp"
 #include "a1503/assets/anlagen_file.hpp"
 #include "a1503/assets/bgruppen_file.hpp"
 #include "a1503/assets/chunk_file.hpp"
@@ -228,6 +229,138 @@ Buf block(std::uint16_t x, std::uint16_t y, std::uint8_t w, std::uint8_t h, cons
     return b;
 }
 
+void test_mining_data() {
+    const auto mini = [](std::string_view name, const Buf& body) {
+        Buf data(6, 0);
+        std::copy(name.begin(), name.end(), data.begin());
+        put_u16(data, static_cast<std::uint16_t>(body.size()));
+        return cat({data, body});
+    };
+    const auto occurrence = [&](std::uint16_t kind, float x, float y, float z) {
+        Buf data;
+        put_u16(data, 0x8000);
+        put_u16(data, kind);
+        for (float value : {x, y, z}) put_u32(data, std::bit_cast<std::uint32_t>(value));
+        put_u32(data, 2000);
+        put_u32(data, 0x40000020);
+        return mini("ENTRY2", data);
+    };
+    Buf head;
+    put_u32(head, 0);
+    put_u16(head, 512);
+    put_u16(head, 512);
+    put_u32(head, 1);
+    const auto sites = chunk("BERGWERK2", cat({
+        mini("ENTRY", {0x23, 0x51, 0x14, 3}), // x = 0x123, y = 0x145
+        mini("ENTRY", {0x23, 0x51, 0x14, 4}),
+        mini("ENTRY", {0x00, 0x02, 0x00, 0}),
+        mini("ENTRY", {0}),
+    }));
+    Buf whale;
+    put_u16(whale, 0xc000);
+    put_u16(whale, 389);
+    for (float value : {49.5f, 12.5f, 0.0f}) put_u32(whale, std::bit_cast<std::uint32_t>(value));
+    whale = cat({whale, mini("WHALE", {0, 0, 0xf8, 3, 69, 0, 0, 0, 2, 0xf6, 70, 0, 0, 0, 4, 5, 71, 0})});
+    auto invalid_whale = whale;
+    invalid_whale[22] = 19;
+    const auto occurrences = chunk("OCCUR", cat({
+        occurrence(389, 0, 0, 0),
+        mini("ENTRY2", invalid_whale),
+        mini("ENTRY2", whale),
+        occurrence(390, -0.5f, 0, 0),
+        occurrence(390, 1, 1, std::bit_cast<float>(0x7FC00000u)),
+        occurrence(390, 291.5f, 325.25f, 7.75f),
+        Buf{'E', 'N', 'T', 'R', 'Y', '2', 24, 0, 0}, // truncated optional record
+    }));
+    const auto island = parse_island(chunk("ANNO", chunk("INSEL5", cat({head, sites, occurrences}))));
+    CHECK(island.mining_sites.size() == 1 && island.mining_occurrences.size() == 1);
+    CHECK(island.whales.size() == 1);
+    if (island.whales.size() == 1) {
+        const auto& entry = island.whales.front();
+        CHECK(entry.x == 49.5f && entry.y == 12.5f);
+        CHECK(entry.offsets[0].dx == -8 && entry.offsets[0].dy == 3 && entry.offsets[0].reference == 69);
+        CHECK(entry.offsets[1].dx == 2 && entry.offsets[1].dy == -10 && entry.offsets[1].reference == 70);
+    }
+    if (island.mining_sites.size() == 1) {
+        const auto& site = island.mining_sites.front();
+        CHECK(site.x == 291 && site.y == 325 && site.rotation == 3);
+    }
+    if (island.mining_occurrences.size() == 1) {
+        const auto& deposit = island.mining_occurrences.front();
+        CHECK(deposit.x == 291.5f && deposit.y == 325.25f && deposit.z == 7.75f);
+        CHECK(deposit.header_flags == 0x8000 && deposit.raw_value == 2000 && deposit.raw_flags == 0x40000020);
+    }
+}
+
+void test_ambient_routes() {
+    AnlageInfo road;
+    road.kind = "STRASSE";
+    AnlageInfo bridge;
+    bridge.kind = "BRUECKE";
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        return id == 1 ? &road : id == 2 ? &bridge : nullptr;
+    };
+    Island island;
+    island.width = 16;
+    island.height = 12;
+    island.climate = 4;
+    island.heights.assign(192, 48);
+    for (int y = 0; y < island.height; ++y) {
+        for (int x = 9; x < island.width; ++x) island.heights[static_cast<std::size_t>(y * island.width + x)] = 16;
+    }
+    island.heights[2 * 16 + 2] = 16;
+    island.heights[2 * 16 + 3] = 16;
+    island.heights[7 * 16 + 10] = 48; // forces a detour for the whale
+    island.buildings = {{1, 0, 0, 48, 1, 2}, {2, 0, 0, 48, 2, 2}, {2, 0, 0, 56, 3, 2},
+                        {1, 0, 0, 48, 4, 2}, {1, 0, 0, 48, 2, 1}};
+    island.objects = {{3, 0, 0, 48, 5, 4}};
+    island.wildlife = {{5, 5}, {6, 6}};
+    island.whales = {{9.5f, 7.5f, {{{3, 0, 1}, {0, -1, 2}, {7, 10, 3}}}}};
+    City city;
+    city.island = 0;
+    city.territory = {{0, 0, ~0ull}};
+    const auto actors = plan_ambient(island, lookup, std::span<const City>(&city, 1), 0);
+    CHECK(actors.size() == 3);
+    if (actors.size() != 3) return;
+    CHECK(actors[0].route.size() == 4);
+    if (actors[0].route.size() == 4) {
+        for (int i = 0; i < 4; ++i) {
+            const auto& tile = actors[0].route[static_cast<std::size_t>(i)];
+            CHECK(tile.x == i + 1 && tile.y == 2);
+        }
+        CHECK(actors[0].route[2].height == 56);
+    }
+    CHECK(actors[1].figure == 1202 && actors[1].route.size() == 6);
+    for (const auto& tile : actors[1].route) CHECK(island.height_at(tile.x, tile.y) < 48);
+    CHECK(actors[2].figure == 531 && actors[2].route.size() >= 2);
+    for (const auto& tile : actors[2].route) {
+        CHECK((tile.x != 5 || tile.y != 4) && island.height_at(tile.x, tile.y) >= 48);
+    }
+    island.buildings.erase(island.buildings.begin() + 1);
+    const auto after_removal = plan_ambient(island, lookup, std::span<const City>(&city, 1), 0);
+    CHECK(after_removal.size() == 2);
+    CHECK(plan_ambient(island, lookup, {}, 0).size() == 2);
+    island.whales.front().offsets = {};
+    const auto centre_only = plan_ambient(island, lookup, {}, 0);
+    CHECK(centre_only.size() == 2 && centre_only.front().figure == 1202);
+    if (!centre_only.empty()) {
+        for (const auto& tile : centre_only.front().route) {
+            CHECK(island.height_at(tile.x, tile.y) < 48 && std::abs(tile.x - 9) <= 2 && std::abs(tile.y - 7) <= 2);
+        }
+    }
+
+    const AmbientActor sample{{{1, 1, 48}, {2, 1, 56}, {2, 2, 48}}, 501, 7, 500, 250, 0};
+    const auto first = ambient_pose(sample, 250);
+    const auto turn = ambient_pose(sample, 750);
+    const auto rest = ambient_pose(sample, 1100);
+    const auto back = ambient_pose(sample, 1500);
+    CHECK(first.x == 2.0f && first.y == 1.5f && first.height == 52 && first.dx == 1 && first.action == 4);
+    CHECK(turn.x == 2.5f && turn.y == 2.0f && turn.dy == 1);
+    CHECK(rest.x == 2.5f && rest.y == 2.5f && rest.action == 7);
+    CHECK(back.x == 2.5f && back.y == 2.0f && back.dy == -1);
+    CHECK(ambient_pose(sample, 2750).height == first.height);
+}
+
 void test_island() {
     // A 4x2 island in two 2x2 blocks, with junk after the chunks as in the original files.
     Buf head5;
@@ -240,6 +373,8 @@ void test_island() {
     info.resize(12, 0);
     const Buf markers{1, 0, 1, 0, 0, 0, 138, 0, 4, 0, 1, 0, 0, 0, 0, 0, 255};
     const Buf insel = cat({head5, chunk("INFO", info), chunk("HIRSCH", markers),
+                           chunk("FRUCHTBAR", {0, 1, 2, 3, 4, 5, 6, 10}),
+                           chunk("FRUCHTBAR", {0, 0, 0, 0, 0, 0, 0, 11}),
                            chunk("GFXID", block(0, 0, 2, 2, {0x0D00, 0x0D20, 0x0D04, 0x0D24}, true)),
                            chunk("GFXID", block(2, 0, 2, 2, {0x1701, 0x1702, 0x1703, 0x0024}, true)),
                            chunk("HEIGHT", block(0, 0, 2, 2, {1, 2, 3, 4}, false)),
@@ -251,6 +386,7 @@ void test_island() {
     CHECK(std::string(climate_name(island.climate)) == "Nord" && std::string(climate_name(9)) == "?");
     CHECK(island.gfx_at(1, 0) == 0x0D20 && island.gfx_at(0, 1) == 0x0D04 && island.gfx_at(3, 1) == 0x0024);
     CHECK(island.height_at(2, 0) == 5 && island.height_at(1, 1) == 4);
+    CHECK(island.fertility_at(2, 0) == 20 && island.fertility_at(0, 1) == 40 && island.fertility_at(3, 1) == 100);
     CHECK(island.wildlife.size() == 1 && island.wildlife[0].x == 1 && island.wildlife[0].y == 1 &&
           island.wildlife[0].third_word == 0 && island.wildlife[0].fourth_word == 138);
 
@@ -261,6 +397,7 @@ void test_island() {
     put_u32(head4, 0);
     const auto old = parse_island(chunk("ANNO", cat({chunk("INSEL4", head4), chunk("GFXID", block(0, 0, 2, 1, {7, 8}, true))})));
     CHECK(old.format == "INSEL4" && old.width == 2 && old.gfx_at(1, 0) == 8);
+    CHECK(old.fertility_at(1, 0) == 100);
 
     // A block outside the island is an error.
     const Buf outside = chunk("ANNO", chunk("INSEL5", cat({head5, chunk("GFXID", block(3, 0, 2, 2, {0, 0, 0, 0}, true))})));
@@ -737,12 +874,15 @@ void test_fonts() {
 
 void test_bgruppen() {
     const auto b = parse_bgruppen(
-        "[WAREN]\r\n  Id:\t\tEISENERZ\r\n  Preis:    15\r\n\r\n  Id: GOLD ; ore\r\n  Preis: 50\r\n"
+        "[WAREN]\r\n  Id:\t\tEISENERZ\r\n  Preis:    15\r\n  PreisLevel: 0, -5, 12 ; raw\r\n"
+        "\r\n  Id: GOLD ; ore\r\n  Preis: 50\r\n  PreisLevel: 0,bad,9\r\n"
         "[BGRUPPE]\r\n;=====\r\n  BGruppeNr:  PIONIER\r\n  Wohnmax:    8\r\n  Ware: NAHRUNG\r\n  Menge: 1.0\r\n"
         "  BGruppeNr: SIEDLER\r\n  Wohnmax: 15\r\n[BAUSTUFEN]\r\n  Stufe: INFRA_EVER, 0, 0\r\n");
     CHECK(b.prices.size() == 2 && b.prices.at("EISENERZ") == 15 && b.prices.at("GOLD") == 50);
     CHECK(b.classes.size() == 2 && b.find_class("SIEDLER") && b.find_class("SIEDLER")->max_inhabitants == 15);
     CHECK(!b.find_class("ADEL"));
+    CHECK(b.retail_price_levels.size() == 1);
+    CHECK(b.retail_price_levels.at("EISENERZ") == (std::array<int, 3>{0, -5, 12}));
 }
 
 
@@ -1307,6 +1447,363 @@ void test_stone_bridge_research() {
     CHECK(replay(weaving_world, lookup, mill_ids, {finish, build_mill}, &weaving) == 2);
     CHECK(weaving.research(weaving_topic).complete && !weaving.research(ResearchTopic::StoneBridge).complete);
 
+    add(1205, "BERGWERK", "Small ore mine");
+    add(1216, "BERGWERK", "Large ore mine");
+    add(1217, "BERGWERK", "Large ore mine");
+    auto mining_ids = ids;
+    mining_ids.insert(mining_ids.end(), {1205, 1216, 1217});
+    auto mine_islands = saved_islands;
+    auto mine_cities = saved_cities;
+    std::vector<Player> mine_players = players;
+    mine_players[0].money = 1000;
+    Economy mining;
+    const World mine_world{mine_islands, mine_cities, mine_players, wares, nullptr, nullptr, &classes, nullptr, &mining};
+    constexpr auto mine_topic = ResearchTopic::LargeOreMine;
+    mining.economy_rules = EconomyRules::ResearchUnlocks;
+    CHECK(check_build(mine_world, lookup, objects[1216], 0, 5, 5, 0).ok());
+    CHECK(!start_research(mining, mine_world, lookup, 0, mine_topic));
+    mining.economy_rules = EconomyRules::MiningResearch;
+    CHECK(check_build(mine_world, lookup, objects[1205], 0, 5, 5, 0).ok());
+    for (const auto id : {std::uint16_t{1216}, std::uint16_t{1217}}) {
+        CHECK(check_build(mine_world, lookup, objects[id], 0, 5, 5, 0).placement.refusal == Refusal::MiningResearch);
+    }
+    const Action mine_research{Action::Kind::ResearchLargeOreMine};
+    const Action mine_north{Action::Kind::Build, 1216, 0, 5, 5};
+    const Action mine_south{Action::Kind::Build, 1217, 0, 6, 5};
+    const std::vector<Action> with_mine{wait(50 * kKnowledgeSecondsPerPoint), mine_research, part};
+    const auto mine_save = format_savegame("test.sze", with_mine, mining.economy_rules);
+    const auto mine_actions = parse_savegame(mine_save, scenario, &restored_rules);
+    CHECK(mine_save.starts_with("a1503-save 13\n") && restored_rules == mining.economy_rules && mine_actions == with_mine);
+    CHECK(throws<FormatError>([&] {
+        parse_savegame("a1503-save 12\nscenario test.sze\nresearch_large_ore_mine 0\n", scenario);
+    }));
+    CHECK(replay(mine_world, lookup, mining_ids, {mine_north}, &mining) == 0);
+    CHECK(replay(mine_world, lookup, mining_ids, mine_actions, &mining) == mine_actions.size());
+    CHECK(mining.research(mine_topic).seconds_left == 35 && mine_players[0].money == 500);
+    CHECK(research_status(mining, mine_world, lookup, 0, mine_topic).knowledge == 10);
+    CHECK(replay(mine_world, lookup, mining_ids, {finish, mine_north, mine_south}, &mining) == 3);
+    CHECK(mining.research(mine_topic).complete && !mining.research(weaving_topic).complete);
+}
+
+void test_civic_research() {
+    const auto classes = parse_bgruppen(
+        "[BGRUPPE]\nBGruppeNr: BUERGER\nWohnmax: 200\n[BAUSTUFEN]\n"
+        "Stufe: INFRA_STUFE_3B, 0, 200\nStufe: INFRA_STUFE_3D, 0, 200\n"
+        "Wissen: INFRA_STUFE_3B, 50\nWissen: INFRA_STUFE_3D, 70\n");
+    std::map<std::uint16_t, AnlageInfo> objects;
+    for (const auto& [id, kind, gold] : {
+             std::tuple<std::uint16_t, const char*, int>{540, "BUERGER", 0}, {1318, "SCHULE", 0},
+             {1379, "HOCHSCHULE", 0}, {1341, "BRUNNEN", 100}, {1342, "BRUNNEN", 150},
+             {1350, "FEUERWEHR", 200}, {1378, "BIBLIOTHEK", 2000}}) {
+        auto& object = objects[id];
+        object.id = id;
+        object.kind = kind;
+        object.infra_min = "INFRA_EVER";
+        object.build_gold = gold;
+    }
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        const auto it = objects.find(id);
+        return it == objects.end() ? nullptr : &it->second;
+    };
+    const std::vector<std::uint16_t> ids{540, 1318, 1341, 1342, 1350, 1378, 1379};
+    std::vector<Island> islands(2);
+    for (auto& island : islands) {
+        island.width = island.height = 8;
+        island.heights.assign(64, 48);
+        island.buildings = {{540, 0, 0, 48, 0, 0}, {1318, 0, 0, 48, 1, 0}};
+    }
+    islands[0].buildings.push_back({1379, 0, 0, 48, 2, 0});
+    std::vector<City> cities(2);
+    for (int i = 0; i < 2; ++i) {
+        cities[static_cast<std::size_t>(i)].island = i;
+        cities[static_cast<std::size_t>(i)].territory = {{0, 0, ~0ull}};
+    }
+    std::vector<Player> players(1);
+    players[0].kind = 8;
+    players[0].money = 10000;
+    const std::vector<std::string> wares;
+    Economy economy;
+    economy.economy_rules = EconomyRules::CivicResearch;
+    const World world{islands, cities, players, wares, nullptr, nullptr, &classes, nullptr, &economy};
+    auto copy = islands;
+    auto restored_cities = cities;
+    auto restored_players = players;
+    const World restored{copy, restored_cities, restored_players, wares, nullptr, nullptr, &classes};
+    CHECK(check_build(world, lookup, objects.at(1341), 0, 3, 2, 0).placement.refusal == Refusal::CivicResearch);
+    CHECK(check_build(world, lookup, objects.at(1350), 0, 3, 2, 0).missing == "Fire brigade");
+    economy.economy_rules = EconomyRules::MountainMines;
+    CHECK(check_build(world, lookup, objects.at(1341), 0, 3, 2, 0).ok());
+    economy.economy_rules = EconomyRules::CivicResearch;
+
+    const auto wait = [](int seconds) {
+        Action a{Action::Kind::Wait};
+        a.seconds = seconds;
+        return a;
+    };
+    const Action well{Action::Kind::ResearchWell}, deep{Action::Kind::ResearchDeepWell};
+    const Action fire{Action::Kind::ResearchFireBrigade}, library{Action::Kind::ResearchLibrary};
+    const Action remove_university{Action::Kind::Demolish, 0, 0, 2, 0};
+    const Action rebuild_university{Action::Kind::Build, 1379, 0, 2, 0};
+    const Action build_well{Action::Kind::Build, 1341, 0, 3, 2};
+    const Action upgrade_well{Action::Kind::Build, 1342, 0, 3, 2};
+    const Action build_fire{Action::Kind::Build, 1350, 0, 4, 2};
+    const Action build_library{Action::Kind::Build, 1378, 0, 5, 2};
+
+    const Action study = wait(70 * kKnowledgeSecondsPerPoint);
+    CHECK(replay(world, lookup, ids, {study}, &economy) == 1);
+    CHECK(research_status(economy, world, lookup, 0, ResearchTopic::Library).can_start);
+    CHECK(research_status(economy, world, lookup, 1, ResearchTopic::DeepWell).needs_university);
+    CHECK(research_status(economy, world, lookup, 0, ResearchTopic::FireBrigade).missing_prerequisite == ResearchTopic::Well);
+    const std::vector<Action> first{well, wait(60), build_well, fire, wait(60), build_fire, library,
+                                    wait(25), remove_university, wait(90)};
+    CHECK(replay(world, lookup, ids, first, &economy) == first.size());
+    CHECK(economy.research(ResearchTopic::Library).seconds_left == 35);
+    CHECK(research_status(economy, world, lookup, 0, ResearchTopic::Library).needs_university);
+    const std::vector<Action> finish{rebuild_university, wait(35), build_library, wait(20 * kKnowledgeSecondsPerPoint),
+                                     deep, wait(60), upgrade_well};
+    CHECK(replay(world, lookup, ids, finish, &economy) == finish.size());
+    CHECK(research_status(economy, world, lookup, 0, ResearchTopic::Library).capacity == 80);
+    CHECK(research_status(economy, world, lookup, 1, ResearchTopic::DeepWell).capacity == 60);
+    CHECK(research_status(economy, world, lookup, 1, ResearchTopic::DeepWell).needs_university);
+    CHECK(std::ranges::none_of(islands[0].buildings, [](const auto& b) { return b.id == 1341; }));
+    CHECK(std::ranges::count_if(islands[0].buildings, [](const auto& b) { return b.id == 1342 && b.x == 3 && b.y == 2; }) == 1);
+
+    std::vector<Action> history{study};
+    history.insert(history.end(), first.begin(), first.end());
+    history.insert(history.end(), finish.begin(), finish.end());
+    const auto save = format_savegame("civic.sze", history, economy.economy_rules);
+    Economy loaded;
+    std::string scenario;
+    const auto actions = parse_savegame(save, scenario, &loaded.economy_rules);
+    CHECK(save.starts_with("a1503-save 15\n") && actions == history && loaded.economy_rules == economy.economy_rules);
+    CHECK(replay(restored, lookup, ids, actions, &loaded) == actions.size());
+    CHECK(restored_players[0].money == players[0].money && copy[0].buildings.size() == islands[0].buildings.size());
+    CHECK(loaded.research(ResearchTopic::DeepWell).complete && loaded.research(ResearchTopic::Library).complete);
+    CHECK(throws<FormatError>([&] { parse_savegame("a1503-save 14\nscenario civic.sze\nresearch_well 0\n", scenario); }));
+
+    CHECK(build(world, lookup, ids, 1378, 1, 5, 2, 0).ok());
+    CHECK(research_status(economy, world, lookup, 0, ResearchTopic::Library).capacity == 80);
+    CHECK(demolish(world, lookup, ids, 0, 5, 2).ok);
+    CHECK(research_status(economy, world, lookup, 0, ResearchTopic::Library).capacity == 80);
+    CHECK(demolish(world, lookup, ids, 1, 5, 2).ok);
+    CHECK(research_status(economy, world, lookup, 0, ResearchTopic::Library).capacity == 70);
+}
+
+void test_city_fires() {
+    AnlageInfo home;
+    home.id = 501;
+    home.kind = "PIONIER";
+    home.infra_min = "INFRA_EVER";
+    AnlageInfo stone_home = home;
+    stone_home.id = 540;
+    stone_home.kind = "BUERGER";
+    AnlageInfo station;
+    station.id = 1350;
+    station.kind = "FEUERWEHR";
+    station.reach = 15;
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        return id == 501 ? &home : id == 540 ? &stone_home : id == 1350 ? &station : nullptr;
+    };
+    Island town;
+    town.width = town.height = 8;
+    town.heights.assign(64, 48);
+    for (int y : {4, 5}) {
+        for (int x = 1; x <= 4; ++x) town.buildings.push_back({501, 0, 0, 48, x, y});
+    }
+    town.buildings.push_back({540, 0, 0, 48, 6, 4}); // empty column between the buildings
+    std::vector<Island> islands{town};
+    std::vector<City> cities(1);
+    cities[0].island = 0;
+    cities[0].territory = {{0, 0, ~0ull}};
+    std::vector<Player> players(1);
+    players[0].kind = 8;
+    const std::vector<std::string> wares;
+    const std::vector<std::uint16_t> ids{501, 540, 1350};
+    const World world{islands, cities, players, wares};
+    auto& land = islands.front();
+
+    Economy economy;
+    economy.economy_rules = EconomyRules::MountainMines;
+    economy.seconds = kFireInterval - 1;
+    CHECK(step(economy, world, lookup).fires_started == 0 && land.fires.empty());
+    economy.economy_rules = EconomyRules::CityFires;
+    economy.seconds = kFireInterval - 1;
+    const auto ignition = step(economy, world, lookup);
+    CHECK(ignition.fires_started == 1 && land.fires.size() == 1);
+    if (land.fires.empty()) return;
+    const auto [fire_x, fire_y] = land.fires.begin()->first;
+    economy.inhabitants[{0, fire_x, fire_y, 501}] = 7;
+    for (int t = 0; t < kFireSpreadAge - 1; ++t) step(economy, world, lookup);
+    CHECK(land.fires.size() == 1 && economy.inhabitants.at({0, fire_x, fire_y, 501}) == 6);
+    CHECK(step(economy, world, lookup).fires_started == 1 && land.fires.size() == 2 && !land.fires.contains({6, 4}));
+    int lost = 0;
+    for (int t = kFireSpreadAge; t < kFireBurnAge + 2 * kFireSpreadAge; ++t) lost += step(economy, world, lookup).houses_burned;
+    CHECK(lost == 3 && land.fires.empty() && land.buildings.size() == 6);
+    CHECK(!economy.inhabitants.contains({0, fire_x, fire_y, 501}));
+    CHECK(std::ranges::any_of(land.buildings, [](const auto& b) { return b.id == 540; }));
+
+    land = town;
+    land.buildings.push_back({1350, 0, 0, 48, 2, 2});
+    land.heights[3 * 8 + 2] = 16; // crew must take a detour, with no roads
+    const auto protected_town = land;
+    auto copy = islands;
+    auto copy_cities = cities;
+    auto copy_players = players;
+    const World restored{copy, copy_cities, copy_players, wares};
+
+    economy = {};
+    economy.economy_rules = EconomyRules::CityFires;
+    Action burn{Action::Kind::Wait};
+    burn.seconds = kFireInterval + 5;
+    const auto text = format_savegame("fire.sze", {burn}, economy.economy_rules);
+    Economy loaded;
+    std::string scenario;
+    const auto actions = parse_savegame(text, scenario, &loaded.economy_rules);
+    CHECK(text.starts_with("a1503-save 16\n") && actions == std::vector<Action>{burn});
+    CHECK(replay(world, lookup, ids, actions, &economy) == 1);
+    CHECK(replay(restored, lookup, ids, actions, &loaded) == 1);
+    CHECK(land.fires.size() == 1 && land.fire_crews.size() == 1);
+    CHECK(copy[0].fires == land.fires && copy[0].fire_crews == land.fire_crews);
+    if (!land.fire_crews.empty()) {
+        for (const auto& [x, y] : land.fire_crews.begin()->second.route) CHECK(land.height_at(x, y) >= 48);
+    }
+    int extinguished = 0;
+    for (int t = 0; t < 20; ++t) {
+        extinguished += step(economy, world, lookup).fires_extinguished;
+        step(loaded, restored, lookup);
+        CHECK(copy[0].fires == land.fires && copy[0].fire_crews == land.fire_crews);
+    }
+    CHECK(extinguished == 1 && land.fires.empty() && land.fire_crews.empty());
+    CHECK(land.buildings.size() == protected_town.buildings.size());
+
+    // Demolishing one burning house removes the fire immediately, even if it is rebuilt before the next tick.
+    land = town;
+    land.fires.emplace(std::pair{1, 4}, HouseFire{kFireSpreadAge - 1});
+    CHECK(demolish(world, lookup, ids, 0, 1, 4).ok && land.fires.empty());
+    CHECK(build(world, lookup, ids, 501, 0, 1, 4, 0).ok());
+    CHECK(step(economy, world, lookup).fires_started == 0 && land.fires.empty());
+
+    // An unreachable station leaves the fire active instead of sending a crew through water.
+    land = protected_town;
+    for (int x = 0; x < land.width; ++x) land.heights[3 * 8 + static_cast<std::size_t>(x)] = 16;
+    economy.seconds = kFireInterval - 1;
+    CHECK(step(economy, world, lookup).fires_started == 1);
+    for (int t = 0; t < 8; ++t) step(economy, world, lookup);
+    CHECK(land.fire_crews.empty() && land.fires.size() == 1);
+}
+
+void test_ore_mine_construction() {
+    constexpr std::uint16_t small_id = 1210, large_id = 1216, large_south_id = 1217;
+    AnlageInfo small;
+    small.id = small_id;
+    small.kind = "MINE";
+    small.infra_min = "INFRA_EVER";
+    small.size_x = 3;
+    small.size_y = 4;
+    small.build_gold = 100;
+    small.build_materials = {1, 2, 0, 0};
+    auto large = small;
+    large.id = large_id;
+    large.build_gold = 180;
+    large.build_materials = {2, 3, 0, 0};
+    auto large_south = large;
+    large_south.id = large_south_id;
+    AnlageInfo rock;
+    rock.id = 33;
+    rock.kind = "FELSEN";
+    rock.sprites[0].push_back({});
+    auto shrub = rock;
+    shrub.id = 34;
+    shrub.kind = "ROHSTOFF";
+    auto house = rock;
+    house.id = 501;
+    house.kind = "PIONIER";
+    house.infra_min = "INFRA_EVER";
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        for (const auto* info : {&small, &large, &large_south, &rock, &shrub, &house}) {
+            if (id == info->id) return info;
+        }
+        return nullptr;
+    };
+    const std::vector<std::uint16_t> ids{small_id, large_id, large_south_id, 33, 34, 501};
+    std::vector<Island> islands(1);
+    auto& land = islands.front();
+    land.width = land.height = 8;
+    land.climate = 2;
+    land.heights.assign(64, 48);
+    land.heights[2 * 8 + 2] = 80;
+    land.heights[2 * 8 + 3] = 64;
+    land.mining_sites = {{2, 2, 1}};
+    land.objects = {{33, 0, 0, 80, 2, 2}, {34, 0, 0, 48, 3, 3}};
+    std::vector<City> cities(1);
+    cities.front().island = 0;
+    cities.front().territory = {{0, 0, ~0ull}};
+    cities.front().stock = {10, 10};
+    std::vector<Player> players(1);
+    players.front().kind = 8;
+    players.front().money = 1000;
+    const std::vector<std::string> wares{"WERKZEUG", "HOLZ"};
+    Economy economy;
+    const World world{islands, cities, players, wares, nullptr, nullptr, nullptr, nullptr, &economy};
+    auto restored_islands = islands;
+    auto restored_cities = cities;
+    auto restored_players = players;
+    economy.economy_rules = EconomyRules::MiningResearch;
+    CHECK(check_build(world, lookup, small, 0, 2, 2, 1).placement.refusal == Refusal::NotLevel);
+    CHECK(check_build(world, lookup, small, 0, 0, 5, 1).ok());
+    economy.economy_rules = EconomyRules::MountainMines;
+    CHECK(check_build(world, lookup, small, 0, 0, 5, 1).placement.refusal == Refusal::MiningSite);
+    CHECK(check_build(world, lookup, small, 0, 2, 2, 0).placement.refusal == Refusal::MiningSite);
+    land.climate = 0;
+    CHECK(check_build(world, lookup, small, 0, 2, 2, 1).placement.refusal == Refusal::MiningSite);
+    land.climate = 2;
+    land.buildings.push_back({501, 0, 0, 48, 4, 3});
+    CHECK(check_build(world, lookup, small, 0, 2, 2, 1).placement.refusal == Refusal::Occupied);
+    land.buildings.clear();
+    land.heights[3 * 8 + 4] = 32;
+    CHECK(check_build(world, lookup, small, 0, 2, 2, 1).placement.refusal == Refusal::Water);
+    land.heights[3 * 8 + 4] = 48;
+    cities.front().territory.clear();
+    CHECK(check_build(world, lookup, small, 0, 2, 2, 1).placement.refusal == Refusal::NotYourLand);
+    cities.front().territory = {{0, 0, ~0ull}};
+    const auto placed = build(world, lookup, ids, small_id, 0, 2, 2, 1);
+    CHECK(placed.ok() && placed.placement.mine_base_height == 48 && !placed.placement.replaced_building);
+    CHECK(land.buildings.size() == 1 && land.objects.size() == 1);
+    if (land.buildings.empty() || land.objects.empty()) return;
+    CHECK(land.buildings.front().height == 48 && land.buildings.front().rotation == 1 && land.objects.front().id == rock.id);
+
+    CHECK(check_build(world, lookup, large, 0, 2, 2, 1).placement.refusal == Refusal::MiningResearch);
+    economy.research(ResearchTopic::LargeOreMine).complete = true;
+    land.mining_sites.clear(); // existing scenario mines can be offset from the marked site
+    land.buildings.front().local_stock = 7;
+    land.buildings.front().production.paused = true;
+    land.buildings.front().production_progress[0] = 12;
+    land.buildings.push_back(land.buildings.front()); // duplicate records in scenario data
+    players.front().money = 150;
+    CHECK(build(world, lookup, ids, large_id, 0, 2, 2, 1).placement.refusal == Refusal::TooExpensive);
+    CHECK(land.buildings.front().id == small.id && players.front().money == 150);
+    players.front().money = 900;
+    const auto upgraded = build(world, lookup, ids, large_id, 0, 2, 2, 1);
+    CHECK(upgraded.ok() && upgraded.placement.replaced_building.has_value() && upgraded.id == large_south.id);
+    CHECK(land.buildings.size() == 2 && land.buildings[1].id == large_south.id);
+    CHECK(land.buildings.front().id == large_south.id && land.buildings.front().height == 48 &&
+          land.buildings.front().local_stock == 7 && land.buildings.front().production.paused &&
+          land.buildings.front().production_progress[0] == 0);
+    CHECK(players.front().money == 720 && cities.front().stock == std::vector<int>({7, 5}));
+    CHECK(!build(world, lookup, ids, large_id, 0, 2, 2, 1).ok() && players.front().money == 720);
+
+    Economy restored;
+    const std::vector<Action> history{{Action::Kind::Build, small_id, 0, 2, 2, 1},
+                                      {Action::Kind::Build, large_south_id, 0, 2, 2, 1}};
+    std::string scenario;
+    const auto save = format_savegame("mines.sze", history, economy.economy_rules);
+    const auto actions = parse_savegame(save, scenario, &restored.economy_rules);
+    CHECK(save.starts_with("a1503-save 14\n") && actions == history && restored.economy_rules == economy.economy_rules);
+    restored.research(ResearchTopic::LargeOreMine).complete = true;
+    const World restored_world{restored_islands, restored_cities, restored_players, wares};
+    CHECK(replay(restored_world, lookup, ids, actions, &restored) == actions.size());
+    CHECK(restored_islands.front().buildings.size() == 1 && restored_islands.front().buildings.front().id == large_south.id);
+    CHECK(restored_players.front().money == players.front().money && restored_cities.front().stock == cities.front().stock);
 }
 
 void test_founding() {
@@ -1985,6 +2482,62 @@ void test_harvest_cycles() {
     CHECK(step(old, old_world, lookup).produced == 3 && old_islands[0].objects[0].id == 105);
 }
 
+void test_irrigation() {
+    std::map<std::uint16_t, AnlageInfo> objects;
+    objects[811].id = 811;
+    objects[811].kind = "PLANTAGE";
+    objects[811].ware = "KORN";
+    objects[811].raw = "GETREIDE";
+    objects[811].production_seconds = 1;
+    objects[811].reach = 3;
+    objects[713].id = 713;
+    objects[713].kind = "ROHSTOFF";
+    objects[713].ware = "GETREIDE";
+    for (auto id : {std::uint16_t{1341}, std::uint16_t{1342}}) {
+        objects[id].id = id;
+        objects[id].kind = "BRUNNEN";
+        objects[id].reach = 4;
+    }
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        const auto it = objects.find(id);
+        return it == objects.end() ? nullptr : &it->second;
+    };
+    std::vector<Island> islands(1);
+    auto& island = islands.front();
+    island.width = island.height = 8;
+    island.heights.assign(64, 48);
+    island.fertility.assign(64, 10);
+    island.fertility[3 * 8 + 4] = 5;
+    island.buildings = {{811, 0, 0, 48, 4, 2}, {713, 0, 19, 48, 4, 3}};
+    std::vector<City> cities(1);
+    cities[0].island = 0;
+    cities[0].territory = {{0, 0, ~0ull}};
+    std::vector<Player> players(1);
+    players[0].kind = 8;
+    const std::vector<std::string> wares{"KORN"};
+    const World world{islands, cities, players, wares};
+    Economy economy;
+    economy.economy_rules = EconomyRules::MountainMines;
+    step(economy, world, lookup);
+    CHECK(island.buildings[0].crop_yield_percent == 4);
+    economy.economy_rules = EconomyRules::CivicResearch;
+    step(economy, world, lookup);
+    CHECK(island.buildings[0].crop_yield_percent == 2);
+    island.buildings.push_back({1341, 0, 0, 48, 5, 3});
+    step(economy, world, lookup);
+    CHECK(island.buildings[0].crop_yield_percent == 3);
+    island.buildings.push_back({1342, 0, 0, 48, 5, 4});
+    island.buildings[0].production_progress[0] = 0;
+    for (int i = 0; i < 39; ++i) step(economy, world, lookup);
+    CHECK(island.buildings[0].local_stock == 1);
+    CHECK(std::abs(island.buildings[0].production_progress[0] - (39 * 0.9 / 22 - 1)) < 1e-9);
+    island.fertility[3 * 8 + 4] = 0;
+    island.buildings.resize(2);
+    step(economy, world, lookup);
+    CHECK(island.buildings[0].crop_yield_percent == 0 &&
+          island.buildings[0].production_state[0] == ProductionState::Waiting);
+}
+
 void test_pastures_and_small_farm() {
     std::map<std::uint16_t, AnlageInfo> objects;
     for (const auto& [id, kind, ware, raw] : {
@@ -2320,6 +2873,95 @@ void test_collection_carts() {
           restored_cart.delivery_second == cart().delivery_second && restored_cart.route == cart().route);
 }
 
+void test_building_entrance_routing() {
+    std::map<std::uint16_t, AnlageInfo> objects;
+    objects[1302].kind = "KONTOR";
+    objects[1302].reach = 12;
+    objects[815].kind = "FARM";
+    objects[815].ware = "WOLLE";
+    objects[815].production_seconds = 1;
+    objects[815].exits = {{0, 0, 0, -1}};
+    objects[2520].kind = "STRASSE";
+    objects[2536].kind = "BRUECKE";
+    objects[1335].kind = "WIRT";
+    objects[1335].reach = 12;
+    objects[1335].exits = {{0, 0, 0, -1}};
+    objects[1014].kind = "HANDWERK";
+    objects[1014].ware = "ALKOHOL";
+    objects[1014].production_seconds = 500;
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        const auto it = objects.find(id);
+        return it == objects.end() ? nullptr : &it->second;
+    };
+    AnlageInfo rectangular;
+    rectangular.size_x = 3;
+    rectangular.size_y = 2;
+    const BuildingExit original{2, 1, 1, 0};
+    CHECK((turn_exit(rectangular, original, 1) == BuildingExit{1, 0, 0, -1}));
+    CHECK((turn_exit(rectangular, original, 2) == BuildingExit{0, 0, -1, 0}));
+    CHECK((turn_exit(rectangular, original, 3) == BuildingExit{0, 2, 0, 1}));
+    const auto point = turn_entrance(rectangular, {2.5f, 1.5f}, 1);
+    CHECK(point.x == 1.5f && point.y == 0.5f);
+
+    std::vector<Island> islands(1);
+    auto& island = islands.front();
+    island.width = island.height = 8;
+    island.heights.assign(64, 0);
+    std::fill_n(island.heights.begin() + 8, 8, 48);
+    island.buildings = {{1302, 0, 0, 48, 1, 1}, {815, 0, 0, 48, 5, 1},
+                        {2520, 0, 0, 48, 2, 1}, {2520, 0, 0, 48, 3, 1}, {2520, 0, 0, 48, 4, 1}};
+    const auto original_buildings = island.buildings;
+    std::vector<City> cities(1);
+    cities.front().island = 0;
+    cities.front().territory = {{0, 0, ~0ull}};
+    cities.front().stock = {0, 0};
+    std::vector<Player> players(1);
+    players.front().kind = 8;
+    const std::vector<std::string> wares{"WOLLE", "ALKOHOL"};
+    const World world{islands, cities, players, wares};
+    Economy economy;
+    economy.economy_rules = EconomyRules::CityFires;
+    step(economy, world, lookup);
+    step(economy, world, lookup);
+    CHECK(economy.collection_carts.at({0, 1, 1}).delivery_second > 0);
+
+    economy = {};
+    economy.economy_rules = EconomyRules::BuildingEntrances;
+    island.buildings = original_buildings;
+    step(economy, world, lookup);
+    step(economy, world, lookup);
+    CHECK(economy.collection_carts.at({0, 1, 1}).delivery_second == 0);
+    const auto west = turn_exit(objects.at(815), objects.at(815).exits.front(), 1);
+    CHECK(entrance_has_road(island, lookup, 5, 1, west));
+    island.buildings.back().id = 2536;
+    island.buildings.back().rotation = 1;
+    CHECK(!entrance_has_road(island, lookup, 5, 1, west));
+    island.buildings.back().rotation = 0;
+    CHECK(entrance_has_road(island, lookup, 5, 1, west));
+    island.buildings[1].rotation = 1;
+    step(economy, world, lookup);
+    const auto& cart = economy.collection_carts.at({0, 1, 1});
+    CHECK(cart.route.size() == 5 && cart.delivery_second > 0);
+
+    island.buildings = {{1335, 0, 0, 48, 1, 1}, {1014, 0, 0, 48, 5, 1, 2}};
+    step(economy, world, lookup);
+    CHECK(economy.tavern_deliveries.empty());
+    island.buildings.front().rotation = 3;
+    step(economy, world, lookup);
+    const auto porter = economy.tavern_deliveries.find({0, 1, 1, 1335});
+    CHECK((porter != economy.tavern_deliveries.end() && porter->second.route ==
+           std::vector<std::pair<int, int>>{{2, 1}, {3, 1}, {4, 1}}));
+
+    Action wait{Action::Kind::Wait};
+    wait.seconds = 2;
+    const auto file = format_savegame("entrances.sze", {wait}, economy.economy_rules);
+    std::string scenario;
+    EconomyRules rules;
+    CHECK(file.starts_with("a1503-save 17\n") &&
+          parse_savegame(file, scenario, &rules) == std::vector<Action>{wait} &&
+          rules == EconomyRules::BuildingEntrances);
+}
+
 void test_tavern_supply() {
     const auto classes = parse_bgruppen(
         "[WAREN]\nId: ALKOHOL\nPreis: 50\n"
@@ -2451,6 +3093,95 @@ void test_tavern_deliveries() {
     }
     CHECK(island.buildings[1].local_stock == 0 && cities[0].stock[0] == 0 && players[0].money == 250);
     CHECK(players[0].money == initial_players[0].money && economy.tavern_deliveries.empty());
+}
+
+void test_resident_services() {
+    const auto classes = parse_bgruppen(
+        "[WAREN]\nId: NAHRUNG\nPreis: 45\nId: ALKOHOL\nPreis: 50\n"
+        "[BGRUPPE]\nBGruppeNr: PIONIER\nWohnmax: 1\n"
+        "Ware: NAHRUNG\nMenge: 6000\nForce: TRUE\n"
+        "Ware: WIRTSHAUS\nMenge: 6000\nForce: TRUE\n"
+        "Ware: KAPELLE\nForce: TRUE\nWare: SCHULE\nForce: TRUE\nWare: PARK\nForce: TRUE\n");
+
+    std::map<std::uint16_t, AnlageInfo> objects;
+    for (const auto& [id, kind] : {
+             std::pair<std::uint16_t, const char*>{501, "PIONIER"}, {1310, "MARKTSTAND"},
+             {1335, "WIRT"}, {1340, "KAPELLE"}, {1341, "SCHULE"}, {1700, "MAUER"}, {2500, "BRUECKE"}}) {
+        auto& object = objects[id];
+        object.id = id;
+        object.kind = kind;
+        object.size_x = object.size_y = 1;
+    }
+    objects[501].reach = 5;
+    objects[501].exits = {{0, 0, 1, 0}};
+    objects[1310].secondary_ware = "NAHRUNG";
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        const auto it = objects.find(id);
+        return it == objects.end() ? nullptr : &it->second;
+    };
+
+    const std::vector<std::string> wares{"NAHRUNG", "ALKOHOL"};
+    std::vector<Island> islands(1);
+    auto& island = islands.front();
+    island.width = island.height = 8;
+    island.gfx.assign(64, 0);
+    island.heights.assign(64, 48);
+    for (std::size_t y = 0; y < 8; ++y) island.heights[y * 8 + 3] = 0;
+    island.heights[3 * 8 + 3] = 48;
+    island.buildings = {{501, 0, 0, 48, 1, 3}, {1310, 0, 0, 48, 4, 2}, {1335, 0, 0, 48, 5, 3},
+                        {1340, 0, 0, 48, 4, 4}, {1341, 0, 0, 48, 7, 7}, {1700, 0, 0, 48, 3, 3}};
+    island.buildings[2].local_stock = 4;
+    std::vector<City> cities(1);
+    cities[0].island = 0;
+    cities[0].territory = {{0, 0, ~0ull}};
+    cities[0].stock = {4, 0};
+    std::vector<Player> players(1);
+    players[0].kind = 8;
+    const World world{islands, cities, players, wares, nullptr, nullptr, &classes};
+    Economy economy;
+    economy.economy_rules = EconomyRules::ResidentServices;
+    settle(economy, world, lookup);
+    const auto read_access = [&] {
+        const auto status = household_status(economy, world, lookup, 0, 1, 3, 501);
+        CHECK(status && status->needs.size() == 5);
+        return status->needs;
+    };
+    auto needs = read_access();
+    CHECK(needs[0].walking_access == ServiceAccess::Blocked && needs[1].walking_access == ServiceAccess::Blocked &&
+          needs[2].walking_access == ServiceAccess::Blocked);
+    CHECK(needs[3].walking_access == ServiceAccess::OutOfRange && needs[4].walking_access == ServiceAccess::Missing);
+    CHECK(step(economy, world, lookup).resident_gold == 0);
+    CHECK(cities[0].stock[0] == 4 && island.buildings[2].local_stock == 4);
+    const auto blocked_coverage = economy.supply.at({0, "KAPELLE"});
+    CHECK(blocked_coverage < 1);
+
+    Economy older;
+    older.economy_rules = EconomyRules::BuildingEntrances;
+    settle(older, world, lookup);
+    CHECK(step(older, world, lookup).resident_gold == 95);
+    CHECK(older.supply.at({0, "KAPELLE"}) == 1);
+
+    island.buildings.pop_back();
+    needs = read_access();  // Building changes are visible even before the next step.
+    CHECK(needs[0].walking_access == ServiceAccess::Reachable && needs[1].walking_access == ServiceAccess::Reachable &&
+          needs[2].walking_access == ServiceAccess::Reachable);
+    CHECK(step(economy, world, lookup).resident_gold == 95);
+    CHECK(cities[0].stock[0] == 2 && island.buildings[2].local_stock == 2);
+    CHECK(economy.supply.at({0, "KAPELLE"}) > blocked_coverage);
+
+    island.heights[3 * 8 + 3] = 0;
+    island.buildings.push_back({2500, 1, 0, 48, 3, 3});
+    CHECK(read_access()[2].walking_access == ServiceAccess::Blocked);
+    island.buildings.back().rotation = 0;
+    CHECK(read_access()[2].walking_access == ServiceAccess::Reachable);
+    island.buildings.front().rotation = 2;
+    island.heights[3 * 8] = 0;
+    CHECK(read_access()[2].walking_access == ServiceAccess::Blocked);
+
+    std::string scenario;
+    EconomyRules rules{};
+    const auto actions = parse_savegame(format_savegame("scenario.sze", {}, economy.economy_rules), scenario, &rules);
+    CHECK(actions.empty() && scenario == "scenario.sze" && rules == EconomyRules::ResidentServices);
 }
 
 void test_resident_sales() {
@@ -3099,6 +3830,12 @@ void test_original_data() {
 
     // Anlagen.dat: the index loads, every sprite of zoom 2 decodes, every island object exists.
     const auto anlagen = AnlagenFile::open(game / "Anlagen.dat");
+    const auto* house_access = anlagen.find(501);
+    const auto* weaving_access = anlagen.find(1005);
+    CHECK(house_access && house_access->entrances.size() == 2 && house_access->fire_positions.size() == 2);
+    CHECK(weaving_access && weaving_access->entrances.size() == 2 && weaving_access->exits.size() == 3 &&
+          std::ranges::find(weaving_access->exits, BuildingExit{2, 1, 1, 0}) != weaving_access->exits.end());
+
     std::size_t sprites = 0;
     std::size_t no_palette = 0;
     for (const auto& [id, object] : anlagen.objects()) {
@@ -3168,6 +3905,8 @@ void test_original_data() {
         CHECK(std::abs(per_minute(1022) - 3000 * 0.2 / 100) < 0.01 && std::abs(per_minute(1008) - 500 * 0.4 / 100) < 0.01);
         CHECK(b.knowledge_caps.size() == 5 && b.knowledge_caps.at("INFRA_STUFE_3B") == 50);
         CHECK(b.retail_bonuses.at("GEWUERZE")[2] == 10 && b.retail_bonuses.at("NAHRUNG")[5] == 5);
+        CHECK(b.retail_price_levels.size() == 11);
+        CHECK(b.retail_price_levels.at("SCHMUCK") == (std::array<int, 3>{0, 10, 15}));
         CHECK(anlagen.find(1310)->secondary_ware == "SALZ" && anlagen.find(1314)->secondary_ware == "LEDER" &&
               anlagen.find(1315)->secondary_ware == "GEWUERZE" && anlagen.find(1318)->secondary_ware == "KLEIDUNG");
         std::cout << "original data: BGruppen.dat: " << b.classes.size() << " classes (" << houses << " house objects), "
@@ -3688,6 +4427,8 @@ void test_original_data() {
         std::size_t repeated = 0;
         std::string unresolved;
         std::map<std::string, std::vector<std::uint16_t>> shore_buttons;
+        bool large_mine_button = false;
+        bool well_variants = false;
         for (const auto& tab : menu) {
             for (const auto& button : tab.buttons) {
                 ++buttons;
@@ -3697,6 +4438,8 @@ void test_original_data() {
                 std::sort(sorted.begin(), sorted.end());
                 if (std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end()) ++repeated;
                 if (tab.key == "SCHIFF") shore_buttons[button.name] = button.ids;
+                if (tab.key == "BERGBAU" && button.ids == std::vector<std::uint16_t>{1216, 1217}) large_mine_button = true;
+                if (tab.key == "LANDWIRTSCHAFT" && button.ids == std::vector<std::uint16_t>{1341, 1342}) well_variants = true;
             }
         }
         std::cout << "original data: build menu " << menu.size() << " tabs, " << resolved << " of " << buttons
@@ -3705,6 +4448,7 @@ void test_original_data() {
         // The house button builds pioneers' houses, the small tavern the "Tavern".
         CHECK(menu[0].buttons[0].ids.size() == 5 && lookup(menu[0].buttons[0].ids[0])->kind == "PIONIER" &&
               menu[0].buttons[4].ids == std::vector<std::uint16_t>{1335});
+        CHECK(large_mine_button && well_variants);
         // The warehouse's levels and the fishing hut (named "Fisherman's hut" among the objects).
         CHECK(shore_buttons["Warehouse"].size() == 3 && shore_buttons["Warehouse II"] == std::vector<std::uint16_t>{1304} &&
               shore_buttons["Warehouse III"] == std::vector<std::uint16_t>{1306});
@@ -4075,6 +4819,12 @@ int main() {
     const std::vector<std::pair<const char*, std::function<void()>>> tests = {
         {"chunks", test_chunks}, {"gfx", test_gfx},   {"inc", test_inc}, {"piers", test_piers}, {"bridges", test_bridges},
         {"stone bridge research", test_stone_bridge_research},
+        {"civic research", test_civic_research},
+        {"city fires", test_city_fires},
+        {"building entrance routing", test_building_entrance_routing},
+        {"island mining and whale data", test_mining_data},
+        {"ambient routes", test_ambient_routes},
+        {"ore mine construction", test_ore_mine_construction},
         {"warehouse upgrade", test_warehouse_upgrade},
         {"market supply", test_market_supply},
         {"natural resources", test_natural_resources},
@@ -4084,12 +4834,14 @@ int main() {
         {"planting area", test_planting_area},
         {"crop growth", test_crop_growth},
         {"harvest cycles", test_harvest_cycles},
+        {"irrigation", test_irrigation},
         {"pastures and small farm", test_pastures_and_small_farm},
         {"production controls", test_production_controls},
         {"road collection", test_road_collection},
         {"collection carts", test_collection_carts},
         {"tavern supply", test_tavern_supply},
         {"tavern deliveries", test_tavern_deliveries},
+        {"resident services", test_resident_services},
         {"resident sales", test_resident_sales},
         {"ship trade routes", test_ship_trade_routes},
         {"text", test_text},     {"island", test_island}, {"camera", test_camera}, {"anlagen", test_anlagen}, {"scenario", test_scenario}, {"units", test_units}, {"construction", test_construction}, {"roads_and_costs", test_roads_and_costs}, {"savegame_text", test_savegame_text}, {"founding", test_founding}, {"market territory", test_market_territory}, {"economy", test_economy}, {"cities", test_cities}, {"fonts", test_fonts}, {"bgruppen", test_bgruppen}, {"inhabitants", test_inhabitants}, {"rising", test_rising}, {"service area", test_service_area}, {"ships", test_ships}, {"island_objects", test_island_objects}, {"relief", test_relief}, {"game_folder", test_game_folder}, {"original_data", test_original_data},

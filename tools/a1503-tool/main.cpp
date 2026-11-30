@@ -3,6 +3,7 @@
 //   a1503-tool chunks FILE [DEPTH]           the chunk tree of any binary file
 //   a1503-tool textures FILE.tex             the palettes and textures of a .tex file
 //   a1503-tool export FILE.tex INDEX OUT.png one texture as PNG (needs zlib)
+//   a1503-tool prices BGruppen.dat         base prices, climate bonuses and raw PreisLevel values
 //   a1503-tool text Texte.dat SECTION        the lines of a section of a text file
 //   a1503-tool island FILE.scp [OUT.png] [TILE]  an island's size and terrain, optionally as picture
 //   a1503-tool anlage Anlagen.dat ID [OUT.png] [ZOOM]  an object of Anlagen.dat, optionally its sprites
@@ -10,6 +11,7 @@
 //   a1503-tool figure Figuren.dat ID [OUT.png] [ACTION] [ZOOM]  a figure, optionally an animation
 //   a1503-tool font FILE.zei [OUT.png] [TEXT]   a font's metrics, optionally TEXT written with it
 #include "a1503/assets/anlagen_file.hpp"
+#include "a1503/assets/bgruppen_file.hpp"
 #include "a1503/assets/chunk_file.hpp"
 #include "a1503/assets/figuren_file.hpp"
 #include "a1503/assets/font_file.hpp"
@@ -41,6 +43,7 @@ int usage() {
                  "  a1503-tool chunks FILE [DEPTH]            chunk tree of a binary file\n"
                  "  a1503-tool textures FILE.tex              palettes and textures of a .tex file\n"
                  "  a1503-tool export FILE.tex INDEX OUT.png  one texture as PNG\n"
+                 "  a1503-tool prices BGruppen.dat            base prices, climate bonuses and PreisLevel values\n"
                  "  a1503-tool text Texte.dat SECTION         lines of a text section\n"
                  "  a1503-tool island FILE.scp [OUT.png] [TILE]  island info, optionally its terrain as PNG\n"
                  "  a1503-tool anlage Anlagen.dat ID [OUT.png] [ZOOM]  object info, optionally its sprites as PNG\n"
@@ -48,6 +51,24 @@ int usage() {
                  "  a1503-tool figure Figuren.dat ID [OUT.png] [ACTION] [ZOOM]  figure info, optionally an animation as PNG\n"
                  "  a1503-tool font FILE.zei [OUT.png] [TEXT]  font metrics, optionally TEXT (UTF-8) as PNG\n";
     return 2;
+}
+
+int cmd_prices(const fs::path& file) {
+    const auto data = load_bgruppen(file);
+    for (const auto& [ware, base] : data.prices) {
+        std::cout << ware << "  Preis=" << base;
+        if (const auto bonus = data.retail_bonuses.find(ware); bonus != data.retail_bonuses.end()) {
+            for (std::size_t i = 0; i < bonus->second.size(); ++i) {
+                if (bonus->second[i] != 0) std::cout << "  " << climate_name(static_cast<int>(i)) << "=" << bonus->second[i];
+            }
+        }
+        if (const auto levels = data.retail_price_levels.find(ware); levels != data.retail_price_levels.end()) {
+            const auto& [low, middle, high] = levels->second;
+            std::cout << "  PreisLevel=" << low << "," << middle << "," << high;
+        }
+        std::cout << '\n';
+    }
+    return 0;
 }
 
 // Chunks that start with 8 bytes of their own before their children.
@@ -208,6 +229,34 @@ int cmd_island(const fs::path& file, const char* out, int tile) {
                 "heights 0..%d, %zu objects, %zu buildings\n",
                 file.filename().string().c_str(), island.width, island.height, island.format.c_str(), climate_name(island.climate),
                 sea, textures.size(), invalid, max_height, island.objects.size(), island.buildings.size());
+    std::printf("  %zu mining sites, %zu occurrences (type 390)\n", island.mining_sites.size(), island.mining_occurrences.size());
+    for (const auto& site : island.mining_sites) {
+        std::printf("  site %3d,%-3d rotation %d\n", site.x, site.y, site.rotation);
+    }
+    for (const auto& occurrence : island.mining_occurrences) {
+        std::printf("  occurrence %.2f,%.2f,%.2f raw value %u flags 0x%08x header 0x%04x\n",
+                    static_cast<double>(occurrence.x), static_cast<double>(occurrence.y), static_cast<double>(occurrence.z),
+                    occurrence.raw_value, occurrence.raw_flags, static_cast<unsigned>(occurrence.header_flags));
+    }
+    if (!island.fertility.empty()) {
+        std::array<std::size_t, 11> levels{};
+        for (int y = 0; y < island.height; ++y) {
+            for (int x = 0; x < island.width; ++x) {
+                if (island.height_at(x, y) >= BridgeSpan::deck_height) ++levels[static_cast<std::size_t>(island.fertility_at(x, y) / 10)];
+            }
+        }
+        std::printf("  base fertility on land:");
+        for (std::size_t i = 0; i < levels.size(); ++i) {
+            if (levels[i]) std::printf("  %zu%%: %zu", i * 10, levels[i]);
+        }
+        std::printf("\n");
+    }
+    std::printf("  %zu wildlife markers, %zu whale markers\n", island.wildlife.size(), island.whales.size());
+    for (const auto& whale : island.whales) {
+        std::printf("  whale %.1f,%.1f", static_cast<double>(whale.x), static_cast<double>(whale.y));
+        for (const auto& offset : whale.offsets) std::printf("  (%+d,%+d / %u)", offset.dx, offset.dy, static_cast<unsigned>(offset.reference));
+        std::printf("\n");
+    }
     if (!out) return 0;
 #ifdef A1503_HAVE_ZLIB
     const auto game = game_folder_of(file);
@@ -237,6 +286,16 @@ int cmd_anlage(const fs::path& file, std::uint32_t id, const char* out, int zoom
     }
     std::printf("%u \"%s\" ware %s, %dx%d fields, %zu graphic set(s)\n", object->id, object->title.c_str(),
                 object->ware.c_str(), object->size_x, object->size_y, object->sets.size());
+    for (const auto point : object->entrances) {
+        std::printf("  entrance %.3f,%.3f\n", static_cast<double>(point.x), static_cast<double>(point.y));
+    }
+    for (const auto& exit : object->exits) {
+        std::printf("  exit %d,%d toward %+d,%+d\n", exit.x, exit.y, exit.dx, exit.dy);
+    }
+    for (const auto& fire : object->fire_positions) {
+        std::printf("  fire position %.3f,%.3f lift %.3f\n", static_cast<double>(fire.x),
+                    static_cast<double>(fire.y), static_cast<double>(fire.lift));
+    }
     for (std::size_t n = 0; n < object->sets.size(); ++n) {
         const auto& set = object->sets[n];
         std::printf("  set %zu \"%s\": type %d, palette %u%s, offset x %.2f y %.2f lift %.2f, %zu sprites", n,
@@ -329,8 +388,9 @@ int cmd_scenario(const fs::path& file) {
     std::printf("%s: world %dx%d, %zu islands, %zu island links\n", file.filename().string().c_str(), scenario.width,
                 scenario.height, scenario.islands.size(), scenario.links.size());
     for (const auto& i : scenario.islands) {
-        std::printf("  island %2u at %4d,%-4d %3dx%-3d %-9s %6zu objects %5zu buildings\n", i.number, i.x, i.y, i.width,
-                    i.height, climate_name(i.climate), i.objects.size(), i.buildings.size());
+        std::printf("  island %2u at %4d,%-4d %3dx%-3d %-9s %6zu objects %5zu buildings %4zu mining sites %3zu occurrences %4zu wildlife %3zu whales\n",
+                    i.number, i.x, i.y, i.width, i.height, climate_name(i.climate), i.objects.size(), i.buildings.size(),
+                    i.mining_sites.size(), i.mining_occurrences.size(), i.wildlife.size(), i.whales.size());
     }
     for (const auto& l : scenario.links) {
         std::printf("  link      at %4d,%-4d %3dx%-3d %s\n", l.x, l.y, l.width, l.height, l.path.c_str());
@@ -512,6 +572,7 @@ int main(int argc, char* argv[]) {
     try {
         if (command == "chunks") return cmd_chunks(argv[2], argc > 3 ? std::stoi(argv[3]) : 4);
         if (command == "textures") return cmd_textures(argv[2]);
+        if (command == "prices" && argc == 3) return cmd_prices(argv[2]);
         if (command == "export" && argc == 5) return cmd_export(argv[2], std::stoul(argv[3]), argv[4]);
         if (command == "text" && argc == 4) return cmd_text(argv[2], argv[3]);
         if (command == "scenario" && argc == 3) return cmd_scenario(argv[2]);

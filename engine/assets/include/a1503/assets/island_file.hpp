@@ -15,7 +15,10 @@
 //                     records), uint8 x, uint8 y (in the block)
 //       PROD2       the same blocks and records as GELAENDE, for what people built: roads, walls,
 //                   piers, squares, houses, farms (in scenarios; empty in island files)
-//       FRUCHTBAR, FLUESSE, BERGWERK2, OCCUR, ANBAU, DISCOVER, KONTORID ... not read yet
+//       BERGWERK2   ENTRY mini-chunks: 12-bit x, 12-bit y, uint8 rotation
+//       OCCUR       ENTRY2 mini-chunks: type 390 for mining, type 389 for whales
+//       FRUCHTBAR   width * height bytes, 0..10 for the base fertility of each field
+//       FLUESSE, ANBAU, DISCOVER, KONTORID ... not read yet
 //   After the chunks some files carry bytes that are no chunk; they are ignored.
 //
 // INSEL4 (only the empty templates *_DUMMY.scp): its data is just uint16 width, uint16 height,
@@ -29,6 +32,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -86,6 +90,48 @@ struct WildlifeMarker {
     std::uint16_t fourth_word = 0;
 };
 
+struct WhaleOffset {
+    int dx = 0;
+    int dy = 0;
+    std::uint16_t reference = 0;
+};
+
+struct WhaleMarker {
+    float x = 0, y = 0;
+    std::array<WhaleOffset, 3> offsets{};
+};
+
+struct MiningSite {
+    int x = 0;
+    int y = 0;
+    int rotation = 0;
+};
+
+struct MiningOccurrence {
+    float x = 0;
+    float y = 0;
+    float z = 0;
+    std::uint16_t header_flags = 0;
+    std::uint32_t raw_value = 0;
+    std::uint32_t raw_flags = 0;
+};
+
+struct HouseFire {
+    int age = 0;
+    int effort = 0;
+    int generation = 0;
+    friend bool operator==(const HouseFire&, const HouseFire&) = default;
+};
+
+struct FireCrew {
+    std::pair<int, int> target;
+    std::vector<std::pair<int, int>> route;  // local fields, station to target
+    std::size_t position = 0;
+    bool returning = false;
+    bool waiting = false;
+    friend bool operator==(const FireCrew&, const FireCrew&) = default;
+};
+
 struct Island {
     int x = 0;                     // position in the world (scenarios; 0 in island files)
     int y = 0;
@@ -96,13 +142,26 @@ struct Island {
     int climate = -1;              // INFO byte 0: 0 Polar ... 5 Steppe, -1 without INFO
     std::vector<std::uint16_t> gfx;      // width * height GFXID values, row by row
     std::vector<std::uint8_t> heights;   // width * height HEIGHT values, row by row
+    std::vector<std::uint8_t> fertility; // FRUCHTBAR, optional, in steps of 10 percent
     std::vector<IslandObject> objects;   // GELAENDE (nature), in file order
     std::vector<IslandObject> buildings; // PROD2 (roads, houses, ...), in file order
     std::vector<BridgeSpan> built_bridges;  // reconstructed from the action log
     std::vector<WildlifeMarker> wildlife;   // HIRSCH, coordinates relative to the island
+    std::vector<WhaleMarker> whales;         // OCCUR type 389, island-local coordinates
+
+    std::map<std::pair<int, int>, HouseFire> fires;  // house anchor, recreated from a save's timeline
+    std::map<std::pair<int, int>, FireCrew> fire_crews; // station anchor
+
+    std::vector<MiningSite> mining_sites;              // BERGWERK2, island-local coordinates
+    std::vector<MiningOccurrence> mining_occurrences; // OCCUR type 390, island-local coordinates
 
     std::uint16_t gfx_at(int fx, int fy) const { return gfx[static_cast<std::size_t>(fy * width + fx)]; }
     std::uint8_t height_at(int fx, int fy) const { return heights[static_cast<std::size_t>(fy * width + fx)]; }
+    int fertility_at(int fx, int fy) const {
+        if (fx < 0 || fy < 0 || fx >= width || fy >= height) return 100;
+        const auto index = static_cast<std::size_t>(fy * width + fx);
+        return index < fertility.size() ? 10 * fertility[index] : 100;
+    }
 };
 
 // "Polar", "Tundra", "Nord", "Praerie", "Dschungel", "Steppe" (the folders of Scenes/Islands), or "?".

@@ -15,6 +15,8 @@ add_library(a1503_assets STATIC
     src/construction.cpp
     src/game.cpp
     src/economy.cpp
+    src/fires.cpp
+    src/ambient.cpp
     src/ships.cpp)
 target_include_directories(a1503_assets PUBLIC include)
 a1503_warnings(a1503_assets)
