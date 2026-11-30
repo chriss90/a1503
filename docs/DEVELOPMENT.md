@@ -214,6 +214,8 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 - [x] Porównanie numerów, figur i słów zagnieżdżonych członków załóg.
 - [x] Podgląd kotwic `SLICE`, `CREW` i `KONTID` pod klawiszem L z wartościami pod kursorem.
 
+- [x] Galeria grafik w menu: lista plików `.tex` z filtrem, siatka miniatur tekstur i powiększenie wybranej.
+
 ## Następne kroki
 
 1. Miasta: potwierdzić funkcję punktu `SLICE` i znaczenie parametrów `VK`/`EK` na zapisach
@@ -265,7 +267,7 @@ Inne opcje (skrypt przekazuje je do gry):
 ./a1503.command --scenario single39.sze --play-seconds 600 --click 400,380   # 10 minut gry od razu, panel miasta
 ./a1503.command --scenario single39.sze --save gra.a1503save   # zapis do pliku po każdej akcji (i F5)
 ./a1503.command --load gra.a1503save --zoom 24 --center 186,168 --build -1 --click 212,336   # wczytanie i burzenie
-./a1503.command --browse ToolGfx/Startup.tex   # od razu przeglądarka grafik
+./a1503.command --browse ToolGfx/Startup.tex   # od razu galeria grafik z tym plikiem
 ./a1503.command --data "/ścieżka/do/instalacji"   # inny folder gry
 ./a1503.command --screenshot menu.bmp           # jedna klatka do pliku, potem wyjście
 ./a1503.command --build-only                    # tylko budowanie
@@ -301,8 +303,14 @@ Klawisze:
   przegląd, magazyn i handel. Listy towarów przewija się kółkiem lub strzałkami pod listą,
   Home dopasowuje wyspę do okna,
   Esc wraca do menu.
-- **Przeglądarka grafik:** Lewo/Prawo zmienia teksturę, PgUp/PgDn przeskakuje o 10, Góra/Dół zmienia
-  plik, Esc wraca do menu.
+- **Galeria grafik** (pozycja **Graphics gallery** w menu): po lewej lista wszystkich plików `.tex`
+  z `ToolGfx` i `Textures`, po prawej miniatury wszystkich tekstur wybranego pliku z numerem
+  i rozmiarem. Pisanie filtruje listę plików po nazwie, Backspace usuwa znak. Kliknięcie pliku go
+  otwiera, a PgUp/PgDn przechodzą do poprzedniego lub następnego. Kółko przewija listę albo
+  miniatury, zależnie od tego, nad czym jest kursor. Strzałki wybierają miniaturę, a kliknięcie
+  lub Enter ją powiększa. W powiększeniu Lewo/Prawo zmienia teksturę, PgUp/PgDn przeskakuje o 10,
+  Góra/Dół zmienia plik, a Esc lub kliknięcie wraca do miniatur. Esc w miniaturach wraca do menu.
+  Miniatury dekodują się stopniowo, po kilka milisekund na klatkę.
 - **Wszędzie:** F12 zapisuje zrzut ekranu.
 
 Ustawienia, log (`a1503.log`) i zrzuty ekranu są w `~/Library/Application Support/a1503/`.
@@ -1517,7 +1525,7 @@ po rozbiórce.
 | Folder | Zawartość |
 |---|---|
 | `engine/assets/` | odczyt plików gry: chunki, palety, tekstury, czcionki `.zei`, `.inc`, `Texte.dat`, wyspy, scenariusze, teren, `Anlagen.dat` (bez SDL) |
-| `engine/app/` | gra: wyszukiwanie danych, okno SDL3, menu główne, przeglądarka grafik, przeglądarka map (wyspy i scenariusze), kamera, warstwa obiektów, rama ekranu gry |
+| `engine/app/` | gra: wyszukiwanie danych, okno SDL3, menu główne, galeria grafik, przeglądarka map (wyspy i scenariusze), kamera, warstwa obiektów, rama ekranu gry |
 | `tools/a1503-tool/` | narzędzie wiersza poleceń |
 | `tests/` | testy jednostkowe i testy na oryginalnych danych |
 

@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // a1503's first milestone: finds the game data, opens a window, shows the original main menu
-// background with the menu texts of the installation, and a viewer for every texture of the game.
+// background with the menu texts of the installation, and a gallery of every texture of the game.
 #include "app.hpp"
 
 #include "draw.hpp"
+#include "gallery.hpp"
 #include "game_folder.hpp"
 #include "map_view.hpp"
 #include "a1503/assets/gfx_file.hpp"
-#include "a1503/assets/inc_file.hpp"
 #include "a1503/assets/text_file.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -146,7 +144,7 @@ public:
             {texts.line(section, 4, "Options"), Action::NotYet},
             {"Island viewer", Action::Island},
             {"Scenario viewer", Action::Scenario},
-            {"Graphics viewer", Action::Viewer},
+            {"Graphics gallery", Action::Viewer},
             {texts.line(section, 5, "Quit"), Action::Quit},
         };
         status_ = "Data: " + shorten_left(game_folder_.string(), 54);
@@ -253,192 +251,6 @@ private:
     std::string message_;
 };
 
-// ---------------------------------------------------------------- graphics viewer
-
-std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-
-class Viewer {
-public:
-    Viewer(SDL_Renderer* renderer, SDL_Window* window, const fs::path& game_folder)
-        : renderer_(renderer), window_(window), game_folder_(game_folder) {
-        for (const char* sub : {"ToolGfx", "Textures"}) {
-            std::error_code ec;
-            for (fs::directory_iterator it(game_folder / sub, ec), end; !ec && it != end; it.increment(ec)) {
-                if (it->is_regular_file() && lower(it->path().extension().string()) == ".tex") {
-                    files_.push_back(fs::relative(it->path(), game_folder, ec));
-                }
-            }
-        }
-        std::sort(files_.begin(), files_.end(),
-                  [](const fs::path& a, const fs::path& b) { return lower(a.generic_string()) < lower(b.generic_string()); });
-        SDL_Log("Graphics viewer: %zu .tex files", files_.size());
-    }
-
-    void enter(const std::string& start_file = {}) {
-        SDL_SetRenderLogicalPresentation(renderer_, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
-        if (files_.empty()) return;
-        std::size_t index = file_;
-        const std::string wanted = lower(fs::path(start_file.empty() ? "ToolGfx/Startup.tex" : start_file).generic_string());
-        for (std::size_t i = 0; i < files_.size(); ++i) {
-            if (lower(files_[i].generic_string()) == wanted) index = i;
-        }
-        if (!file_loaded_ || index != file_) open_file(index);
-    }
-
-    Screen handle(const SDL_Event& event) {
-        if (event.type == SDL_EVENT_MOUSE_WHEEL) {
-            // Whole wheel notches only (integer_y), so a trackpad does not race through the textures.
-            if (event.wheel.integer_y != 0) step_texture(event.wheel.integer_y > 0 ? -1 : 1);
-        } else if (event.type == SDL_EVENT_KEY_DOWN) {
-            switch (event.key.key) {
-            case SDLK_ESCAPE: return Screen::Menu;
-            case SDLK_LEFT: step_texture(-1); break;
-            case SDLK_RIGHT: step_texture(1); break;
-            case SDLK_PAGEUP: step_texture(-10); break;
-            case SDLK_PAGEDOWN: step_texture(10); break;
-            case SDLK_HOME: show_texture(0); break;
-            case SDLK_END:
-                if (gfx_ && !gfx_->textures().empty()) show_texture(gfx_->textures().size() - 1);
-                break;
-            case SDLK_UP: step_file(-1); break;
-            case SDLK_DOWN: step_file(1); break;
-            default: break;
-            }
-        }
-        return Screen::Viewer;
-    }
-
-    void draw() {
-        int width = 0;
-        int height = 0;
-        SDL_GetRenderOutputSize(renderer_, &width, &height);
-        const float ui = ui_scale(window_);
-        const float line = kGlyph * ui + 6;
-        const float top = line * 3 + 12;
-
-        SDL_SetRenderDrawColor(renderer_, 32, 30, 28, 255);
-        SDL_RenderClear(renderer_);
-
-        if (texture_) {
-            const float tw = static_cast<float>(texture_->w);
-            const float th = static_cast<float>(texture_->h);
-            const float avail_w = static_cast<float>(width) - 20;
-            const float avail_h = static_cast<float>(height) - top - 10;
-            float zoom = std::min(avail_w / tw, avail_h / th);
-            zoom = zoom >= 1 ? std::min(std::floor(zoom), 8.0f) : zoom;
-            const SDL_FRect dst{std::round((static_cast<float>(width) - tw * zoom) / 2),
-                                std::round(top + (avail_h - th * zoom) / 2), tw * zoom, th * zoom};
-            draw_checkerboard(dst, 8 * ui);
-            SDL_RenderTexture(renderer_, texture_.get(), nullptr, &dst);
-        }
-
-        std::string title = "no .tex files found";
-        if (!files_.empty()) {
-            title = "[" + std::to_string(file_ + 1) + "/" + std::to_string(files_.size()) + "] " + files_[file_].generic_string();
-        }
-        draw_text(renderer_, 10, 8, ui, kGold, title);
-        draw_text(renderer_, 10, 8 + line, ui, error_.empty() ? kWhite : kRed, error_.empty() ? info_ : error_);
-        draw_text(renderer_, 10, 8 + line * 2, ui, kGrey, "Left/Right texture  PgUp/PgDn +-10  Up/Down file  Esc menu");
-    }
-
-private:
-    void open_file(std::size_t index) {
-        file_ = index;
-        file_loaded_ = true;
-        gfx_.reset();
-        names_.clear();
-        texture_.reset();
-        error_.clear();
-        info_.clear();
-        const auto path = game_folder_ / files_[index];
-        try {
-            gfx_ = std::make_unique<GfxFile>(GfxFile::load(path));
-        } catch (const std::exception& error) {
-            error_ = error.what();
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", error.what());
-            return;
-        }
-        try {
-            auto inc = path;
-            inc.replace_extension(".inc");
-            for (const auto& entry : assets::load_inc(inc)) names_[entry.texture_id] = entry.name;
-        } catch (const std::exception&) {
-            // The names are optional.
-        }
-        show_texture(0);
-    }
-
-    void show_texture(std::size_t index) {
-        texture_.reset();
-        error_.clear();
-        if (!gfx_ || gfx_->textures().empty()) {
-            info_ = "no textures in this file";
-            return;
-        }
-        texture_index_ = index;
-        const auto& ref = gfx_->textures()[index];
-        const auto& h = ref.header;
-        const auto name = names_.find(ref.id);
-        info_ = "texture " + std::to_string(index + 1) + "/" + std::to_string(gfx_->textures().size()) + "  id " +
-                std::to_string(ref.id) + (name != names_.end() ? " (" + name->second + ")" : "") + "  " +
-                std::to_string(h.width) + "x" + std::to_string(h.height) + "  " + h.format_name + "  palette " +
-                std::to_string(h.palette);
-        try {
-            texture_ = make_texture(renderer_, gfx_->decode_rgba(index));
-        } catch (const std::exception& error) {
-            error_ = info_ + "  ERROR: " + error.what();
-        }
-    }
-
-    void step_texture(int delta) {
-        if (!gfx_ || gfx_->textures().empty()) return;
-        const auto count = static_cast<long>(gfx_->textures().size());
-        long next = static_cast<long>(texture_index_) + delta;
-        next = ((next % count) + count) % count;
-        show_texture(static_cast<std::size_t>(next));
-    }
-
-    void step_file(int delta) {
-        if (files_.empty()) return;
-        const auto count = static_cast<long>(files_.size());
-        const long next = ((static_cast<long>(file_) + delta) % count + count) % count;
-        open_file(static_cast<std::size_t>(next));
-    }
-
-    void draw_checkerboard(const SDL_FRect& area, float cell) {
-        std::vector<SDL_FRect> dark;
-        for (float y = 0; y < area.h; y += cell) {
-            for (float x = 0; x < area.w; x += cell) {
-                const auto cx = static_cast<long>(x / cell);
-                const auto cy = static_cast<long>(y / cell);
-                if ((cx + cy) % 2 == 0) {
-                    dark.push_back(SDL_FRect{area.x + x, area.y + y, std::min(cell, area.w - x), std::min(cell, area.h - y)});
-                }
-            }
-        }
-        SDL_SetRenderDrawColor(renderer_, 70, 70, 70, 255);
-        SDL_RenderFillRect(renderer_, &area);
-        SDL_SetRenderDrawColor(renderer_, 95, 95, 95, 255);
-        SDL_RenderFillRects(renderer_, dark.data(), static_cast<int>(dark.size()));
-    }
-
-    SDL_Renderer* renderer_;
-    SDL_Window* window_;
-    fs::path game_folder_;
-    std::vector<fs::path> files_;
-    std::size_t file_ = 0;
-    bool file_loaded_ = false;
-    std::unique_ptr<GfxFile> gfx_;
-    std::map<std::uint32_t, std::string> names_;
-    std::size_t texture_index_ = 0;
-    TexturePtr texture_;
-    std::string info_;
-    std::string error_;
-};
-
 fs::path screenshot_path(const fs::path& user_folder) {
     const std::time_t now = std::time(nullptr);
     char stamp[32];
@@ -517,7 +329,7 @@ int run(const Options& options) {
     int exit_code = 0;
     {
         MainMenu menu(renderer, *game_folder, texts);
-        Viewer viewer(renderer, window, *game_folder);
+        GraphicsGallery viewer(renderer, window, *game_folder);
         MapView maps(renderer, window, *game_folder);
         MapViewSettings island_settings;
         island_settings.isometric = !options.top_down;

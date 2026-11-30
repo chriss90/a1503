@@ -3,6 +3,7 @@
 add_executable(a1503 WIN32 MACOSX_BUNDLE
     src/main.cpp
     src/app.cpp
+    src/gallery.cpp
     src/game_folder.cpp
     src/draw.cpp
     src/map_view.cpp
