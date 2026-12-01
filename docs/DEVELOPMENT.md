@@ -4,6 +4,10 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 
 ## Changelog
 
+- [x] Maksymalne zbliżenie w rozgrywce wzrosło z 40 do 52,9 w dwóch krokach kółka (40, 46, 52,9).
+  Największe pole izometryczne ma około 106 pikseli szerokości. Na scenariuszu `single39.sze`
+  potwierdzono działanie kółka, klawiatury, lupy i ustawienia startowego oraz teksturę
+  morza przy maksymalnym oddaleniu.
 - [x] Pięć stron Opcji korzysta ze wspólnej listwy kart wysuniętej nad mapę. Ekran główny ma
   piktogramy, a Wczytaj i Zapisz mają własne przyciski, listę z przewijaniem i pole nazwy
   w trybie zapisu. Usunięcie zaznaczonego zapisu wymaga osobnego potwierdzenia.

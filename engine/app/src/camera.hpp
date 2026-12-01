@@ -83,7 +83,7 @@ struct Camera {
     static constexpr ZoomRange kViewerZoom{kMinZoom, kMaxZoom};
     // Below this zoom the overview substitutes cached islands and a flat sea colour.
     static constexpr float kDetailedTerrainZoom = 6.0f;
-    static constexpr ZoomRange kGameZoom{kDetailedTerrainZoom, 40.0f};
+    static constexpr ZoomRange kGameZoom{kDetailedTerrainZoom, 52.9f};
 
     bool isometric = true;
     int rotation = 0;        // quarter turns of the view, clockwise on the screen (0..3)
