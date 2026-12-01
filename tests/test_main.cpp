@@ -4976,6 +4976,7 @@ void test_original_data() {
         bool doctor_button = false;
         for (const auto& tab : menu) {
             for (const auto& button : tab.buttons) {
+                if (button.name.empty()) continue;
                 ++buttons;
                 doctor_button = doctor_button || std::ranges::find(button.ids, 1337) != button.ids.end();
                 if (!button.ids.empty()) ++resolved;
@@ -4990,7 +4991,14 @@ void test_original_data() {
         }
         std::cout << "original data: build menu " << menu.size() << " tabs, " << resolved << " of " << buttons
                   << " buttons resolved to buildings; not: " << unresolved << "\n";
-        CHECK(menu.size() == 7 && resolved == buttons - 2 && repeated == 0);  // the paper mill and printing shop have no objects
+        CHECK(menu.size() == 8 && resolved == buttons - 2 && repeated == 0);  // the paper mill and printing shop have no objects
+        const auto decorations = std::ranges::find(menu, "WIGWAMS", &BuildTab::key);
+        CHECK(decorations != menu.end() && decorations->buttons.size() == 21);
+        if (decorations != menu.end() && decorations->buttons.size() == 21) {
+            CHECK(decorations->buttons[18].name.empty() && decorations->buttons[18].ids.empty());
+            CHECK(decorations->buttons[19].ids == std::vector<std::uint16_t>{1330});
+            CHECK(decorations->buttons[20].ids == std::vector<std::uint16_t>{2564});
+        }
         // The house button builds pioneers' houses, the small tavern the "Tavern".
         CHECK(menu[0].buttons[0].ids.size() == 5 && lookup(menu[0].buttons[0].ids[0])->kind == "PIONIER" &&
               menu[0].buttons[4].ids == std::vector<std::uint16_t>{1335});

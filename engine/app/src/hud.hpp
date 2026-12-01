@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The frame of the game's screen, from ToolGfx/Fenster.tex (names from Fenster.inc): the status bar
-// at the top (STATUSBAR), the bottom bar (BOTTOM_BAR_TILEABLE), and the side bar at the right
-// (SIDE_BAR_TILEABLE) with the world map's frame (WELTKARTE, a parchment with a transparent
-// diamond for the map) above a stone panel (MAINUNTERGRUND). Made for 1024x768: other windows
-// draw it scaled by the smaller of their width / 1024 and height / 768, the map takes the rest.
+// The map frame, right sidebar and bottom strip. Building cards and ware icons
+// use the asset pack. The frame itself scales with the viewport.
 #pragma once
 
 #include "draw.hpp"
@@ -24,11 +21,10 @@ public:
     struct Layout {
         float scale = 1;
         SDL_FRect map;         // where the map is drawn
-        SDL_FRect status;      // top bar
         SDL_FRect bottom;      // bottom bar
         SDL_FRect side;        // side bar
         SDL_FRect panel;       // the stone panel below the world map
-        SDL_FRect map_frame;   // parchment extends over the main map at the left
+        SDL_FRect map_frame;   // extends over the main map at the left
         std::array<SDL_FPoint, 4> diamond;  // the world map: top, right, bottom, left corner
     };
 
@@ -52,14 +48,16 @@ public:
     bool load(const std::filesystem::path& game_folder);
     bool loaded() const { return !textures_.empty(); }
 
-    Layout layout(float width, float height) const;
+    Layout layout(float width, float height, float pixel_density) const;
     // Bars and the side bar's stone, under the world map.
     void draw_frame(const Layout& layout) const;
     // The world map's frame, over the map drawn into its diamond.
-    void draw_map_frame(const Layout& layout) const;
+    void draw_map_frame(const Layout& layout, SDL_FPoint pointer) const;
+    void draw_panel_background(const Layout& layout, const char* key, float offset = 0) const;
     // The icon of ware `index` in Texte.dat's order (raw materials, needs, building materials,
     // weapons: WARENICONS_ROHSTOFF, _BEDARF, _BAUMATERIAL, _WAFFEN follow each other).
     bool draw_ware_icon(std::size_t index, SDL_FRect where) const;
+    bool draw_icon(const std::string& name, SDL_FRect where) const;
     // The build menu's icon of button `button` of the tab whose icon sheet is `sheet` (e.g.
     // THUMBNAILHANDWERK), in state 0 (normal), 1 (highlighted) or 2 (grey); nullptr if none.
     SDL_Texture* build_icon(const std::string& sheet, std::size_t button, int state) const;

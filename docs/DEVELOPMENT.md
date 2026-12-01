@@ -4,6 +4,16 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 
 ## Changelog
 
+- [x] Pełne grafiki z lokalnej instalacji w panelach budowy i zapisów, w tym kamienne karty, drewniane nagłówki
+  oraz wykończenie dołu panelu z łańcuchem.
+- [x] Pergamin minimapy, osobny lewy narożnik, obrys kamery i sześć przycisków. Część minimapy nad światem
+  reaguje na kliknięcie i przeciąganie.
+- [x] Osiem kategorii budowy z klikalnymi kartami po lewej. Ozdoby mają siatkę z pustym miejscem przed katedrą.
+  Narzędzie rozbiórki ma osobną ikonę na dole.
+- [x] Dolny pasek skarbca, materiałów, ludności własnego miasta pod kursorem, kosztu budowy i alertów.
+  Na północnych wyspach wyświetla winorośl, chmiel i zioła lecznicze.
+- [x] Porównanie paneli budowy i zapisów na renderach 1600×837 oraz 1920×1080.
+  Sprawdzenie mniejszego okna 640×480, kart, minimapy i obsługi zapisu.
 - [x] Odczyt załóg `CREW`, wartości `SLICE` i dodatkowych pól handlu `VK` i `EK`. Znaczenie części
   pól nadal jest w planie.
 - [x] Odblokowanie budynków na podstawie progu mieszkańców w dowolnym własnym mieście.
@@ -285,6 +295,9 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 6. Ustalić, kiedy gra stosuje poszczególne wartości `PreisLevel`, na podstawie porównania cen sprzedaży.
 7. Górnictwo: potwierdzić znaczenie flag, typy i przypisania złóż oraz sposób ich odkrywania
    na zapisach porównawczych.
+8. HUD: ustalić wartości 50% i 100% dla upraw w pozostałych klimatach, licznik ludności miast innych graczy
+   i dokładny zasięg rozpoznawania wyspy przez statek. Karty pomocy, wczytania i zapisu działają.
+   Karty muzyki i mowy są widoczne i nieaktywne do czasu obsługi dźwięku.
 
 ## Uruchamianie
 
@@ -460,31 +473,21 @@ grafik, które pasują do ekranu 1024×768.
 | `INFOUNTERGRUND` | 220×466 | panel budynku: pole nazwy (16/13, 188×22), okno obrazka (42/53, 136×146) ze strzałkami obrotu, pola kosztów z ikonami narzędzi, drewna, cegieł, marmuru (16/260, 120/260, 16/290, 120/290; po 84×22) i złota (16/320, 188×22), pole utrzymania (16/380), krzyżyk (≈184/428) |
 | `STADT_BILANZ_BK`, `VKEK_HINTERGRUND`, `WOHNHAUS_PLATTE`, … | ok. 245×468 | panele bilansu miasta, handlu i domu (jeszcze nie używane) |
 
-- **Pasek stanu.** Ikony skarbca i mieszkańców pochodzą z wpisów `STATUSBAR_GELDSYMBOL` i
-  `STATUSBAR_EINWOHNER` w opcjonalnym arkuszu `statusbar*.tex`. Jeśli ikon brak, liczniki używają etykiet
-  tekstowych. W trakcie gry obok zegara są przyciski pauzy i tempa ×1, ×2, ×4 i ×8. Wybór tempa
-  wznawia grę i działa tak samo jak klawisze 1–4 oraz ustawienia w Opcjach.
-
-- **Rama:** pasek stanu u góry, dolny pasek, pasek boczny 245 px po prawej z mapą świata na górze i
-  panelem pod nią; reszta to mapa. Większe okna rysują ramę w całkowitej wielokrotności (×2 na
-  ekranie Retina).
-- **Mapa świata** to jeden piksel na pole: średni kolor tekstury pola z `Felder.tex`, morze, a
-  terytoria miast w połowie w kolorze właściciela. Biała ramka pokazuje widoczną część mapy;
-  kliknięcie w mapę świata przenosi tam widok. Przytrzymanie lewego przycisku pozwala płynnie
-  przesuwać widok po minimapie także przy powiększeniu. Lewy róg minimapy zachodzi na główną mapę
-  i działa tak samo jak reszta minimapy.
-- **Pasek stanu** pokazuje scenariusz i złoto człowieka. **Panel** pokazuje wybrane miasto: nazwę,
-  właściciela, terytorium, budynki, magazyn jako ikony gry z tonami oraz sprzedaż i kupno.
-- **Przyciski** to złote znaki na pergaminie (znalezione na jego pikselach): „+” (184/15) i „−”
-  (207/28) w prawym górnym rogu powiększają mapę świata (×1, ×2, ×4: wtedy pokazuje okolicę widoku),
-  lupa „+” (21/144) i „−” (50/163) zmienia zoom widoku, a strzałki (191–220/145–165) obracają
-  widok (niżej).
-- **Panel budynku** (kliknięcie w budynek; w ramie) ma nazwę z `Texte.dat`, obrazek (pierwszy
-  zestaw grafik, w obrocie budynku; strzałki go obracają), koszty budowy z `Anlagen.dat`, rozmiar,
-  miasto, w którego terytorium stoi, i dla domów liczbę mieszkańców z `BGruppen.dat`. Utrzymania
-  jeszcze nie znamy. Budynek wybiera pole pod kursorem (bez wysokości terenu).
-- **Panel miasta** pokazuje też wartość magazynu w cenach z `BGruppen.dat`.
-- Bez `Fenster.tex` mapa zajmuje całe okno, jak wcześniej.
+- **Dolny pasek** ma 35 jednostek wysokości. `statusbaraddon.tex` dostarcza grafiki skarbca, materiałów,
+  ludności, pomocy, upraw oraz alertów. Po wybraniu budynku pasek pokazuje koszt na niebiesko,
+  a brakujące zasoby migają na czerwono. Własne miasto pod kursorem ma pierwszeństwo przed zaznaczonym.
+  Ikony upraw znad północnej wyspy pozostają widoczne po przejściu kursorem na pasek. Wyspę można
+  rozpoznać również z wybranego własnego statku w przyjętym zasięgu 12 pól. Pomoc pod `?` udostępnia
+  zegar i sterowanie tempem w szerokich oknach. Tempo jest również w opcjach i pod klawiszami 1–4.
+- **Rama** używa `SIDE_BAR_TILEABLE`, `BOTTOM_BAR_TILEABLE` oraz `FUELLER03` z łańcuchem
+  pod właściwą zawartością wysokiego panelu. Panel w natywnej skali ma 245 jednostek szerokości.
+  Cztery karty to `MAINTAB`, nagłówek to `PLANKEGROSS`, panel budowy używa ilustrowanego tła
+  `VIEWINFOPIONIERMAIN_BK`, a lista zapisów `OPTION_BK_SAVELIST` z przyciskami `OPTION_SCROLLER`.
+  Kategoria ozdób korzysta z 21 pozycji `THUMBNAILZIERDE`, w tym jednej pustej.
+- **Minimapa** ma pergamin `KARTE_NORDUNG` i ramę `WELTKARTE`. Woda odsłania fakturę
+  pergaminu, ląd ma kolory terenu i właścicieli terytoriów. Lewa część wychodzi poza panel i przyjmuje
+  kliknięcie oraz przeciąganie. Biały obrys wskazuje bieżący widok. Przyciski ramy obsługują przybliżanie
+  minimapy, przybliżanie świata i obrót świata.
 
 ### Ceny i mieszkańcy (`Data/BGruppen.dat`)
 

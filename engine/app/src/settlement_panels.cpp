@@ -161,7 +161,7 @@ void MapView::draw_city_side_panel() {
     }
     const auto& city = cities_[static_cast<std::size_t>(selected_city_)];
     const auto& c = assets::kPlayerColours[static_cast<std::size_t>(city_colour(city))];
-    draw_side_page("VIEWINFOPIONIERMAIN_BK", city.name, {c.r, c.g, c.b, 255});
+    draw_side_page(city.name, {c.r, c.g, c.b, 255});
     draw_panel_button(city_page_tab(CityPage::Overview), "Overview", true, city_page_ == CityPage::Overview);
     draw_panel_button(city_page_tab(CityPage::Warehouse), "Stock", true, city_page_ == CityPage::Warehouse);
     draw_panel_button(city_page_tab(CityPage::Trade), "Trade", true, city_page_ == CityPage::Trade);
@@ -354,7 +354,7 @@ bool MapView::scroll_house_details(float x, float y, int steps) {
 void MapView::draw_house_details(const assets::HouseholdStatus& status, const std::string& title) {
     const auto list = house_need_list();
     const float s = layout_.scale, top = side_content_top(), x = list.area.x, width = list.area.w;
-    draw_side_page("VIEWINFOPIONIERMAIN_BK", title, kWhite);
+    draw_side_page(title, kWhite);
     draw_panel_button(house_details_button(), "Back");
     draw_panel_button(city_page_tab(CityPage::Trade), "City");
     const auto residents = status.full ? status.capacity : static_cast<int>(std::floor(status.residents));
@@ -431,7 +431,7 @@ void MapView::draw_player_page() {
     const auto human = human_player();
     const auto* player = human >= 0 ? &players_[static_cast<std::size_t>(human)] : nullptr;
     const std::string name = player ? (player->name.empty() ? player->alias : player->name) : "";
-    draw_side_page("VIEWINFOPIONIERMAIN_BK", name.empty() ? "Balance" : name, kWhite);
+    draw_side_page(name.empty() ? "Balance" : name, kWhite);
     if (!player) return;
     const float s = layout_.scale, x = layout_.panel.x + 14 * s, width = layout_.panel.w - 28 * s;
     float y = side_content_top() + 9 * s;

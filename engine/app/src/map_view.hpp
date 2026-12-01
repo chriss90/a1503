@@ -197,7 +197,8 @@ private:
     enum class OptionAction { Save, Load, Saves, Pause, Speed1, Speed2, Speed4, Speed8, Menu };
     SDL_FRect side_tab_rect(int k) const;
     float side_content_top() const;
-    void draw_side_page(const char* background, const std::string& title, SDL_Color colour);
+    void draw_side_page(const std::string& title, SDL_Color colour);
+    void draw_side_heading(SDL_FRect heading, const std::string& title, SDL_Color colour, const char* plank = "PLANKEGROSS");
     void draw_side_tabs();
     void draw_player_page();
     int selected_research_city() const;
@@ -215,7 +216,13 @@ private:
     Screen option_clicked(OptionAction action);
     std::vector<std::pair<SDL_FRect, OptionAction>> status_time_buttons() const;
     bool click_status_bar(float x, float y);
-    void draw_status_bar(std::string title, const std::string& short_title);
+    SDL_FRect status_help_rect() const;
+    void draw_status_bar(std::string title, const std::string& short_title, std::size_t fires, std::size_t sick, bool ore);
+    bool hud_help_ = false;
+    std::array<SDL_FRect, 3> status_alerts_{};
+    int status_island_ = -1;
+    std::optional<std::tuple<int, std::int64_t, std::size_t>> status_population_stamp_;
+    double status_population_ = 0;
 
     struct SaveEntry {
         std::filesystem::path file;
@@ -229,10 +236,12 @@ private:
         int first = 0;
         std::optional<std::string> name;
         std::string message;
+        bool save_mode = true;
     };
     struct SaveLayout {
-        SDL_FRect back, create, prev, next, load;
-        float list_top, row_height;
+        std::array<SDL_FRect, 5> tabs;
+        SDL_FRect create, prev, next, load, list, selected_heading;
+        float row_height;
         int rows;
     };
     std::optional<SaveBrowser> save_browser_;
@@ -353,7 +362,6 @@ private:
     // World point <-> point on the world map's diamond.
     MinimapDiamond minimap_diamond() const;
     SDL_FRect minimap_window() const;
-    SDL_FPoint to_world_map(float wx, float wy) const;
     std::optional<Point> from_world_map(float sx, float sy, bool clamp_to_edge = false) const;
     void scroll_at_edges(double seconds);
     // The city whose territory holds the ground under (sx, sy), or -1.

@@ -209,14 +209,22 @@ void MapView::store_named_save() {
 MapView::SaveLayout MapView::save_layout() const {
     const auto& p = layout_.panel;
     const float s = layout_.scale;
-    const float x = p.x + 12 * s, w = p.w - 24 * s;
-    const float top = side_content_top() + 6 * s;
-    const float bottom = p.y + p.h - 55 * s;
-    const float list_top = top + 67 * s, row = 36 * s;
-    return {{x, top, 62 * s, 26 * s}, {x + 68 * s, top, w - 68 * s, 26 * s},
-            {x, bottom, 35 * s, 26 * s}, {x + 39 * s, bottom, 35 * s, 26 * s},
-            {x + 80 * s, bottom, w - 80 * s, 26 * s},
-            list_top, row, std::max(0, static_cast<int>((bottom - 4 * s - list_top) / row))};
+    const float top = side_content_top();
+    const float list_y = top + 32*s;
+    const float row = 27*s;
+    const float list_h = row*6;
+    const float detail = list_y + list_h + 63*s;
+    std::array<SDL_FRect, 5> tabs;
+    for (std::size_t i = 0; i < tabs.size(); ++i) {
+        tabs[i] = {p.x - 18*s, list_y + (46*static_cast<float>(i) - 20)*s, 42*s, 46*s};
+    }
+    return {tabs, {p.x + 22*s, detail + 53*s, 75*s, 70*s},
+            {p.x + 89*s, list_y - 22*s, 87*s, 20*s},
+            {p.x + 89*s, list_y + list_h + 7*s, 87*s, 20*s},
+            {p.x + 143*s, detail + 53*s, 75*s, 70*s},
+            {p.x + 29*s, list_y, 202*s, list_h},
+            {p.x + 2*s, detail, 241*s, 48*s},
+            row, 6};
 }
 
 void MapView::draw_save_browser() {
@@ -226,51 +234,70 @@ void MapView::draw_save_browser() {
     const auto count = static_cast<int>(browser.entries.size());
     const int first = std::clamp(browser.first, 0, std::max(0, count - g.rows));
     const SDL_FPoint mouse{mouse_x_, mouse_y_};
-    draw_side_page("VIEWINFOPIONIERMAIN_BK", "Saved games", kWhite);
+    draw_side_page(browser.save_mode ? "Save" : "Load", kWhite);
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-    const auto button = [&](SDL_FRect r, const std::string& label, bool enabled = true) {
-        SDL_SetRenderDrawColor(renderer_, 45, 36, 24, enabled && SDL_PointInRectFloat(&mouse, &r) ? 235 : 190);
-        SDL_RenderFillRect(renderer_, &r);
-        SDL_SetRenderDrawColor(renderer_, 200, 165, 90, 120);
-        SDL_RenderRect(renderer_, &r);
-        draw_text(renderer_, r.x + (r.w - text_width(label, s)) / 2, r.y + (r.h - kGlyph * s) / 2,
-                  s, enabled ? kWhite : kGrey, label);
+    std::string hint;
+    const auto icon_button = [&](SDL_FRect r, const std::string& icon, const char* label, bool enabled) {
+        const bool hover = enabled && SDL_PointInRectFloat(&mouse, &r);
+        if (hover) hint = label;
+        const SDL_FRect badge{r.x, r.y, r.w, r.h};
+        if (!hud_.draw_icon(hover ? icon + "#hover" : icon, badge)) {
+            draw_panel_button(r, label, enabled);
+            return;
+        }
+        if (!enabled) {
+            SDL_SetRenderDrawColor(renderer_, 70, 67, 55, 110);
+            SDL_RenderFillRect(renderer_, &badge);
+        }
     };
-    button(g.back, browser.name ? "Cancel" : "Back");
-    button(g.create, browser.name ? "Save" : "New save");
-    const float width = g.load.x + g.load.w - g.prev.x;
-    const float heading = g.back.y + g.back.h + 8 * s;
-    if (browser.name) {
-        const auto label = browser.name->empty() ? std::string("Type a save name") : *browser.name + "_";
-        draw_text(renderer_, g.back.x, heading, s, kGold, fit_text(label, width, s));
-    } else if (count == 0) {
-        draw_text(renderer_, g.back.x, heading, s, kGrey, "No saved games");
-    } else {
-        const auto label = std::to_string(count) + (count == 1 ? " saved game" : " saved games");
-        draw_text(renderer_, g.back.x, heading, s, kGold, label);
+    constexpr std::array labels{"Help", "Load", "Save", "Music unavailable", "Speech unavailable"};
+    const std::array active{hud_help_, !browser.save_mode, browser.save_mode, false, false};
+    for (std::size_t i = 0; i < g.tabs.size(); ++i) {
+        const auto r = g.tabs[i];
+        const bool enabled = i < 3;
+        const bool hover = SDL_PointInRectFloat(&mouse, &r);
+        if (hover) hint = labels[i];
+        const auto key = "OPTION_TABS#" + std::to_string(i*2 + (active[i] || (enabled && hover) ? 1 : 0));
+        if (!hud_.draw_icon(key, r)) draw_panel_button(r, labels[i], enabled, active[i]);
     }
-    if (!browser.message.empty()) {
-        draw_text(renderer_, g.back.x, heading + 15 * s, s, kGold, fit_text(browser.message, width, s));
+    const auto scroller = [&](SDL_FRect r, const char* label, int base, bool enabled) {
+        const bool hover = enabled && SDL_PointInRectFloat(&mouse, &r);
+        if (!hud_.draw_icon("OPTION_SCROLLER#" + std::to_string(base + (hover ? 1 : 0)), r)) {
+            draw_panel_button(r, label, enabled);
+        }
+    };
+    scroller(g.prev, "^", 0, !browser.name && first > 0);
+    scroller(g.next, "v", 2, !browser.name && first + g.rows < count);
+    if (!hud_.texture("OPTION_BK_SAVELIST")) {
+        SDL_SetRenderDrawColor(renderer_, 79, 76, 72, 255);
+        SDL_RenderFillRect(renderer_, &g.list);
     }
     for (int i = first; i < std::min(count, first + g.rows); ++i) {
         const auto& entry = browser.entries[static_cast<std::size_t>(i)];
-        const SDL_FRect row{g.back.x, g.list_top + static_cast<float>(i - first) * g.row_height, width, g.row_height - 2 * s};
+        const SDL_FRect row{g.list.x + 2*s, g.list.y + static_cast<float>(i - first) * g.row_height,
+                            g.list.w - 4*s, g.row_height};
         const bool selected = i == browser.selected;
-        SDL_SetRenderDrawColor(renderer_, 58, 44, 26, selected || SDL_PointInRectFloat(&mouse, &row) ? 240 : 195);
-        SDL_RenderFillRect(renderer_, &row);
-        if (selected) {
-            SDL_SetRenderDrawColor(renderer_, 200, 165, 90, 255);
-            SDL_RenderRect(renderer_, &row);
+        if (selected || SDL_PointInRectFloat(&mouse, &row)) {
+            SDL_SetRenderDrawColor(renderer_, 26, 23, 21, selected ? 120 : 70);
+            SDL_RenderFillRect(renderer_, &row);
         }
-        draw_text(renderer_, row.x + 6 * s, row.y + 4 * s, s, selected ? kGold : kWhite,
-                  fit_text(path_text(entry.file.stem()), row.w - 12 * s, s));
-        draw_text(renderer_, row.x + 6 * s, row.y + 19 * s, 0.9f * s, entry.loadable ? kGrey : kRed,
-                  fit_text(entry.detail, row.w - 12 * s, 0.9f * s));
+        const float size = 1.16f*s;
+        const auto label = fit_text(path_text(entry.file.stem()), row.w - 10*s, size);
+        draw_text(renderer_, row.x + 5*s, row.y + 7*s, size, entry.loadable ? kWhite : kRed, label);
     }
-    button(g.prev, "<", !browser.name && first > 0);
-    button(g.next, ">", !browser.name && first + g.rows < count);
-    button(g.load, "Load selected", !browser.name && browser.selected >= 0 &&
-           browser.entries[static_cast<std::size_t>(browser.selected)].loadable);
+    const auto* entry = browser.selected >= 0 ? &browser.entries[static_cast<std::size_t>(browser.selected)] : nullptr;
+    const auto title = browser.name ? (browser.name->empty() ? std::string("Type a save name") : *browser.name + "_")
+                                    : (entry ? path_text(entry->file.stem()) : "No saved games");
+    draw_side_heading(g.selected_heading, title, browser.name ? kGold : kWhite,
+                      browser.name ? "OPTION_EINGABEPLANKE" : "PLANKEGROSS");
+    icon_button(g.create, "OPTION_SPEICHERN", browser.name ? "Save" : "New save", true);
+    icon_button(g.load, "OPTION_LADEN", "Load", !browser.name && entry && entry->loadable);
+    const std::string message = !hint.empty() ? hint :
+        browser.message.empty() && entry && !browser.name ? entry->detail : browser.message;
+    if (!message.empty()) {
+        draw_text(renderer_, g.list.x, g.create.y + g.create.h + 8*s, s, browser.message.empty() ? kWhite : kGold,
+                  fit_text(message, g.list.w, s));
+    }
 }
 
 bool MapView::handle_save_browser(const SDL_Event& event) {
@@ -349,20 +376,28 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
     mouse_x_ = event.button.x;
     mouse_y_ = event.button.y;
     const SDL_FPoint p{mouse_x_, mouse_y_};
-    if (p.y < g.back.y || !SDL_PointInRectFloat(&p, &layout_.panel)) return browser.name.has_value();
+    const auto tab = std::ranges::find_if(g.tabs, [&](const SDL_FRect& r) { return SDL_PointInRectFloat(&p, &r); });
+    if (tab == g.tabs.end() &&
+        (p.y < side_content_top() || !SDL_PointInRectFloat(&p, &layout_.panel))) return browser.name.has_value();
     if (event.button.button != SDL_BUTTON_LEFT) return true;
-    if (SDL_PointInRectFloat(&p, &g.back)) {
-        cancel();
+    if (tab != g.tabs.end()) {
+        const auto index = tab - g.tabs.begin();
+        if (index == 0) hud_help_ = !hud_help_;
+        if (index == 1) {
+            if (browser.name) cancel();
+            browser.save_mode = false;
+        }
+        if (index == 2) browser.save_mode = true;
     } else if (SDL_PointInRectFloat(&p, &g.create)) {
+        browser.save_mode = true;
         if (browser.name) store_named_save();
         else if (SDL_StartTextInput(window_)) browser.name.emplace();
     } else if (!browser.name) {
         if (SDL_PointInRectFloat(&p, &g.load)) load();
         else if (SDL_PointInRectFloat(&p, &g.prev)) scroll(-g.rows);
         else if (SDL_PointInRectFloat(&p, &g.next)) scroll(g.rows);
-        else if (p.y >= g.list_top && p.y < g.list_top + static_cast<float>(g.rows) * g.row_height &&
-                 p.x >= g.back.x && p.x < g.load.x + g.load.w) {
-            const int selected = browser.first + static_cast<int>((p.y - g.list_top) / g.row_height);
+        else if (SDL_PointInRectFloat(&p, &g.list)) {
+            const int selected = browser.first + static_cast<int>((p.y - g.list.y) / g.row_height);
             if (selected < count) browser.selected = selected;
         }
     }

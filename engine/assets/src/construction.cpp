@@ -18,11 +18,11 @@ struct TabSource {
     const char* key;
     const char* thumbnail;
 };
-// In the order of [TOOLTIP:BAUMENU_EX]; the ornamentals have no list of their own.
+// In the order of [TOOLTIP:BAUMENU_EX].
 constexpr TabSource kTabs[] = {
     {"DIVERSES", "THUMBNAILDIVERSES"}, {"WEG", "THUMBNAILWEG"},         {"LANDWIRTSCHAFT", "THUMBNAILLANDWIRTSCHAFT"},
     {"HANDWERK", "THUMBNAILHANDWERK"}, {"SCHIFF", "THUMBNAILSEEFAHRT"}, {"BERGBAU", "THUMBNAILBERGBAU"},
-    {"MILITAR", "THUMBNAILMILITAR"},
+    {"MILITAR", "THUMBNAILMILITAR"}, {"WIGWAMS", "THUMBNAILZIERDE"},
 };
 
 std::string trim(std::string_view text) {
@@ -124,6 +124,24 @@ std::vector<BuildTab> load_build_menu(const TextFile& texts, const ObjectLookup&
         tab.name = texts.line("TOOLTIP:BAUMENU_EX", t, tab.key);
         const auto* lines = texts.section("TOOLTIP:BAUMENU_" + tab.key);
         if (!lines) continue;
+        if (tab.key == "WIGWAMS") {
+            // Order of the decoration thumbnails. The empty slot precedes the cathedral.
+            constexpr std::uint16_t ids[]{2556, 2672, 2553, 1380, 2559, 2566, 2780, 1381, 2563, 2567, 2554,
+                                          1382, 2560, 2568, 2555, 1383, 2561, 2569, 0, 1330, 2564};
+            for (std::size_t i = 0; i < std::size(ids); ++i) {
+                BuildButton button;
+                if (ids[i]) {
+                    const auto line = texts.line("TOOLTIP:BAUMENU_WIGWAMS", i - (i > 18 ? 1 : 0), "");
+                    button.name = trim(line.substr(0, line.find("\\n")));
+                    if (const auto* object = lookup(ids[i]); object && !object->infra_min.empty() && !object->sprites[0].empty()) {
+                        button.ids.push_back(ids[i]);
+                    }
+                }
+                tab.buttons.push_back(std::move(button));
+            }
+            tabs.push_back(std::move(tab));
+            continue;
+        }
         // Each button's line comes twice.
         for (std::size_t i = 0; i < lines->size(); i += 2) {
             const std::string line = (*lines)[i];

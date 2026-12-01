@@ -103,8 +103,7 @@ void MapView::draw_ship_page() {
     const auto owner = std::ranges::find(players_, unit.player, &assets::Player::number);
     const int colour_index = owner == players_.end() ? std::max(0, unit.player) : owner->colour_or_default();
     const auto& colour = assets::kPlayerColours[static_cast<std::size_t>(colour_index) % assets::kPlayerColours.size()];
-    const char* background = hud_.texture("VIEWINFOSCHIFFMAIN_BK") ? "VIEWINFOSCHIFFMAIN_BK" : "VIEWINFOPIONIERMAIN_BK";
-    draw_side_page(background, unit.name.empty() ? "Ship" : unit.name, {colour.r, colour.g, colour.b, 255});
+    draw_side_page(unit.name.empty() ? "Ship" : unit.name, {colour.r, colour.g, colour.b, 255});
     auto& cargo = ship_cargo_;
     cargo.transfer_rows.clear();
     if (owns_selected_ship()) {

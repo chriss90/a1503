@@ -368,6 +368,8 @@ void MapView::open_current() {
     Files& list = files();
     const fs::path path = list.root / list.paths[list.current];
     islands_.clear();
+    status_island_ = -1;
+    status_population_stamp_.reset();
     meshes_.clear();
     units_.clear();
     trade_route_editor_.reset();
@@ -967,7 +969,7 @@ void MapView::update_screen_size() {
     int h = 0;
     SDL_GetRenderOutputSize(renderer_, &w, &h);
     if (hud_active()) {
-        layout_ = hud_.layout(static_cast<float>(w), static_cast<float>(h));
+        layout_ = hud_.layout(static_cast<float>(w), static_cast<float>(h), SDL_GetWindowPixelDensity(window_));
         map_rect_ = layout_.map;
     } else {
         map_rect_ = SDL_FRect{0, 0, static_cast<float>(w), static_cast<float>(h)};
@@ -1117,12 +1119,13 @@ void MapView::build_impostor(Mesh& mesh, const std::string& key) {
 
 Screen MapView::handle(const SDL_Event& event) {
     const Screen self = source_ == MapSource::Islands ? Screen::Island : Screen::Scenario;
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
+        click_status_bar(event.button.x, event.button.y)) return self;
     if (save_browser_ && handle_save_browser(event)) return self;
     switch (event.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN: {
         mouse_x_ = event.button.x;
         mouse_y_ = event.button.y;
-        if (event.button.button == SDL_BUTTON_LEFT && click_status_bar(mouse_x_, mouse_y_)) break;
         if (road_drag_ || area_drag_) {
             if (event.button.button == SDL_BUTTON_RIGHT) {
                 road_drag_.reset();
@@ -1142,6 +1145,17 @@ Screen MapView::handle(const SDL_Event& event) {
             }
         }
         if (minimap_drag_window_) break;
+        if (hud_active() && build_ && event.button.button == SDL_BUTTON_LEFT) {
+            const auto grid = build_grid();
+            if (mouse_x_ >= grid.tabs_left && mouse_x_ < grid.tabs_left + grid.tab_w && mouse_y_ >= grid.top) {
+                const int category = static_cast<int>((mouse_y_ - grid.top) / grid.tab_h);
+                if (category < static_cast<int>(build_menu_.size())) {
+                    build_->scroll = 0;
+                    select_build_button(category, -1);
+                    break;
+                }
+            }
+        }
         const bool on_map = event.button.x >= map_rect_.x && event.button.y >= map_rect_.y &&
                             event.button.x < map_rect_.x + map_rect_.w && event.button.y < map_rect_.y + map_rect_.h;
         if (!on_map) {
@@ -1154,7 +1168,7 @@ Screen MapView::handle(const SDL_Event& event) {
                 }
                 if (clicked >= 0) {
                     const auto tab = static_cast<SideTab>(clicked);
-                    if (tab != SideTab::Options) close_save_browser();
+                    close_save_browser();
                     if (tab == SideTab::Build) {
                         if (!build_) toggle_build();
                     } else {
@@ -1184,13 +1198,8 @@ Screen MapView::handle(const SDL_Event& event) {
                 for (const auto& item : build_panel_items()) {
                     const SDL_FRect& r = item.rect;
                     if (event.button.x < r.x || event.button.y < r.y || event.button.x >= r.x + r.w || event.button.y >= r.y + r.h) continue;
-                    if (item.tab >= 0) {
-                        build_->tab = item.tab;
-                        build_->scroll = 0;
-                        select_build_button(item.tab, -1);
-                    } else {
-                        select_build_button(build_->tab, item.button);
-                    }
+                    if (item.tab >= 0) continue;
+                    select_build_button(build_->tab, item.button);
                     used = true;
                     break;
                 }
@@ -1731,7 +1740,8 @@ void MapView::draw() {
     if (show_illness) {
         info = std::to_string(sick) + (sick == 1 ? " sick household" : " sick households") + " | J to locate";
     }
-    const bool show_depletion = (last_step_.small_mines_depleted > 0 || economy_.seconds < ore_alert_until_) && !show_access && !show_survey && !show_illness;
+    const bool depleted = last_step_.small_mines_depleted > 0 || economy_.seconds < ore_alert_until_;
+    const bool show_depletion = depleted && !show_access && !show_survey && !show_illness;
     if (show_depletion) info = "Shallow ore depleted | K to locate small mines";
     if (fires > 0) info = std::to_string(fires) + (fires == 1 ? " house on fire" : " houses on fire") + " | F to locate";
     if (!problem.empty()) info = problem;
@@ -1744,18 +1754,22 @@ void MapView::draw() {
     if (hud_active()) {
         draw_hud(lift);
         const float s = layout_.scale;
-        draw_status_bar(title, list.paths.empty() ? title : list.paths[list.current].filename().string());
-        const float footer_width = layout_.bottom.w - 20 * s;
-        const float info_scale = (show_access || show_survey || ambient_routes_on_ || city_records_on_ || waterway_records_on_ || fires > 0 || show_illness || show_depletion ? 1.0f : 0.85f) * s;
-        if (show_access || show_survey || ambient_routes_on_ || city_records_on_ || waterway_records_on_ || fires > 0 || show_illness || show_depletion) {
-            const SDL_FRect backdrop{layout_.bottom.x, layout_.bottom.y + 2 * s, layout_.bottom.w, 16 * s};
-            SDL_SetRenderDrawColor(renderer_, 31, 26, 21, 225);
+        draw_status_bar(title, list.paths.empty() ? title : list.paths[list.current].filename().string(), fires, sick, depleted);
+        const bool diagnostic = show_access || show_survey || ambient_routes_on_ || city_records_on_ ||
+                                waterway_records_on_ || preview_time_ms_ || !problem.empty();
+        if (hud_help_ || diagnostic) {
+            const float height = (hud_help_ ? 76 : 29) * s;
+            const SDL_FRect backdrop{8*s, 8*s, layout_.map.w - 56*s, height};
+            SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer_, 16, 29, 39, 233);
             SDL_RenderFillRect(renderer_, &backdrop);
+            const float width = backdrop.w - 16*s;
+            if (hud_help_) {
+                draw_text(renderer_, 16*s, 13*s, s, kGold, fit_text(title, width, s));
+                draw_wrapped(16*s, 42*s, width, .9f*s, kWhite, hints);
+            }
+            draw_text(renderer_, 16*s, (hud_help_ ? 27 : 17)*s, s, info_color, fit_text(info, width, s));
         }
-        draw_text(renderer_, layout_.bottom.x + 10 * s, layout_.bottom.y + 6 * s, info_scale, info_color,
-                  fit_text(info, footer_width, info_scale));
-        draw_text(renderer_, layout_.bottom.x + 10 * s, layout_.bottom.y + 19 * s, 0.85f * s, kGrey,
-                  fit_text(hints, footer_width, 0.85f * s));
         return;
     }
     draw_city_panel(ui, line * 3 + 12);
@@ -2013,14 +2027,6 @@ SDL_FRect MapView::minimap_window() const {
     return world_window(world_map_zoom_, static_cast<float>(world_width_), static_cast<float>(world_height_), camera_.center);
 }
 
-SDL_FPoint MapView::to_world_map(float wx, float wy) const {
-    const SDL_FRect win = minimap_window();
-    const float u = win.w > 0 ? (wx - win.x) / win.w : 0;
-    const float v = win.h > 0 ? (wy - win.y) / win.h : 0;
-    const auto point = minimap_diamond().project({u, v});
-    return SDL_FPoint{point.x, point.y};
-}
-
 std::optional<Point> MapView::from_world_map(float sx, float sy, bool clamp_to_edge) const {
     if (!world_map_) return std::nullopt;
     if (!clamp_to_edge && (sx < layout_.diamond[3].x - 1 || sx > layout_.diamond[1].x + 1 ||
@@ -2031,17 +2037,14 @@ std::optional<Point> MapView::from_world_map(float sx, float sy, bool clamp_to_e
     return Point{win.x + uv->x * win.w, win.y + uv->y * win.h};
 }
 
-// The world, one pixel per field: the mean colour of the field's texture, the sea's where there is
-// none, and the territories tinted in their owner's colour.
+// One pixel per land field, with transparent water showing the minimap's parchment.
 void MapView::build_world_map() {
     world_map_.reset();
     if (world_width_ <= 0 || world_height_ <= 0 || world_width_ > 4096 || world_height_ > 4096) return;
     assets::RgbaImage image;
     image.width = world_width_;
     image.height = world_height_;
-    const assets::Rgba sea{static_cast<std::uint8_t>(sea_color_.r * 255), static_cast<std::uint8_t>(sea_color_.g * 255),
-                           static_cast<std::uint8_t>(sea_color_.b * 255), 255};
-    image.pixels.assign(static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height), sea);
+    image.pixels.assign(static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height), {0, 0, 0, 0});
     for (std::size_t i = 0; i < islands_.size(); ++i) {
         const auto& island = islands_[i];
         for (int fy = 0; fy < island.height; ++fy) {
@@ -2051,8 +2054,11 @@ void MapView::build_world_map() {
                 if (x < 0 || y < 0 || x >= image.width || y >= image.height) continue;
                 const auto texture = static_cast<std::uint16_t>(island.gfx_at(fx, fy) >> 8);
                 const auto it = mean_colours_.find(texture);
-                if (texture == 0 || it == mean_colours_.end()) continue;
-                image.pixels[static_cast<std::size_t>(y * image.width + x)] = it->second;
+                if (texture == 0 || it == mean_colours_.end() || island.height_at(fx, fy) < 32) continue;
+                const auto& c = it->second;
+                image.pixels[static_cast<std::size_t>(y * image.width + x)] = {
+                    static_cast<std::uint8_t>((c.r + 94) / 2), static_cast<std::uint8_t>((c.g + 94) / 2),
+                    static_cast<std::uint8_t>((c.b + 34) / 2), 255};
             }
         }
     }
@@ -2067,9 +2073,10 @@ void MapView::build_world_map() {
                 const int y = island.y + block.y + bit / 8;
                 if (x < 0 || y < 0 || x >= image.width || y >= image.height) continue;
                 auto& p = image.pixels[static_cast<std::size_t>(y * image.width + x)];
-                p.r = static_cast<std::uint8_t>((p.r + c.r) / 2);
-                p.g = static_cast<std::uint8_t>((p.g + c.g) / 2);
-                p.b = static_cast<std::uint8_t>((p.b + c.b) / 2);
+                if (p.a == 0) continue;
+                p.r = static_cast<std::uint8_t>((p.r + 3*c.r) / 4);
+                p.g = static_cast<std::uint8_t>((p.g + 3*c.g) / 4);
+                p.b = static_cast<std::uint8_t>((p.b + 3*c.b) / 4);
             }
         }
     }
@@ -2091,20 +2098,33 @@ void MapView::draw_hud(float lift) {
         const int quad[6] = {0, 1, 2, 0, 2, 3};
         SDL_RenderGeometry(renderer_, world_map_.get(), v, 4, quad, 6);
     }
-    SDL_FPoint view[5];
-    const Point corners[4] = {camera_.to_world(0, 0), camera_.to_world(camera_.width, 0), camera_.to_world(camera_.width, camera_.height),
-                              camera_.to_world(0, camera_.height)};
-    for (int i = 0; i < 4; ++i) view[i] = to_world_map(corners[i].x, corners[i].y);
-    view[4] = view[0];
-    // Only inside the diamond's bounding box (the frame covers the rest).
-    const SDL_Rect clip{static_cast<int>(layout_.diamond[3].x), static_cast<int>(layout_.diamond[0].y),
-                        static_cast<int>(layout_.diamond[1].x - layout_.diamond[3].x),
-                        static_cast<int>(layout_.diamond[2].y - layout_.diamond[0].y)};
-    SDL_SetRenderClipRect(renderer_, &clip);
+    const Point corners[4] = {camera_.to_world(0, 0), camera_.to_world(camera_.width, 0),
+                              camera_.to_world(camera_.width, camera_.height), camera_.to_world(0, camera_.height)};
+    const auto window = minimap_window();
     SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 230);
-    SDL_RenderLines(renderer_, view, 5);
-    SDL_SetRenderClipRect(renderer_, nullptr);
-    hud_.draw_map_frame(layout_);
+    if (window.w > 0 && window.h > 0) {
+        const auto diamond = minimap_diamond();
+        for (std::size_t i = 0; i < 4; ++i) {
+            const auto start = corners[i], end = corners[(i + 1) % 4];
+            float first = 0, last = 1;
+            const auto clip_axis = [&](float offset, float delta, float span) {
+                if (delta == 0) return offset >= 0 && offset <= span;
+                const float a = -offset / delta, b = (span - offset) / delta;
+                first = std::max(first, std::min(a, b));
+                last = std::min(last, std::max(a, b));
+                return first <= last;
+            };
+            const float dx = end.x - start.x, dy = end.y - start.y;
+            const float x = start.x - window.x, y = start.y - window.y;
+            if (!clip_axis(x, dx, window.w) || !clip_axis(y, dy, window.h)) continue;
+            const auto project = [&](float t) {
+                return diamond.project({(x + dx*t) / window.w, (y + dy*t) / window.h});
+            };
+            const auto a = project(first), b = project(last);
+            SDL_RenderLine(renderer_, a.x, a.y, b.x, b.y);
+        }
+    }
+    hud_.draw_map_frame(layout_, {mouse_x_, mouse_y_});
     draw_side_tabs();
     if (build_) {
         draw_build_panel();
@@ -3024,7 +3044,8 @@ void MapView::toggle_demolition() {
 
 SDL_FRect MapView::demolition_button() const {
     const float s = layout_.scale;
-    return SDL_FRect{layout_.panel.x + 12 * s, side_content_top() + 3 * s, layout_.panel.w - 24 * s, 24 * s};
+    const auto& p = layout_.panel;
+    return {p.x + p.w - 57*s, std::min(p.y + p.h - 57*s, p.y + 533*s), 53*s, 53*s};
 }
 
 // The tabs' icons in a row at the top of the stone panel, then the chosen tab's buttons as rows; the
@@ -3042,6 +3063,7 @@ std::vector<MapView::PanelItem> MapView::build_panel_items() const {
         for (int c = 0; c < kBuildColumns; ++c) {
             const int b = (build_->scroll + r) * kBuildColumns + c;
             if (b >= static_cast<int>(tab.buttons.size())) break;
+            if (tab.buttons[static_cast<std::size_t>(b)].name.empty()) continue;
             items.push_back(PanelItem{SDL_FRect{g.left + g.cell * static_cast<float>(c) + g.gap / 2, g.top + g.cell * static_cast<float>(r) + g.gap / 2,
                                                 g.cell - g.gap, g.cell - g.gap},
                                       -1, b});
@@ -3056,15 +3078,16 @@ MapView::BuildGrid MapView::build_grid() const {
     BuildGrid g;
     const float s = layout_.scale;
     const SDL_FRect& p = layout_.panel;
-    g.top = side_content_top() + 32 * s;
-    g.tabs_left = p.x + 2 * s;
-    g.tab_w = 42 * s;
-    g.tab_h = 46 * s;
-    g.left = p.x + 46 * s;
-    g.cell = (p.w - 50 * s) / static_cast<float>(kBuildColumns);
-    g.gap = 3 * s;
-    g.info_top = p.y + p.h - 100 * s;
-    g.rows = std::max(1, static_cast<int>((g.info_top - g.top) / g.cell));
+    g.top = side_content_top() + 13*s;
+    g.tabs_left = p.x - 18*s;
+    g.tab_w = 42*s;
+    g.tab_h = 46*s;
+    g.left = p.x + 26*s;
+    g.cell = 52*s;
+    g.gap = 2*s;
+    const float detail_limit = std::min(demolition_button().y - 24*s, p.y + p.h - 122*s);
+    g.rows = std::max(1, static_cast<int>((detail_limit - g.top) / g.cell));
+    g.info_top = g.top + static_cast<float>(g.rows)*g.cell + 8*s;
     return g;
 }
 
@@ -3072,31 +3095,36 @@ MapView::BuildGrid MapView::build_grid() const {
 // options), a wooden plank with the title, the page below it.
 SDL_FRect MapView::side_tab_rect(int k) const {
     const float s = layout_.scale;
-    return SDL_FRect{layout_.panel.x + (1 + 61 * static_cast<float>(k)) * s, layout_.panel.y, 61 * s, 63 * s};
+    return {layout_.panel.x + 61*static_cast<float>(k)*s, layout_.panel.y, 61*s, 63*s};
 }
 float MapView::side_content_top() const { return layout_.panel.y + (63 + 48) * layout_.scale; }
 
-void MapView::draw_side_page(const char* background, const std::string& title, SDL_Color colour) {
+void MapView::draw_side_page(const std::string& title, SDL_Color colour) {
     const float s = layout_.scale;
     const SDL_FRect& p = layout_.panel;
-    float w = 0, h = 0;
-    if (SDL_Texture* bk = hud_.texture(background, &w, &h)) {
-        const SDL_FRect dst{p.x, p.y + 63 * s, w * s, h * s};
-        SDL_RenderTexture(renderer_, bk, nullptr, &dst);
+    hud_.draw_panel_background(layout_, save_browser_ ? "OPTION_BK_SAVELIST" : "VIEWINFOPIONIERMAIN_BK",
+                               save_browser_ ? 56.0f : 0.0f);
+    draw_side_heading({p.x + 2*s, p.y + 63*s, 241*s, 48*s}, title, colour);
+}
+
+void MapView::draw_side_heading(SDL_FRect heading, const std::string& title, SDL_Color colour, const char* plank) {
+    const float s = layout_.scale;
+    if (!hud_.draw_icon(plank, heading)) {
+        SDL_SetRenderDrawColor(renderer_, 70, 50, 27, 255);
+        SDL_RenderFillRect(renderer_, &heading);
     }
-    if (SDL_Texture* plank = hud_.texture("PLANKEGROSS", &w, &h)) {
-        const SDL_FRect dst{p.x + 2 * s, p.y + 63 * s, w * s, h * s};
-        SDL_RenderTexture(renderer_, plank, nullptr, &dst);
-        const float scale = text_width(title, 1.35f * s) > dst.w - 30 * s ? 1.05f * s : 1.35f * s;
-        draw_text(renderer_, dst.x + (dst.w - text_width(title, scale)) / 2, dst.y + dst.h / 2 - 4.5f * scale, scale, colour, title);
-    }
+    const float size = 1.5f*s;
+    const auto label = fit_text(title, heading.w - 24*s, size);
+    const float x = heading.x + (heading.w - text_width(label, size)) / 2;
+    const float y = heading.y + (heading.h - kGlyph*size) / 2;
+    draw_text(renderer_, x, y, size, colour, label);
 }
 
 void MapView::draw_panel_button(SDL_FRect rect, const std::string& label, bool enabled, bool active) {
     const SDL_FPoint mouse{mouse_x_, mouse_y_};
     const float s = layout_.scale;
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer_, 45, 36, 24, (active || (enabled && SDL_PointInRectFloat(&mouse, &rect))) ? 235 : 190);
+    SDL_SetRenderDrawColor(renderer_, 31, 57, 72, (active || (enabled && SDL_PointInRectFloat(&mouse, &rect))) ? 235 : 190);
     SDL_RenderFillRect(renderer_, &rect);
     SDL_SetRenderDrawColor(renderer_, 200, 165, 90, active ? 255 : 135);
     SDL_RenderRect(renderer_, &rect);
@@ -3105,22 +3133,22 @@ void MapView::draw_panel_button(SDL_FRect rect, const std::string& label, bool e
 }
 
 void MapView::draw_side_tabs() {
-    for (int k = 0; k < 4; ++k) {
-        const bool active = static_cast<int>(build_ ? SideTab::Build : side_tab_) == k;
-        if (SDL_Texture* t = hud_.texture("MAINTAB#" + std::to_string(k + (active ? 4 : 0)))) {
-            const SDL_FRect r = side_tab_rect(k);
-            SDL_RenderTexture(renderer_, t, nullptr, &r);
-        }
+    constexpr std::array names{"Build", "Player", "Info", "Options"};
+    for (std::size_t k = 0; k < names.size(); ++k) {
+        const bool active = static_cast<std::size_t>(build_ ? SideTab::Build : side_tab_) == k;
+        const auto tab = side_tab_rect(static_cast<int>(k));
+        const auto icon = "MAINTAB#" + std::to_string(k + (active ? 4 : 0));
+        if (!hud_.draw_icon(icon, tab)) draw_panel_button(tab, names[k], true, active);
     }
 }
 
 std::vector<std::pair<SDL_FRect, MapView::OptionAction>> MapView::status_time_buttons() const {
     const float s = layout_.scale;
-    const auto& bar = layout_.status;
-    if (!hud_active() || !settings_.play || source_ != MapSource::Scenarios || bar.w < 285 * s) return {};
-    const float gap = 3 * s, speed_width = 30 * s, pause_width = 62 * s, h = 26 * s;
+    const auto& bar = layout_.bottom;
+    if (!hud_active() || !hud_help_ || !settings_.play || source_ != MapSource::Scenarios || bar.w < 755*s) return {};
+    const float gap = 2*s, speed_width = 24*s, pause_width = 45*s, h = 23*s;
     const float y = bar.y + (bar.h - h) / 2;
-    float x = bar.x + bar.w - 11 * s - pause_width - 4 * (speed_width + gap);
+    float x = bar.x + bar.w - 36*s - pause_width - 4 * (speed_width + gap);
     std::vector<std::pair<SDL_FRect, OptionAction>> buttons;
     buttons.push_back({{x, y, pause_width, h}, OptionAction::Pause});
     x += pause_width + gap;
@@ -3131,8 +3159,27 @@ std::vector<std::pair<SDL_FRect, MapView::OptionAction>> MapView::status_time_bu
     return buttons;
 }
 
+SDL_FRect MapView::status_help_rect() const {
+    const auto& bar = layout_.bottom;
+    const float s = layout_.scale;
+    return {bar.x + bar.w - 34*s, bar.y, 34*s, bar.h};
+}
+
 bool MapView::click_status_bar(float x, float y) {
+    if (!hud_active()) return false;
     const SDL_FPoint cursor{x, y};
+    const auto help = status_help_rect();
+    if (SDL_PointInRectFloat(&cursor, &help)) {
+        hud_help_ = !hud_help_;
+        return true;
+    }
+    for (std::size_t i = 0; i < status_alerts_.size(); ++i) {
+        if (!SDL_PointInRectFloat(&cursor, &status_alerts_[i])) continue;
+        if (i == 0) focus_fire();
+        if (i == 1) focus_illness();
+        if (i == 2) focus_depleted_mine();
+        return true;
+    }
     for (const auto& [rect, action] : status_time_buttons()) {
         if (!SDL_PointInRectFloat(&cursor, &rect)) continue;
         option_clicked(action);
@@ -3141,60 +3188,182 @@ bool MapView::click_status_bar(float x, float y) {
     return false;
 }
 
-void MapView::draw_status_bar(std::string title, const std::string& short_title) {
+void MapView::draw_status_bar(std::string title, const std::string& short_title,
+                              std::size_t fires, std::size_t sick, bool ore) {
+    const auto& bar = layout_.bottom;
     const float s = layout_.scale;
-    const auto& bar = layout_.status;
-    const float left = bar.x + 12 * s, middle = bar.y + bar.h / 2;
-    float right = bar.x + bar.w - 12 * s;
+    const float y = bar.y + (bar.h - 24*s) / 2;
+    const auto help = status_help_rect();
     const auto buttons = status_time_buttons();
+    if (!hud_.draw_icon("STATUSBAR_FRAGEZEICHEN", help)) draw_panel_button(help, "?", true, hud_help_);
     for (const auto& [rect, action] : buttons) {
         if (action == OptionAction::Pause) {
-            draw_panel_button(rect, paused_ ? "Resume" : "Pause", true, paused_);
+            draw_panel_button(rect, paused_ ? "Run" : "Pause", true, paused_);
         } else {
             const int multiplier = 1 << (static_cast<int>(action) - static_cast<int>(OptionAction::Speed1));
-            draw_panel_button(rect, "x" + std::to_string(multiplier), true, speed_ == multiplier);
+            draw_panel_button(rect, "x" + std::to_string(multiplier), true, !paused_ && speed_ == multiplier);
         }
     }
-    if (!buttons.empty()) right = buttons.front().first.x - 10 * s;
-    const auto text_right = [&](const std::string& text, SDL_Color colour) {
-        const float w = text_width(text, s);
-        if (right - w < left) return;
-        draw_text(renderer_, right - w, middle - kGlyph * s / 2, s, colour, text);
-        right -= w + 12 * s;
+    const float right = (buttons.empty() ? help.x : buttons.front().first.x) - 6*s;
+    const SDL_FPoint pointer{mouse_x_, mouse_y_};
+    std::string tooltip;
+    float x = bar.x;
+    const auto counter = [&](const char* tag, const std::string& status_icon, int icon, float icon_width,
+                             const std::string& value, const char* label, SDL_Color colour = kWhite) {
+        const float number_scale = 1.25f*s;
+        const float w = text_width(value, number_scale) + (icon_width + 4)*s;
+        const SDL_FRect box{x, bar.y, w, bar.h};
+        if (box.x + box.w > right) return;
+        const SDL_FRect badge{x, bar.y, icon_width*s, bar.h};
+        if (!hud_.draw_icon(status_icon, badge) &&
+            (icon < 0 || !hud_.draw_ware_icon(static_cast<std::size_t>(icon), badge))) {
+            draw_text(renderer_, x + (badge.w - text_width(tag, s)) / 2, y + 8*s, s, kGold, tag);
+        }
+        const float text_x = x + icon_width*s;
+        const float text_y = y + (24*s - kGlyph*number_scale) / 2;
+        draw_text(renderer_, text_x, text_y, number_scale, colour, value);
+        if (SDL_PointInRectFloat(&pointer, &box)) tooltip = label;
+        x += w;
     };
-    const bool playing = settings_.play && source_ == MapSource::Scenarios;
-    if (playing) {
-        char value[32];
-        std::snprintf(value, sizeof value, "%lld:%02lld", static_cast<long long>(economy_.seconds / 60),
-                      static_cast<long long>(economy_.seconds % 60));
-        std::string time = value;
-        if (buttons.empty()) time += paused_ ? " paused" : " x" + std::to_string(speed_);
-        text_right(time, paused_ ? kGold : kWhite);
-    }
+
     const int human = human_player();
     if (human >= 0) {
-        const auto counter = [&](const char* key, const std::string& number, const char* label, SDL_Color colour) {
-            float w = 0, h = 0;
-            SDL_Texture* icon = hud_.texture(key, &w, &h);
-            const auto text = icon ? number : number + " " + label;
-            const float scale = icon ? std::min(28 * s / w, 28 * s / h) : 0;
-            const float text_w = text_width(text, s);
-            const float icon_room = icon ? w * scale + 4 * s : 0;
-            const float start = right - text_w - icon_room;
-            if (start < left) return;
-            if (icon) {
-                const SDL_FRect where{start, middle - h * scale / 2, w * scale, h * scale};
-                SDL_RenderTexture(renderer_, icon, nullptr, &where);
+        const auto& player = players_[static_cast<std::size_t>(human)];
+        const SDL_FPoint point{pointer.x - map_rect_.x, pointer.y - map_rect_.y};
+        const bool over_world = SDL_PointInRectFloat(&pointer, &map_rect_) && !from_world_map(pointer.x, pointer.y);
+        const auto field = over_world ? field_at(point.x, point.y) : std::nullopt;
+        if (over_world) status_island_ = field ? field->island : -1;
+        if (status_island_ < 0 && owns_selected_ship()) {
+            const auto& ship = units_[static_cast<std::size_t>(selected_unit_)];
+            // Look for actual terrain near the selected ship, including the inlet of a bay.
+            constexpr int range = 12;
+            const int ship_x = static_cast<int>(std::floor(ship.x));
+            const int ship_y = static_cast<int>(std::floor(ship.y));
+            int best = range*range + 1;
+            for (std::size_t i = 0; i < islands_.size(); ++i) {
+                const auto& island = islands_[i];
+                const int fx = ship_x - island.x, fy = ship_y - island.y;
+                for (int sy = std::max(0, fy - range); sy <= std::min(island.height - 1, fy + range); ++sy) {
+                    for (int sx = std::max(0, fx - range); sx <= std::min(island.width - 1, fx + range); ++sx) {
+                        const int dx = sx - fx, dy = sy - fy;
+                        const int distance = dx*dx + dy*dy;
+                        if (distance >= best || island.height_at(sx, sy) < 32) continue;
+                        best = distance;
+                        status_island_ = static_cast<int>(i);
+                    }
+                }
             }
-            draw_text(renderer_, right - text_w, middle - kGlyph * s / 2, s, colour, text);
-            right = start - 12 * s;
+        }
+        int city = -1;
+        if (field) {
+            for (std::size_t i = 0; i < cities_.size(); ++i) {
+                if (cities_[i].island == field->island && cities_[i].owns(field->x, field->y)) {
+                    city = static_cast<int>(i);
+                    break;
+                }
+            }
+        }
+        const int warehouse = owns_city(city) ? city : owns_city(selected_city_) ? selected_city_ : -1;
+        const auto* object = build_ && build_->id && !build_->demolish ? objects_.object(build_->id) : nullptr;
+        const auto cost = object ? assets::costs(*object) : assets::Costs{};
+        constexpr SDL_Color blue{152, 203, 255, 255};
+        const auto price_colour = [&](long long available, int required) {
+            if (!object) return kWhite;
+            return available < required && (SDL_GetTicks() / 360) % 2 == 0 ? kRed : blue;
         };
-        counter("STATUSBAR_GELDSYMBOL", std::to_string(players_[static_cast<std::size_t>(human)].money), "gold", kGold);
-        if (playing) counter("STATUSBAR_EINWOHNER", std::to_string(std::llround(last_step_.inhabitants)), "people", kWhite);
+        counter("G", "STATUSBAR_GELDSYMBOL", -1, 33, std::to_string(object ? cost.gold : player.money),
+                object ? "Construction cost" : "Treasury", price_colour(player.money, cost.gold));
+        const auto materials = assets::material_wares(ware_types_);
+        constexpr std::array tags{"T", "W", "B", "M"};
+        constexpr std::array labels{"Tools", "Wood", "Bricks", "Marble"};
+        for (std::size_t i = 0; i < materials.size(); ++i) {
+            const int ware = materials[i];
+            if (ware < 0 || static_cast<std::size_t>(ware) >= ware_icon_.size()) continue;
+            long long stock = 0;
+            for (std::size_t c = 0; c < cities_.size(); ++c) {
+                if (cities_[c].player != player.number || (warehouse >= 0 && static_cast<int>(c) != warehouse)) continue;
+                if (static_cast<std::size_t>(ware) < cities_[c].stock.size()) stock += cities_[c].stock[static_cast<std::size_t>(ware)];
+            }
+            const auto label = std::string(labels[i]) + (object ? " | construction cost" : warehouse >= 0 ? " | town stock" : " | total stock");
+            x = std::max(x, bar.x + (130 + 60*static_cast<float>(i))*s);
+            counter(tags[i], "STATUSBAR_BAUMAT#" + std::to_string(i), ware_icon_[static_cast<std::size_t>(ware)], 30,
+                    std::to_string(object ? cost.materials[i] : stock), label.c_str(), price_colour(stock, cost.materials[i]));
+        }
+        const int population_city = warehouse;
+        double inhabitants = last_step_.inhabitants;
+        if (population_city >= 0) {
+            const auto stamp = std::tuple{population_city, economy_.seconds, actions_.size()};
+            if (status_population_stamp_ != stamp) {
+                status_population_stamp_ = stamp;
+                status_population_ = 0;
+                for (const auto& group : assets::city_people(economy_, world(), object_lookup(), population_city)) {
+                    status_population_ += group.inhabitants;
+                }
+            }
+            inhabitants = status_population_;
+        }
+        x = std::max(x, bar.x + 400*s);
+        counter("P", "STATUSBAR_EINWOHNER", -1, 40, std::to_string(std::llround(inhabitants)),
+                population_city >= 0 ? "City population" : "Residents in your cities");
+
+        if (status_island_ >= 0 && islands_[static_cast<std::size_t>(status_island_)].climate == 2) {
+            const auto& crops = islands_[static_cast<std::size_t>(status_island_)].crop_records;
+            // The local help identifies these three northern specialities. The comparison
+            // screenshot shows full bars for all three on the northern island.
+            constexpr std::array northern_crops{"WEINTRAUBEN", "HOPFENBAUM", "KRÄUTER"};
+            constexpr std::array crop_icons{"STATUSBAR_ROSHTOFFE#6", "STATUSBAR_ROSHTOFFE#8", "STATUSBAR_ROSHTOFFE#11"};
+            constexpr std::array crop_labels{"Vineyards", "Hops", "Medicinal herbs"};
+            x = std::max(x, bar.x + 546*s);
+            for (std::size_t i = 0; i < northern_crops.size(); ++i) {
+                if (std::ranges::find(crops, northern_crops[i]) == crops.end() || x + 34*s > right) continue;
+                const SDL_FRect crop{x, bar.y + (bar.h - 30*s) / 2, 30*s, 30*s};
+                if (hud_.draw_icon(crop_icons[i], crop)) {
+                    hud_.draw_icon("STATUSBAR_BALKEN", {crop.x + 25*s, crop.y, 5*s, 30*s});
+                    if (SDL_PointInRectFloat(&pointer, &crop)) tooltip = crop_labels[i];
+                }
+                x += 41*s;
+            }
+        }
+    } else {
+        const float width = right - x;
+        if (text_width(title, s) > width) title = short_title;
+        draw_text(renderer_, x, y + 8*s, s, kWhite, fit_text(std::move(title), width, s));
     }
-    const float width = right - left;
-    if (text_width(title, s) > width) title = short_title;
-    draw_text(renderer_, left, middle - kGlyph * s / 2, s, kGold, fit_text(std::move(title), width, s));
+
+    status_alerts_ = {};
+    if (human >= 0) {
+        const std::array counts{fires, sick, static_cast<std::size_t>(ore)};
+        constexpr std::array keys{"F", "J", "K"};
+        constexpr std::array icons{"STATUSBAR_FIRE", "STATUSBAR_ILLNESS", "STATUSBAR_ORE"};
+        constexpr std::array labels{"Locate a fire", "Locate a sick household", "Locate depleted ore"};
+        float alert_x = bar.x;
+        for (std::size_t i = 0; i < counts.size(); ++i) {
+            if (!counts[i]) continue;
+            auto& box = status_alerts_[i];
+            box = {alert_x, bar.y - 35*s, 35*s, 35*s};
+            if (!hud_.draw_icon(icons[i], box)) draw_panel_button(box, keys[i], true);
+            if (SDL_PointInRectFloat(&pointer, &box)) {
+                tooltip = labels[i];
+                if (counts[i] > 1) tooltip += " (" + std::to_string(counts[i]) + ")";
+            }
+            alert_x += box.w;
+        }
+    }
+    if (hud_help_ && settings_.play && source_ == MapSource::Scenarios) {
+        char clock[32];
+        std::snprintf(clock, sizeof clock, "%lld:%02lld", static_cast<long long>(economy_.seconds / 60),
+                      static_cast<long long>(economy_.seconds % 60));
+        const float clock_x = right - text_width(clock, s);
+        if (clock_x > x + 8*s) draw_text(renderer_, clock_x, y + 8*s, s, paused_ ? kGold : kWhite, clock);
+    }
+    if (SDL_PointInRectFloat(&pointer, &help)) tooltip = "Controls and map details";
+    if (!tooltip.empty()) {
+        const float w = text_width(tooltip, s) + 14*s;
+        const SDL_FRect tip{std::clamp(pointer.x - w/2, 4*s, std::max(4*s, bar.w - w - 4*s)), bar.y - (pointer.y < bar.y ? 57 : 26)*s, w, 23*s};
+        SDL_SetRenderDrawColor(renderer_, 23, 38, 49, 255);
+        SDL_RenderFillRect(renderer_, &tip);
+        draw_text(renderer_, tip.x + 7*s, tip.y + 7*s, s, kWhite, tooltip);
+    }
 }
 
 // Options: save, load, pause, speed, back to the menu.
@@ -3227,13 +3396,14 @@ void MapView::draw_options_page() {
         return;
     }
     const float s = layout_.scale;
-    draw_side_page("VIEWINFOPIONIERMAIN_BK", "Options", kWhite);
+    draw_side_page("Options", kWhite);
     for (const auto& [r, action] : option_buttons()) {
         std::string label;
+        const char* icon = nullptr;
         bool on = false;
         switch (action) {
-        case OptionAction::Save: label = "Quick save (F5)"; break;
-        case OptionAction::Load: label = "Quick load (F9)"; break;
+        case OptionAction::Save: label = "Quick save (F5)"; icon = "OPTION_SPEICHERN"; break;
+        case OptionAction::Load: label = "Quick load (F9)"; icon = "OPTION_LADEN"; break;
         case OptionAction::Saves: label = "Saved games"; break;
         case OptionAction::Pause: label = paused_ ? "Continue (Space)" : "Pause (Space)"; on = paused_; break;
         case OptionAction::Speed1:
@@ -3245,7 +3415,7 @@ void MapView::draw_options_page() {
             on = speed_ == multiplier;
             break;
         }
-        case OptionAction::Menu: label = "Main menu (Esc)"; break;
+        case OptionAction::Menu: label = "Main menu (Esc)"; icon = "OPTION_EXIT"; break;
         }
         const bool play_only = action == OptionAction::Pause || (action >= OptionAction::Speed1 && action <= OptionAction::Speed8);
         const bool usable = (action != OptionAction::Saves || source_ == MapSource::Scenarios) && (!play_only || settings_.play);
@@ -3256,7 +3426,10 @@ void MapView::draw_options_page() {
         SDL_SetRenderDrawColor(renderer_, 200, 165, 90, static_cast<Uint8>(on ? 255 : 120));
         SDL_RenderRect(renderer_, &r);
         const SDL_Color colour = !usable ? kGrey : on ? kGold : kWhite;
-        draw_text(renderer_, r.x + (r.w - text_width(label, 1.15f * s)) / 2, r.y + r.h / 2 - 4.5f * 1.15f * s, 1.15f * s, colour, label);
+        const bool has_icon = icon && hud_.draw_icon(icon, {r.x + 5*s, r.y + 3*s, 24*s, 24*s});
+        const float label_size = 1.15f * s;
+        const float label_x = r.x + (r.w - text_width(label, label_size) + (has_icon ? 20*s : 0)) / 2;
+        draw_text(renderer_, label_x, r.y + r.h / 2 - 4.5f * label_size, label_size, colour, label);
     }
     if (!build_message_.empty()) {
         const auto last = option_buttons().back().first;
@@ -3352,17 +3525,11 @@ void MapView::draw_build_panel() {
     const auto items = build_panel_items();
     const auto g = build_grid();
     const auto& tab = build_menu_[static_cast<std::size_t>(build_->tab)];
-    draw_side_page("VIEWINFOPIONIERMAIN_BK", build_->demolish ? "Demolish" : tab.name, kWhite);
+    draw_side_page(build_->demolish ? "Demolish" : tab.name, kWhite);
     const auto inside = [&](const SDL_FRect& r) { return mouse_x_ >= r.x && mouse_y_ >= r.y && mouse_x_ < r.x + r.w && mouse_y_ < r.y + r.h; };
     const auto button = demolition_button();
-    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer_, build_->demolish ? 115 : 53, build_->demolish ? 56 : 43, 30, inside(button) ? 255 : 218);
-    SDL_RenderFillRect(renderer_, &button);
-    SDL_SetRenderDrawColor(renderer_, 219, 169, 89, 255);
-    SDL_RenderRect(renderer_, &button);
-    const std::string tool = build_->demolish ? "Back to building (X)" : "Demolish (X)";
-    draw_text(renderer_, button.x + (button.w - text_width(tool, 1.1f * s)) / 2, button.y + 7 * s,
-              1.1f * s, build_->demolish ? kGold : kWhite, tool);
+    const auto art = build_->demolish || inside(button) ? "ABRISSICON#1" : "ABRISSICON#0";
+    if (!hud_.draw_icon(art, button)) draw_panel_button(button, "X", true, build_->demolish);
     int hovered = -1;  // the button under the mouse
     SDL_FRect hovered_rect{};
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
@@ -3425,7 +3592,8 @@ void MapView::draw_build_panel() {
         const float ts = 1.15f * s;
         const float tw = std::max(text_width(name, ts), need.empty() ? 0.0f : text_width(need, ts)) + 12 * s;
         const float th = (need.empty() ? 1 : 2) * 10.5f * ts + 8 * s;
-        const float tx = std::clamp(hovered_rect.x + hovered_rect.w / 2 - tw / 2, p.x + 2 * s, p.x + p.w - tw - 2 * s);
+        const float left = p.x + 2*s;
+        const float tx = std::clamp(hovered_rect.x + hovered_rect.w / 2 - tw / 2, left, std::max(left, p.x + p.w - tw - 2*s));
         const SDL_FRect box{tx, hovered_rect.y + hovered_rect.h * 0.55f, tw, th};
         SDL_SetRenderDrawColor(renderer_, 25, 20, 14, 225);
         SDL_RenderFillRect(renderer_, &box);
@@ -3479,14 +3647,16 @@ void MapView::draw_build_panel() {
         const auto label = build_->id == 1342 ? assets::research_name(assets::ResearchTopic::DeepWell) : b.name;
         y = draw_wrapped(g.left, y, p.x + p.w - 6 * s - g.left, 1.2f * s, kGold, name.value_or(label));
         const auto* info = objects_.object(alternate ? hover_building_id_ : build_->id);
-        if (shown == build_->button && building_picture_) {
-            const SDL_FRect box{p.x + p.w - 8 * s - 70 * s, y, 70 * s, 50 * s};
+        const bool showing_picture = building_picture_ != nullptr;
+        const float detail_right = y < button.y + button.h && y + 50*s > button.y ? button.x - 6*s : p.x + p.w - 8*s;
+        if (showing_picture) {
+            const SDL_FRect box{detail_right - 70*s, y, 70*s, 50*s};
             const float fit = std::min({box.w / building_picture_w_, box.h / building_picture_h_, s});
             const SDL_FRect dst{box.x + (box.w - building_picture_w_ * fit) / 2, box.y + (box.h - building_picture_h_ * fit) / 2,
                                 building_picture_w_ * fit, building_picture_h_ * fit};
             SDL_RenderTexture(renderer_, building_picture_.get(), nullptr, &dst);
         }
-        const float text_w = p.x + p.w - 6 * s - g.left - (shown == build_->button && building_picture_ ? 72 * s : 0);
+        const float text_w = detail_right - g.left - (showing_picture ? 72*s : 0);
         if (info) {
             const bool bridge = hover_ && !hover_bridge_.empty();
             const auto* upgrade = shown == build_->button && hover_check_.replaced_building ? objects_.object(hover_building_id_) : nullptr;
@@ -3595,11 +3765,11 @@ void MapView::draw_founding_hint() {
     const float s = layout_.scale;
     const SDL_FRect& p = layout_.panel;
     if (std::any_of(cities_.begin(), cities_.end(), [&](const assets::City& c) { return c.player == number; })) {
-        draw_side_page("VIEWINFOPIONIERMAIN_BK", "Info", kWhite);
+        draw_side_page("Info", kWhite);
         draw_wrapped(p.x + 14 * s, side_content_top() + 8 * s, p.w - 28 * s, 1.1f * s, kWhite, "Click a city or a building on the map.");
         return;
     }
-    draw_side_page("VIEWINFOPIONIERMAIN_BK", "Found a city", kWhite);
+    draw_side_page("Found a city", kWhite);
     float y = side_content_top() + 6 * s;
     y = draw_wrapped(p.x + 14 * s, y, p.w - 28 * s, 1.1f * s, kWhite,
                      "Click your ship and right-click the sea near a free shore to sail there. Then open the build tab (the house above), "
@@ -4198,7 +4368,17 @@ void MapView::scroll_at_edges(double seconds) {
     const float scale = hud_active() ? layout_.scale : 1.0f;
     const auto direction = edge_scroll_vector(local, map_rect_.w, map_rect_.h, 24 * scale);
     if (direction.x == 0 && direction.y == 0) return;
-    if (hud_active() && from_world_map(mouse_x_, mouse_y_)) return;
+    if (hud_active()) {
+        const SDL_FPoint pointer{mouse_x_, mouse_y_};
+        if (build_) {
+            const auto grid = build_grid();
+            const SDL_FRect categories{grid.tabs_left, grid.top, grid.tab_w, grid.tab_h*static_cast<float>(build_menu_.size())};
+            if (SDL_PointInRectFloat(&pointer, &categories)) return;
+        }
+        if (from_world_map(mouse_x_, mouse_y_) || std::ranges::any_of(status_alerts_, [&](const auto& alert) {
+                return SDL_PointInRectFloat(&pointer, &alert);
+            })) return;
+    }
     const float distance = 720 * scale * static_cast<float>(std::min(seconds, 0.05));
     camera_.pan(-distance * direction.x, -distance * direction.y);
     camera_.center.x = std::clamp(camera_.center.x, 0.0f, static_cast<float>(world_width_));
