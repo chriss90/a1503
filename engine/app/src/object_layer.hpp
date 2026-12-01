@@ -58,10 +58,12 @@ public:
     // One moving unit at world point (x, y), in its direction plus the view's, and in its
     // player's colour. Lift is in camera zoom units, and time selects a frame of the action.
     void draw_unit(const Camera& camera, const assets::Unit& unit, float x, float y, int action,
-                   const std::vector<assets::Player>& players, float lift = 0, std::uint64_t animation_ms = 0);
+                   const std::vector<assets::Player>& players, float lift = 0, std::uint64_t animation_ms = 0, bool submerged = false);
     void set_time(std::optional<std::uint64_t> time_ms) { time_ms_ = time_ms; }
     void set_shadows(bool on) { shadows_on_ = on; }
     bool shadows() const { return shadows_on_; }
+    void set_waterways(bool on) { waterways_on_ = on; }
+    bool waterways() const { return waterways_on_; }
 
     const std::string& error() const { return error_; }
     // The object with this id (Anlagen.dat, else Anlagen.addon), or nullptr.
@@ -166,6 +168,7 @@ private:
     float max_lift_ = 0;  // the highest Placed::lift
     std::optional<std::uint64_t> time_ms_;
     bool shadows_on_ = true;
+    bool waterways_on_ = true;
     std::size_t drawn_ = 0;
     std::size_t unknown_ = 0;
     std::size_t units_ = 0;

@@ -8,6 +8,7 @@ add_library(a1503_assets STATIC
     src/island_file.cpp
     src/terrain.cpp
     src/anlagen_file.cpp
+    src/sprite_overlap.cpp
     src/scenario_file.cpp
     src/figuren_file.cpp
     src/font_file.cpp

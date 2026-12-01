@@ -72,6 +72,8 @@ private:
     std::string draw_mining_survey(float ui, float lift, bool placement);
     std::string draw_building_access(float ui, float lift);
     std::string draw_city_records(float ui, float lift);
+    std::string draw_waterway_records(float ui, float lift);
+    bool waterway_records_on_ = false;
     bool city_records_on_ = false;
     void draw_city_panel(float ui, float top);
     // The game's screen frame around the map (key U): bars, world map, the city in the side bar.
@@ -362,12 +364,28 @@ private:
         float u = 0;  // top-left of the texture in the atlas, 0..1
         float v = 0;
     };
+    struct WaterSample {
+        std::size_t vertex;
+        SDL_FPoint uv;
+        float shore_alpha = 0;
+    };
+    struct RiverSample {
+        std::size_t vertex;
+        SDL_FPoint uv;
+        Point downstream;
+        float opacity;
+        bool second;
+        bool foam;
+    };
     // A piece of an island's terrain, 32x32 fields: only pieces on the screen are computed and drawn.
     struct Chunk {
         float x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // world bounds in fields
         std::vector<SDL_Vertex> vertices;
         std::vector<float> world;              // per vertex: x, y, height
         std::vector<int> indices;
+        std::vector<WaterSample> sea;
+        std::vector<WaterSample> surf;
+        std::vector<RiverSample> river;
         std::uint64_t generation = 0;          // camera generation the screen positions belong to
     };
     // One island's terrain, its chunks in back-to-front order.
@@ -399,7 +417,8 @@ private:
     void build_meshes();
     void build_mesh(const assets::Island& island, Mesh& mesh);
     // Draws a mesh's terrain with `camera`; `cache`: keep the screen positions for the next frame.
-    void draw_terrain(Mesh& mesh, const Camera& camera, float lift, bool cache);
+    void draw_terrain(Mesh& mesh, const Camera& camera, float lift, bool cache, std::uint64_t time = 0);
+    SDL_FPoint water_uv(float u, float v) const;
     void build_impostor(Mesh& mesh, const std::string& key);
     void fit();
     void update_screen_size();
@@ -417,6 +436,9 @@ private:
     TexturePtr atlas_;
     std::map<std::uint16_t, Slot> slots_;
     float slot_size_ = 0;
+    Slot moving_water_;
+    Slot water_foam_;
+    float water_period_ = 0;
     SDL_FColor sea_color_{0.12f, 0.27f, 0.45f, 1};  // average of the sea texture, for the open world
 
     std::vector<assets::Island> islands_;
@@ -472,8 +494,9 @@ private:
     int world_height_ = 0;
     bool whole_world_ = false;  // scenario: draw the sea of the whole world
     // The textured open sea around the islands, rebuilt when the camera moves (generation_).
-    void draw_open_sea();
+    void draw_open_sea(std::uint64_t time);
     std::vector<SDL_Vertex> sea_vertices_;
+    std::vector<WaterSample> sea_samples_;
     std::vector<int> sea_indices_;
     std::uint64_t sea_generation_ = 0;
     int substituted_ = 0;

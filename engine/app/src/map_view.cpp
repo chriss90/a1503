@@ -15,6 +15,7 @@
 #include <cstring>
 #include <cstdio>
 #include <map>
+#include <numbers>
 #include <set>
 
 namespace a1503::app {
@@ -24,6 +25,15 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr int kTextureSize = 256;  // every Felder.tex texture
+// Two repeats plus a gutter on each side so we can sample across the wrap.
+constexpr int kWaterTile = 126;
+constexpr int kWaterGutter = 2;
+constexpr std::uint64_t kSeaScrollU = 7900;
+constexpr std::uint64_t kSeaScrollV = 11300;
+
+float water_phase(std::uint64_t time, std::uint64_t period) {
+    return static_cast<float>(time % period) / static_cast<float>(period);
+}
 // Half a texel of a 256/6 texel cell, so linear filtering stays inside the cell.
 constexpr float kInset = 0.5f / (static_cast<float>(kTextureSize) / assets::kCellsPerTexture);
 // Default height scale: height 64 raises a point by half a field's isometric width (presumed).
@@ -34,6 +44,127 @@ constexpr float kMaxHeight = 255;
 constexpr float kImpostorZoom = 4.0f;
 constexpr float kImpostorBelow = 6.0f;
 constexpr float kImpostorMargin = 24;  // pixels around the island for trees and hills
+
+// Limit surf to the shallow-water contour before it joins the terrain batch.
+std::vector<float> coastal_foam(const assets::Island& island) {
+    const int stride = island.width + 1;
+    std::vector<float> foam(static_cast<std::size_t>(stride) * static_cast<std::size_t>(island.height + 1));
+    for (const auto& record : island.waterways) {
+        if (assets::waterway_kind(record.id) != assets::WaterwayKind::Surf) continue;
+        for (int y = std::max(0, record.y); y <= std::min(island.height, record.y + 4); ++y) {
+            for (int x = std::max(0, record.x); x <= std::min(island.width, record.x + 4); ++x) {
+                const int dx = x - record.x - 2, dy = y - record.y - 2;
+                const auto at = static_cast<std::size_t>(y * stride + x);
+                const float strength = 1 - static_cast<float>(dx * dx + dy * dy) / 5;
+                foam[at] = std::max(foam[at], strength * 0.7f);
+            }
+        }
+    }
+    return foam;
+}
+
+struct WaterVertex {
+    float x, y, bed, depth, coast, river_foam, surf;
+    SDL_Vertex ground;
+    SDL_FPoint uv;
+    Point downstream;
+};
+
+auto clip_water(std::span<const WaterVertex> input, float WaterVertex::* contour, bool inside,
+                std::span<WaterVertex> output) {
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        const auto& a = input[i];
+        const auto& b = input[(i + 1) % input.size()];
+        const float ha = a.*contour, hb = b.*contour;
+        const bool include = (ha > 0) == inside;
+        if (include) output[count++] = a;
+        if (include == ((hb > 0) == inside)) continue;
+        const float t = ha / (ha - hb);
+        const auto mix = [t](float x, float y) { return std::lerp(x, y, t); };
+        auto ground = a.ground;
+        ground.color.r = ground.color.g = ground.color.b = mix(a.ground.color.r, b.ground.color.r);
+        ground.tex_coord = {mix(a.ground.tex_coord.x, b.ground.tex_coord.x),
+                            mix(a.ground.tex_coord.y, b.ground.tex_coord.y)};
+        WaterVertex v{mix(a.x, b.x), mix(a.y, b.y), mix(a.bed, b.bed), mix(a.depth, b.depth),
+                      mix(a.coast, b.coast), mix(a.river_foam, b.river_foam),
+                      mix(a.surf, b.surf), ground, {mix(a.uv.x, b.uv.x), mix(a.uv.y, b.uv.y)},
+                      {mix(a.downstream.x, b.downstream.x), mix(a.downstream.y, b.downstream.y)}};
+        v.*contour = 0;
+        output[count++] = v;
+    }
+    return output.first(count);
+}
+
+float surface_lift(const WaterVertex& v) {
+    // At the outlet the river and coastal layer must share the same projected edge.
+    const float merge = v.coast <= 0 ? 1 : std::clamp((v.bed - 12) / 12, 0.0f, 1.0f);
+    return v.depth * merge;
+}
+
+void add_water_triangle(auto& chunk, const std::array<WaterVertex, 3>& triangle, bool open_water, float light) {
+    const auto emit = [&](auto polygon, const auto& vertex, const auto& elevation) {
+        const int base = static_cast<int>(chunk.vertices.size());
+        for (const auto& v : polygon) {
+            chunk.vertices.push_back(vertex(v));
+            chunk.world.insert(chunk.world.end(), {v.x, v.y, elevation(v)});
+        }
+        for (int i = 1; i < static_cast<int>(polygon.size()) - 1; ++i) {
+            chunk.indices.insert(chunk.indices.end(), {base, base + i, base + i + 1});
+        }
+    };
+    const auto bed = [](const WaterVertex& v) { return v.bed; };
+    const auto river = [](const WaterVertex& v) { return v.bed + surface_lift(v); };
+    const auto ground = [&](const WaterVertex& v) {
+        if (open_water) chunk.sea.push_back({chunk.vertices.size(), v.uv});
+        return v.ground;
+    };
+
+    const auto draw_coast = [&](auto polygon, const auto& elevation) {
+        std::array<WaterVertex, 5> coast_storage;
+        const auto coast = clip_water(polygon, &WaterVertex::coast, true, coast_storage);
+        if (coast.size() < 3) return;
+        if (!open_water) {
+            emit(coast, [&](const WaterVertex& v) {
+                const float opacity = std::clamp(v.coast / 12, 0.0f, 1.0f) *
+                                      std::lerp(0.82f, 0.40f, std::min(1.0f, v.bed / 16));
+                chunk.sea.push_back({chunk.vertices.size(), v.uv, opacity});
+                return SDL_Vertex{{}, {light, light, light, opacity}, {}};
+            }, elevation);
+        }
+        if (std::ranges::any_of(coast, [](const auto& v) { return v.surf > 0; })) {
+            emit(coast, [&](const WaterVertex& v) {
+                const float opacity = v.surf * std::clamp(v.coast / 14, 0.0f, 1.0f);
+                chunk.surf.push_back({chunk.vertices.size(), v.uv, opacity});
+                return SDL_Vertex{{}, {0.86f, 0.94f, 0.98f, opacity}, {}};
+            }, elevation);
+        }
+    };
+    std::array<WaterVertex, 4> bank_storage, river_storage;
+    const auto bank = clip_water(triangle, &WaterVertex::depth, false, bank_storage);
+    if (bank.size() >= 3) {
+        emit(bank, ground, bed);
+        draw_coast(bank, bed);
+    }
+
+    const auto wet = clip_water(triangle, &WaterVertex::depth, true, river_storage);
+    if (wet.size() < 3) return;
+    emit(wet, ground, river);
+    draw_coast(wet, river);
+    const auto add_current = [&](bool foam) {
+        for (const bool second : {false, true}) {
+            emit(wet, [&](const WaterVertex& v) {
+                const float merge = v.coast <= 0 ? 1 : std::clamp((v.bed - 12) / 12, 0.0f, 1.0f);
+                const float opacity = foam ? v.river_foam * std::clamp(v.depth / 5, 0.0f, 1.0f) :
+                    merge * std::clamp(0.62f + v.depth * 0.026f, 0.62f, 0.89f);
+                chunk.river.push_back({chunk.vertices.size(), v.uv, v.downstream, opacity, second, foam});
+                return SDL_Vertex{{}, {0.91f, 0.95f, 0.98f, opacity}, {}};
+            }, river);
+        }
+    };
+    add_current(false);
+    if (std::ranges::any_of(wet, [](const auto& v) { return v.river_foam > 0; })) add_current(true);
+}
 
 std::string lower(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -111,7 +242,7 @@ void MapView::load_textures() {
         const auto felder = assets::GfxFile::load(game_folder_ / "Textures" / "Felder.tex");
         const auto count = static_cast<int>(felder.textures().size());
         // A square atlas, so a texture's slot has the same size in u and v.
-        const int columns = static_cast<int>(std::ceil(std::sqrt(static_cast<double>(count))));
+        const int columns = static_cast<int>(std::ceil(std::sqrt(static_cast<double>(count + 2))));
         const int size = columns * kTextureSize;
         const int max_size = static_cast<int>(
             SDL_GetNumberProperty(SDL_GetRendererProperties(renderer_), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0));
@@ -148,6 +279,26 @@ void MapView::load_textures() {
             mean_colours_[static_cast<std::uint16_t>(ref.id)] =
                 assets::Rgba{static_cast<std::uint8_t>(r / n), static_cast<std::uint8_t>(g / n), static_cast<std::uint8_t>(b / n), 255};
             if (ref.id == assets::kSeaTexture) {
+                const int water_x = count % columns * kTextureSize;
+                const int water_y = count / columns * kTextureSize;
+                moving_water_ = {static_cast<float>(water_x + kWaterGutter) / static_cast<float>(size),
+                                 static_cast<float>(water_y + kWaterGutter) / static_cast<float>(size)};
+                const int foam_x = (count + 1) % columns * kTextureSize;
+                const int foam_y = (count + 1) / columns * kTextureSize;
+                water_foam_ = {static_cast<float>(foam_x + kWaterGutter) / static_cast<float>(size),
+                               static_cast<float>(foam_y + kWaterGutter) / static_cast<float>(size)};
+                water_period_ = static_cast<float>(kWaterTile) / static_cast<float>(size);
+                for (int y = 0; y < kTextureSize; ++y) {
+                    const int sy = (y + kWaterTile - kWaterGutter) % kWaterTile * (kTextureSize / 2) / kWaterTile;
+                    for (int x = 0; x < kTextureSize; ++x) {
+                        const int sx = (x + kWaterTile - kWaterGutter) % kWaterTile * (kTextureSize / 2) / kWaterTile;
+                        const auto pixel = image.pixels[static_cast<std::size_t>(sy * kTextureSize + sx)];
+                        atlas.pixels[static_cast<std::size_t>((water_y + y) * size + water_x + x)] = pixel;
+                        const int opacity = std::clamp((static_cast<int>(pixel.b) - 124) * 24, 0, 248);
+                        atlas.pixels[static_cast<std::size_t>((foam_y + y) * size + foam_x + x)] =
+                            {232, 243, 249, static_cast<std::uint8_t>(opacity)};
+                    }
+                }
                 sea_color_ = SDL_FColor{static_cast<float>(r / n / 255), static_cast<float>(g / n / 255), static_cast<float>(b / n / 255), 1};
             }
         }
@@ -631,6 +782,11 @@ void MapView::build_mesh(const assets::Island& island, Mesh& mesh) {
             light[at] = assets::corner_light(island, cx, cy);
         }
     }
+    const bool animated_water = water_period_ > 0;
+    const auto coastal = assets::coastal_corners(w, h, heights);
+    const bool effects = objects_.waterways() && animated_water && !island.waterways.empty();
+    const auto rivers = effects ? assets::river_surface(island, heights, coastal) : std::vector<assets::RiverCorner>{};
+    const auto surf = effects ? coastal_foam(island) : std::vector<float>{};
     const int chunks_x = (w + kChunk - 1) / kChunk;
     const int chunks_y = (h + kChunk - 1) / kChunk;
     // Back to front in the view's turn: chunks by the depth of their middle, fields inside a chunk
@@ -676,19 +832,48 @@ void MapView::build_mesh(const assets::Island& island, Mesh& mesh) {
                     const int corner_x[4] = {x, x + 1, x + 1, x};
                     const int corner_y[4] = {y, y, y + 1, y + 1};
                     const auto base = static_cast<int>(chunk.vertices.size());
-                    for (int i = 0; i < 4; ++i) {
+                    std::array<WaterVertex, 4> field{};
+                    bool wet = false;
+                    bool shallow = false;
+                    bool breaks = false;
+                    const bool open_water = island.gfx_at(x, y) == 0 && animated_water;
+                    const int column = (island.x + x) % 3, row = (island.y + y) % 3;
+                    for (std::size_t i = 0; i < field.size(); ++i) {
                         const auto at = static_cast<std::size_t>(corner_y[i] * cw + corner_x[i]);
                         const float l = relief_ ? light[at] : 1.0f;
-                        SDL_Vertex vertex{};
-                        vertex.color = SDL_FColor{l, l, l, 1};
-                        vertex.tex_coord = SDL_FPoint{slot->second.u + uvs[static_cast<std::size_t>(i)].u * slot_size_,
-                                                      slot->second.v + uvs[static_cast<std::size_t>(i)].v * slot_size_};
-                        chunk.vertices.push_back(vertex);
-                        chunk.world.push_back(static_cast<float>(mesh.x + corner_x[i]));
-                        chunk.world.push_back(static_cast<float>(mesh.y + corner_y[i]));
-                        chunk.world.push_back(heights[at]);
+                        const SDL_Vertex vertex{{}, {l, l, l, 1},
+                            {slot->second.u + uvs[i].u * slot_size_, slot->second.v + uvs[i].v * slot_size_}};
+                        const float wx = static_cast<float>(mesh.x + corner_x[i]);
+                        const float wy = static_cast<float>(mesh.y + corner_y[i]);
+                        const float bed = heights[at];
+                        const auto river = rivers.empty() ? assets::RiverCorner{} : rivers[at];
+                        const float coast = animated_water && coastal[at] ? assets::kShallowHeight - bed :
+                                            std::min(-4.0f, assets::kShallowHeight - bed);
+                        // The last submerged stretch uses the coastal surface itself.
+                        const float depth = coast > 0 ? std::min(river.level - bed, bed - 12) : river.level - bed;
+                        wet |= depth > 0;
+                        shallow |= coast > 0;
+                        const float foam = surf.empty() ? 0 : surf[at];
+                        breaks |= foam > 0 && coast > 0;
+                        const int u = column + corner_x[i] - x;
+                        const int v = row + corner_y[i] - y;
+                        field[i] = {wx, wy, bed, depth, coast, river.foam,
+                                    foam, vertex,
+                                    {static_cast<float>(u) / 3, static_cast<float>(v) / 3},
+                                    {river.flow_x, river.flow_y}};
                     }
-                    for (const int k : {0, 1, 2, 0, 2, 3}) chunk.indices.push_back(base + k);
+                    if (wet || breaks || (shallow && !open_water)) {
+                        const float l = relief_ ? assets::kFlatLight : 1.0f;
+                        add_water_triangle(chunk, {field[0], field[1], field[2]}, open_water, l);
+                        add_water_triangle(chunk, {field[0], field[2], field[3]}, open_water, l);
+                    } else {
+                        for (const auto& v : field) {
+                            if (open_water) chunk.sea.push_back({chunk.vertices.size(), v.uv});
+                            chunk.vertices.push_back(v.ground);
+                            chunk.world.insert(chunk.world.end(), {v.x, v.y, v.bed});
+                        }
+                        for (const int k : {0, 1, 2, 0, 2, 3}) chunk.indices.push_back(base + k);
+                    }
                 }
             }
             if (!chunk.vertices.empty()) mesh.chunks.push_back(std::move(chunk));
@@ -696,24 +881,43 @@ void MapView::build_mesh(const assets::Island& island, Mesh& mesh) {
     }
 }
 
-void MapView::draw_open_sea() {
+SDL_FPoint MapView::water_uv(float u, float v) const {
+    return {moving_water_.u + u * water_period_, moving_water_.v + v * water_period_};
+}
+
+void MapView::draw_open_sea(std::uint64_t time) {
     // The sea texture's 3x3 cells cover 3x3 fields, aligned to the world like the far sea of the
     // islands (terrain_cell), so the islands' rectangles of open water join it without a seam.
     if (sea_generation_ != generation_) {
         sea_generation_ = generation_;
         sea_vertices_.clear();
         sea_indices_.clear();
-        const auto& slot = slots_.at(assets::kSeaTexture);
-        const float lo = kInset / assets::kCellsPerTexture;
-        const float hi = 3.0f / assets::kCellsPerTexture - lo;
+        sea_samples_.clear();
         const float light = relief_ ? assets::kFlatLight : 1.0f;
         const SDL_FColor colour{light, light, light, 1};
         const float margin = camera_.zoom * 3;
-        for (int by = 0; by < world_height_; by += 3) {
-            for (int bx = 0; bx < world_width_; bx += 3) {
+        int begin_x = 0, begin_y = 0, end_x = world_width_, end_y = world_height_;
+        if (!whole_world_) {
+            // An island preview has no world boundary. Fill the visible sea around it.
+            const Point corners[] = {camera_.to_world(0, 0), camera_.to_world(camera_.width, 0),
+                                     camera_.to_world(camera_.width, camera_.height), camera_.to_world(0, camera_.height)};
+            float min_x = corners[0].x, max_x = min_x, min_y = corners[0].y, max_y = min_y;
+            for (const auto& p : corners) {
+                min_x = std::min(min_x, p.x);
+                max_x = std::max(max_x, p.x);
+                min_y = std::min(min_y, p.y);
+                max_y = std::max(max_y, p.y);
+            }
+            begin_x = 3 * static_cast<int>(std::floor(min_x / 3));
+            begin_y = 3 * static_cast<int>(std::floor(min_y / 3));
+            end_x = 3 * static_cast<int>(std::ceil(max_x / 3));
+            end_y = 3 * static_cast<int>(std::ceil(max_y / 3));
+        }
+        for (int by = begin_y; by < end_y; by += 3) {
+            for (int bx = begin_x; bx < end_x; bx += 3) {
                 const float x0 = static_cast<float>(bx), y0 = static_cast<float>(by);
-                const float x1 = static_cast<float>(std::min(bx + 3, world_width_));
-                const float y1 = static_cast<float>(std::min(by + 3, world_height_));
+                const float x1 = static_cast<float>(std::min(bx + 3, end_x));
+                const float y1 = static_cast<float>(std::min(by + 3, end_y));
                 const Point p[4] = {camera_.to_screen(x0, y0), camera_.to_screen(x1, y0), camera_.to_screen(x1, y1),
                                     camera_.to_screen(x0, y1)};
                 float min_x = p[0].x, max_x = p[0].x, min_y = p[0].y, max_y = p[0].y;
@@ -725,19 +929,24 @@ void MapView::draw_open_sea() {
                 }
                 if (max_x < -margin || max_y < -margin || min_x > camera_.width + margin || min_y > camera_.height + margin) continue;
                 // A block cut by the world's edge shows only its part of the cells.
-                const float u1 = lo + (hi - lo) * (x1 - x0) / 3;
-                const float v1 = lo + (hi - lo) * (y1 - y0) / 3;
-                const SDL_FPoint uv[4] = {{lo, lo}, {u1, lo}, {u1, v1}, {lo, v1}};
+                const float u1 = (x1 - x0) / 3;
+                const float v1 = (y1 - y0) / 3;
+                const SDL_FPoint uv[4] = {water_uv(0, 0), water_uv(u1, 0), water_uv(u1, v1), water_uv(0, v1)};
                 const auto base = static_cast<int>(sea_vertices_.size());
                 for (int i = 0; i < 4; ++i) {
-                    sea_vertices_.push_back(SDL_Vertex{{p[i].x, p[i].y}, colour,
-                                                       {slot.u + uv[i].x * slot_size_, slot.v + uv[i].y * slot_size_}});
+                    sea_samples_.push_back({sea_vertices_.size(), uv[i]});
+                    sea_vertices_.push_back(SDL_Vertex{{p[i].x, p[i].y}, colour, uv[i]});
                 }
                 for (const int k : {0, 1, 2, 0, 2, 3}) sea_indices_.push_back(base + k);
             }
         }
     }
     if (!sea_indices_.empty()) {
+        const float du = water_phase(time, kSeaScrollU) * water_period_;
+        const float dv = water_phase(time, kSeaScrollV) * water_period_;
+        for (const auto& sample : sea_samples_) {
+            sea_vertices_[sample.vertex].tex_coord = {sample.uv.x + du, sample.uv.y + dv};
+        }
         SDL_RenderGeometry(renderer_, atlas_.get(), sea_vertices_.data(), static_cast<int>(sea_vertices_.size()),
                            sea_indices_.data(), static_cast<int>(sea_indices_.size()));
     }
@@ -794,7 +1003,13 @@ void MapView::fit() {
     settings_.center.reset();
 }
 
-void MapView::draw_terrain(Mesh& mesh, const Camera& camera, float lift, bool cache) {
+void MapView::draw_terrain(Mesh& mesh, const Camera& camera, float lift, bool cache, std::uint64_t time) {
+    const float sea_u = water_phase(time, kSeaScrollU);
+    const float sea_v = water_phase(time, kSeaScrollV);
+    const float current = water_phase(time, 1600);
+    const float current_second = current < 0.5f ? current + 0.5f : current - 0.5f;
+    const float blend = 0.5f + 0.5f * std::cos(current * 2 * std::numbers::pi_v<float>);
+    const float swash = water_phase(time, 2000) * 2 * std::numbers::pi_v<float>;
     const float rise = camera.isometric ? kMaxHeight * lift * camera.zoom : 0;
     for (auto& chunk : mesh.chunks) {
         // Skip chunks off the screen (with room for the highest hills).
@@ -814,6 +1029,34 @@ void MapView::draw_terrain(Mesh& mesh, const Camera& camera, float lift, bool ca
                 const Point p = camera.to_screen(chunk.world[i * 3], chunk.world[i * 3 + 1], chunk.world[i * 3 + 2] * lift);
                 chunk.vertices[i].position = SDL_FPoint{p.x, p.y};
             }
+        }
+        for (const auto& sample : chunk.sea) {
+            auto& vertex = chunk.vertices[sample.vertex];
+            vertex.tex_coord = water_uv(sample.uv.x + sea_u, sample.uv.y + sea_v);
+            if (sample.shore_alpha > 0) {
+                const auto at = sample.vertex * 3;
+                const float phase = swash + 0.37f * chunk.world[at] + 0.51f * chunk.world[at + 1] + 0.13f * chunk.world[at + 2];
+                vertex.color.a = sample.shore_alpha * (0.95f + 0.15f * std::sin(phase));
+            }
+        }
+        for (const auto& sample : chunk.surf) {
+            auto& vertex = chunk.vertices[sample.vertex];
+            vertex.tex_coord = {water_foam_.u + (sample.uv.x + sea_u) * water_period_,
+                                water_foam_.v + (sample.uv.y + sea_v) * water_period_};
+            const auto at = sample.vertex * 3;
+            const float phase = swash + 0.51f * chunk.world[at] + 0.63f * chunk.world[at + 1];
+            vertex.color.a = sample.shore_alpha * (0.53f + 0.43f * std::sin(phase));
+        }
+        for (const auto& sample : chunk.river) {
+            auto& vertex = chunk.vertices[sample.vertex];
+            const Slot& texture = sample.foam ? water_foam_ : moving_water_;
+            // Shift samples against the velocity so the pattern itself travels downstream.
+            // Two half-offset cycles crossfade at the resets and preserve the world-space texture scale.
+            const float phase = sample.second ? current_second : current;
+            vertex.tex_coord = {texture.u + (sample.uv.x + 0.5f - sample.downstream.x * phase / 3) * water_period_,
+                                texture.v + (sample.uv.y + 0.5f - sample.downstream.y * phase / 3) * water_period_};
+            const float second = sample.opacity * blend;
+            vertex.color.a = sample.second ? second : (sample.opacity - second) / (1 - second);
         }
         SDL_RenderGeometry(renderer_, atlas_.get(), chunk.vertices.data(), static_cast<int>(chunk.vertices.size()),
                            chunk.indices.data(), static_cast<int>(chunk.indices.size()));
@@ -1195,6 +1438,15 @@ Screen MapView::handle(const SDL_Event& event) {
             break;
         case SDLK_O: objects_on_ = !objects_on_; break;
         case SDLK_H: objects_.set_shadows(!objects_.shadows()); break;
+        case SDLK_Y:
+            if (event.key.repeat) break;
+            if (event.key.mod & SDL_KMOD_SHIFT) {
+                waterway_records_on_ = !waterway_records_on_;
+            } else {
+                objects_.set_waterways(!objects_.waterways());
+                build_meshes();
+            }
+            break;
         case SDLK_N: names_on_ = !names_on_; break;
         case SDLK_B: borders_on_ = !borders_on_; break;
         case SDLK_F:
@@ -1337,8 +1589,13 @@ void MapView::draw() {
         drawn_lift_ = lift;
     }
 
-    if (whole_world_ && camera_.zoom >= kImpostorBelow && atlas_ && slots_.contains(assets::kSeaTexture)) {
-        draw_open_sea();
+    const auto now = settings_.play ? static_cast<std::uint64_t>((static_cast<double>(economy_.seconds) + clock_carry_) * 1000)
+                                    : SDL_GetTicks();
+    const auto animation_time = settings_.play ? settings_.time_ms.value_or(now) :
+        preview_time_ms_.value_or(settings_.time_ms.value_or(now));
+    const auto water_time = objects_.waterways() ? animation_time : 0;
+    if (camera_.zoom >= kImpostorBelow && atlas_ && water_period_ > 0) {
+        draw_open_sea(water_time);
     } else if (whole_world_) {
         // The open sea of the whole world, under the islands (which bring their own coastal water).
         // From afar one colour, the sea texture's average.
@@ -1349,6 +1606,9 @@ void MapView::draw() {
         for (int i = 0; i < 4; ++i) sea[i] = SDL_Vertex{{p[i].x, p[i].y}, sea_color_, {0, 0}};
         const int quad[6] = {0, 1, 2, 0, 2, 3};
         SDL_RenderGeometry(renderer_, nullptr, sea, 4, quad, 6);
+    } else if (atlas_) {
+        SDL_SetRenderDrawColorFloat(renderer_, sea_color_.r, sea_color_.g, sea_color_.b, 1);
+        SDL_RenderFillRect(renderer_, nullptr);
     }
 
     const bool far = camera_.zoom < kImpostorBelow;
@@ -1388,18 +1648,14 @@ void MapView::draw() {
                     SDL_RenderTexture(renderer_, mesh.impostor.get(), nullptr, &dst);
                 }
             } else {
-                draw_terrain(mesh, camera_, lift, true);
+                draw_terrain(mesh, camera_, lift, true, water_time);
             }
         }
     }
     // Objects only in the isometric view: their sprites are drawn for it. Far away they are in the pictures.
     const Uint64 t_terrain = SDL_GetTicksNS();
     if (objects_on_ && camera_.isometric) {
-        const auto now = settings_.play ? static_cast<std::uint64_t>((static_cast<double>(economy_.seconds) + clock_carry_) * 1000)
-                                        : SDL_GetTicks();
         const auto simulation = settings_.play ? std::span<const assets::Island>{islands_} : std::span<const assets::Island>{};
-        const auto animation_time = settings_.play ? settings_.time_ms.value_or(now) :
-            preview_time_ms_.value_or(settings_.time_ms.value_or(now));
         objects_.draw(camera_, lift, far ? ObjectLayer::kAtSea : ObjectLayer::kAll, animation_time, simulation);
     }
     draw_sailing_ships(lift);
@@ -1427,6 +1683,7 @@ void MapView::draw() {
     const std::string access = show_access ? draw_building_access(ui, lift) : "";
     const auto visible_routes = ambient_routes_on_ && !far ? objects_.draw_ambient_routes(camera_, lift, ambient_route_filter_) : 0;
     const std::string city_records = city_records_on_ ? draw_city_records(ui, lift) : "";
+    const std::string water_records = waterway_records_on_ ? draw_waterway_records(ui, lift) : "";
     SDL_SetRenderViewport(renderer_, nullptr);
 
     const Files& list = source_ == MapSource::Islands ? island_files_ : scenario_files_;
@@ -1461,6 +1718,7 @@ void MapView::draw() {
         if (!camera_.isometric || far) info += " | zoom in with isometric view";
     }
     if (city_records_on_ && !show_access && !show_survey && !ambient_routes_on_) info = city_records;
+    if (waterway_records_on_ && !show_access && !show_survey && !ambient_routes_on_ && !city_records_on_) info = water_records;
     std::size_t sick = 0;
     if (last_step_.sick_houses > 0) {
         for (const auto& island : islands_) {
@@ -1478,7 +1736,7 @@ void MapView::draw() {
     if (fires > 0) info = std::to_string(fires) + (fires == 1 ? " house on fire" : " houses on fire") + " | F to locate";
     if (!problem.empty()) info = problem;
     const auto info_color = problem.empty() && fires == 0 && !show_illness && !show_depletion ? kWhite : kRed;
-    const std::string hints = std::string(settings_.play ? "" : "G animation  ") + "I entrances  M mining survey  V routes  L city records  K depleted mines  Drag/WASD move  Wheel/+- zoom  PgUp/PgDn " +
+    const std::string hints = std::string(settings_.play ? "" : "G animation  ") + "I entrances  M mining survey  V routes  L city records  Y water effects  K depleted mines  Drag/WASD move  Wheel/+- zoom  PgUp/PgDn " +
                               (source_ == MapSource::Islands ? "island" : "scenario") +
                               "  Q/E turn  Tab view  R relief  [ ] height  O objects  H shadows  N names  B borders  U frame  click: city  Esc menu" +
                               (settings_.play && source_ == MapSource::Scenarios ? "  Space pause  1-4 speed" : "");
@@ -1488,8 +1746,8 @@ void MapView::draw() {
         const float s = layout_.scale;
         draw_status_bar(title, list.paths.empty() ? title : list.paths[list.current].filename().string());
         const float footer_width = layout_.bottom.w - 20 * s;
-        const float info_scale = (show_access || show_survey || ambient_routes_on_ || city_records_on_ || fires > 0 || show_illness || show_depletion ? 1.0f : 0.85f) * s;
-        if (show_access || show_survey || ambient_routes_on_ || city_records_on_ || fires > 0 || show_illness || show_depletion) {
+        const float info_scale = (show_access || show_survey || ambient_routes_on_ || city_records_on_ || waterway_records_on_ || fires > 0 || show_illness || show_depletion ? 1.0f : 0.85f) * s;
+        if (show_access || show_survey || ambient_routes_on_ || city_records_on_ || waterway_records_on_ || fires > 0 || show_illness || show_depletion) {
             const SDL_FRect backdrop{layout_.bottom.x, layout_.bottom.y + 2 * s, layout_.bottom.w, 16 * s};
             SDL_SetRenderDrawColor(renderer_, 31, 26, 21, 225);
             SDL_RenderFillRect(renderer_, &backdrop);
@@ -1547,6 +1805,40 @@ std::string MapView::draw_building_access(float ui, float lift) {
         SDL_RenderRect(renderer_, &end);
     }
     return "Entrances | " + std::to_string(connected) + "/" + std::to_string(object->exits.size()) + " road links | Ctrl to align";
+}
+
+std::string MapView::draw_waterway_records(float ui, float lift) {
+    if (camera_.zoom < kImpostorBelow) return "FLUESSE | zoom in";
+    const float size = 4 * ui;
+    float nearest = 4 * size * size;
+    const float mx = mouse_x_ - map_rect_.x, my = mouse_y_ - map_rect_.y;
+    std::string hovered;
+    std::size_t visible = 0;
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    for (const auto& island : islands_) {
+        for (const auto& b : island.waterways) {
+            const auto p = camera_.to_screen(static_cast<float>(island.x + b.x) + 0.5f,
+                                             static_cast<float>(island.y + b.y) + 0.5f, static_cast<float>(b.height) * lift);
+            if (p.x < -size || p.x > camera_.width + size || p.y < -size || p.y > camera_.height + size) continue;
+            ++visible;
+            switch (assets::waterway_kind(b.id)) {
+            case assets::WaterwayKind::River: SDL_SetRenderDrawColor(renderer_, 211, 170, 255, 235); break;
+            case assets::WaterwayKind::Surf: SDL_SetRenderDrawColor(renderer_, 132, 224, 251, 235); break;
+            case assets::WaterwayKind::Unknown: SDL_SetRenderDrawColor(renderer_, 185, 185, 185, 235); break;
+            }
+            const SDL_FRect marker{p.x - size, p.y - size, 2 * size, 2 * size};
+            SDL_RenderRect(renderer_, &marker);
+            const float dx = mx - p.x, dy = my - p.y;
+            const float distance = dx * dx + dy * dy;
+            if (distance >= nearest) continue;
+            nearest = distance;
+            const auto* asset = objects_.object(b.id);
+            hovered = (asset ? asset->title : "FLUESSE") + " #" + std::to_string(b.id) + " | " +
+                      std::to_string(b.x) + "," + std::to_string(b.y) + " | turn " + std::to_string(b.rotation) +
+                      " | HEIGHT " + std::to_string(b.height);
+        }
+    }
+    return hovered.empty() ? "FLUESSE | " + std::to_string(visible) + " visible | violet river, blue surf" : hovered;
 }
 
 std::string MapView::draw_city_records(float ui, float lift) {

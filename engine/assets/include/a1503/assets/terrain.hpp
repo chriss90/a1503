@@ -25,6 +25,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 
 namespace a1503::assets {
 
@@ -70,6 +71,22 @@ float corner_height(const Island& island, int cx, int cy);
 // island). Flat ground is kFlatLight. Our choice, not the original's lighting.
 inline constexpr float kFlatLight = 0.9f;
 float corner_light(const Island& island, int cx, int cy);
+
+inline constexpr float kShallowHeight = 28;
+std::vector<bool> coastal_corners(int width, int height, std::span<const float> heights);
+
+struct RiverCorner {
+    float level = 0;             // water elevation in HEIGHT units
+    float distance = -1;         // length of the route to the outlet, or -1 in still water
+    int downstream = -1;         // index of the next corner of that route
+    float foam = 0;              // rapids and waterfalls marked in FLUESSE
+    float flow_x = 0, flow_y = 0; // world-space current, independent of the route used to fill the bed
+};
+
+// A water surface routed over the same corner grid as the terrain mesh. A corner is wet
+// where level > bed. coastal flags corners connected to the open sea below the coastal contour.
+std::vector<RiverCorner> river_surface(const Island& island, std::span<const float> bed,
+                                      const std::vector<bool>& coastal);
 
 // The island seen from above, `tile` pixels per field. Fields whose texture is missing stay
 // transparent. Used by a1503-tool; the game draws the same cells with the GPU.

@@ -18,7 +18,10 @@
 //       BERGWERK2   ENTRY mini-chunks: 12-bit x, 12-bit y, uint8 rotation
 //       OCCUR       ENTRY2 mini-chunks: type 390 for mining, type 389 for whales
 //       FRUCHTBAR   width * height bytes, 0..10 for the base fertility of each field
-//       FLUESSE, ANBAU, DISCOVER, KONTORID ... not read yet
+//       FLUESSE     the same blocks as GELAENDE, for decorative river and surf sprites
+//       ANBAU       NUL-terminated crop identifiers
+//       DISCOVER    optional raw u32
+//       KONTORID    optional raw u16
 //   After the chunks some files carry bytes that are no chunk; they are ignored.
 //
 // INSEL4 (only the empty templates *_DUMMY.scp): its data is just uint16 width, uint16 height,
@@ -159,6 +162,11 @@ struct Island {
     std::vector<std::uint8_t> heights;   // width * height HEIGHT values, row by row
     std::vector<std::uint8_t> fertility; // FRUCHTBAR, optional, in steps of 10 percent
     std::vector<IslandObject> objects;   // GELAENDE (nature), in file order
+    std::vector<IslandObject> waterways;  // FLUESSE, visual objects without collision
+    std::size_t invalid_waterway_blocks = 0;
+    std::vector<std::string> crop_records; // ANBAU, decoded from CP1252
+    std::optional<std::uint32_t> discover_raw;
+    std::optional<std::uint16_t> warehouse_id_raw;
     std::vector<IslandObject> buildings; // PROD2 (roads, houses, ...), in file order
     std::vector<BridgeSpan> built_bridges;  // reconstructed from the action log
     std::vector<WildlifeMarker> wildlife;   // HIRSCH, coordinates relative to the island
@@ -185,6 +193,8 @@ struct Island {
 
 // "Polar", "Tundra", "Nord", "Praerie", "Dschungel", "Steppe" (the folders of Scenes/Islands), or "?".
 const char* climate_name(int climate);
+enum class WaterwayKind { River, Surf, Unknown };
+WaterwayKind waterway_kind(std::uint16_t id);
 
 Island parse_island(Bytes bytes);
 // One INSEL5 chunk, as found in island files and scenarios.

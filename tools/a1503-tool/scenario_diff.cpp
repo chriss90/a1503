@@ -65,8 +65,27 @@ void changed(std::ostream& out, const char* label, const T& before, const T& aft
 
 std::string point(int x, int y) { return std::to_string(x) + "," + std::to_string(y); }
 
+template <typename Number>
+std::string raw_number(const std::optional<Number>& number) {
+    return number ? std::to_string(*number) : "missing";
+}
+
+std::string crop_list(const Island& island) {
+    std::ostringstream text;
+    for (const auto& crop : island.crop_records) text << " " << crop;
+    return text.str();
+}
+
+auto waterway_records(const Island& island) {
+    std::vector<std::tuple<std::uint16_t, int, int, int, int, int>> keys;
+    keys.reserve(island.waterways.size());
+    for (const auto& b : island.waterways) keys.emplace_back(b.id, b.x, b.y, b.rotation, b.height, b.counter);
+    std::ranges::sort(keys);
+    return keys;
+}
+
 std::string colour_byte(const Player& p) {
-    return p.raw_colour ? std::to_string(*p.raw_colour) : "missing";
+    return raw_number(p.raw_colour);
 }
 
 std::string colour_name(const Player& p) {
@@ -223,6 +242,26 @@ int scenario_diff(const std::filesystem::path& before_path, const std::filesyste
                 changed(inner, "position", point(lhs.x, lhs.y), point(rhs.x, rhs.y));
                 changed(inner, "size", point(lhs.width, lhs.height), point(rhs.width, rhs.height));
                 changed(inner, "climate", lhs.climate, rhs.climate);
+                changed(inner, "DISCOVER", raw_number(lhs.discover_raw), raw_number(rhs.discover_raw));
+                changed(inner, "KONTORID", raw_number(lhs.warehouse_id_raw), raw_number(rhs.warehouse_id_raw));
+                changed(inner, "ANBAU", crop_list(lhs), crop_list(rhs));
+                changed(inner, "damaged FLUESSE blocks", lhs.invalid_waterway_blocks, rhs.invalid_waterway_blocks);
+                const auto old_water = waterway_records(lhs), new_water = waterway_records(rhs);
+                if (old_water != new_water) {
+                    std::size_t common = 0;
+                    auto old = old_water.begin(), now = new_water.begin();
+                    while (old != old_water.end() && now != new_water.end()) {
+                        if (*old < *now) ++old;
+                        else if (*now < *old) ++now;
+                        else {
+                            ++common;
+                            ++old;
+                            ++now;
+                        }
+                    }
+                    inner << "  FLUESSE " << old_water.size() << " -> " << new_water.size()
+                          << " (+" << new_water.size() - common << " -" << old_water.size() - common << ")\n";
+                }
             });
         });
         const auto link = [](const IslandLink& entry) { return Tile{entry.x, entry.y}; };

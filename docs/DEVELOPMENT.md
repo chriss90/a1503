@@ -217,14 +217,70 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 - [x] Galeria grafik w menu: lista plików `.tex` z filtrem, siatka miniatur tekstur i powiększenie wybranej.
 - [x] Otwarte morze z teksturą wody w całym świecie i statki omijające plaże.
 
+- [x] Odczyt bloków `FLUESSE` z wysp i scenariuszy.
+- [x] Zachowanie obrotu, wysokości i licznika każdego elementu wody.
+- [x] Pomijanie całego uszkodzonego bloku dekoracji z zachowaniem pozostałych danych wyspy.
+- [x] Licznik odrzuconych bloków `FLUESSE` w raporcie.
+- [x] Rozróżnienie rzek, przyboju i nierozpoznanych identyfikatorów.
+- [x] Ciągła powierzchnia rzek wyznaczana przez koryto, z przejściem w wodę przy ujściu.
+- [x] Ciągły odpływ z koryta przez płyciznę do morza, a na wyspach z zamkniętym ujściem do zbiornika.
+- [x] Ruch nurtu w dół odcinka według mapy wysokości i kolejności odpływu, także na zakrętach.
+- [x] Rozdział nurtu z jednego dopływu na kilka ujść, także przy odnogach o różnych długościach.
+- [x] Rozpoznawanie płytkiego ujścia i kierunek nurtu od gór do obu ujść na wyspie `N_256x256_0006_2B`.
+- [x] Piana kaskad, bystrzy i przyboju ograniczona do powierzchni wody, pod skałami i roślinnością.
+- [x] Ruch wspólnej tekstury morza i płycizn, pulsowanie krycia przy brzegu i przybój w różnych fazach.
+- [x] Animowana półprzezroczystość wieloryba, z powierzchnią morza widoczną przez jego sylwetkę.
+- [x] Półprzezroczysta warstwa wody nad dnem płycizn i teksturowane morze poza prostokątem wyspy w podglądzie.
+- [x] Przybój z maską piany, sprawdzony na dwóch klatkach animacji.
+- [x] Sprawdzenie zrzutów rzeki, ujścia i płycizn z bliska, po obrocie kamery i w dalekim widoku.
+- [x] Sprawdzenie pola widzenia na wyspie polarnej i w scenariuszu oraz przełącznika Y przy obu poziomach szczegółowości.
+- [x] Animowany przybój przy pozycjach z pliku.
+- [x] Oddzielna warstwa ozdobna bez kolizji z budową i statkami.
+- [x] Przełączanie efektów klawiszem Y także w buforowanych dalekich widokach.
+- [x] Podgląd pozycji z rozróżnieniem typów pod Shift+Y.
+- [x] Odczyt identyfikatora, obrotu i wysokości elementu pod kursorem.
+- [x] Odczyt listy `ANBAU` z CP1252.
+- [x] Odczyt surowego pola `DISCOVER` i zestawienie jego bitów.
+- [x] Odczyt surowego pola `KONTORID` oraz porównanie z numerami magazynów miasta.
+- [x] Zbiorcze liczby rzek i przyboju w raporcie `waterways`.
+- [x] Rozkład obrotów według identyfikatora i zakres wysokości.
+- [x] Raport rekordów wody z kotwicą, obrotem, wysokością i licznikiem.
+- [x] Liczba wpisów `FLUESSE` przy każdej wbudowanej wyspie w raporcie scenariusza.
+- [x] Topograficzny eksport PNG z położeniem i obrotem znaczników przez `--water`.
+- [x] Porównanie elementów `FLUESSE` w dwóch scenariuszach, także przy tej samej liczbie rekordów.
+- [x] Porównanie `ANBAU`, `DISCOVER` i `KONTORID` między scenariuszami.
+- [x] Weryfikacja typów i liczby zapisanych elementów w 464 plikach wysp i 50 scenariuszach.
+
+- [x] Wczytywanie dowolnej pary sprite’ów z pliku obiektów przez ID, zestaw, klatkę i zbliżenie.
+- [x] Wspólna płaszczyzna porównania oparta na punktach zaczepienia.
+- [x] Przesuwanie drugiego sprite’a w obu osiach, także o ujemne odległości.
+- [x] Podawanie rozmiaru płaszczyzny i położenia jej początku względem pierwszego punktu zaczepienia.
+- [x] Wariant malarski z drugim sprite’em na wierzchu.
+- [x] Alternatywna kompozycja z niższą głębią z przodu.
+- [x] Alternatywna kompozycja z wyższą głębią z przodu.
+- [x] Zachowanie kolejności malarskiej przy remisie i braku głębi.
+- [x] Mieszanie kolorów z uwzględnieniem częściowego krycia i zachowaniem kanału alfa.
+- [x] Klasyfikacja pokrycia pikseli i kolory klas w masce.
+- [x] Liczniki rozstrzygnięć Z, remisów, braku Z i częściowej przezroczystości.
+- [x] Porównanie liczby zmienionych pikseli z kolejnością malarską.
+- [x] Korekta poziomu głębi drugiej warstwy przez `--bias`.
+- [x] Porównanie surowej głębi jako bajtu ze znakiem przez `--signed`.
+- [x] Histogram surowych różnic Z z zachowaniem wartości niezależnie od trybu porównania.
+- [x] Sonda `--pixel` pokazująca RGBA i wartości Z obu źródeł.
+- [x] Raport bez eksportu obrazu i czteropolowy eksport PNG.
+- [x] Walidacja indeksów, opcji, zgodności kanałów i rozmiaru płaszczyzny.
+- [x] Weryfikacja dwóch interpretacji Z na parze domu i elementu rzeki z lokalnych danych.
+- [x] Weryfikacja częściowo przezroczystej nakładki dymu bez kanału Z.
+
 ## Następne kroki
 
 1. Miasta: potwierdzić funkcję punktu `SLICE` i znaczenie parametrów `VK`/`EK` na zapisach
    porównawczych oraz sprawdzić bajt koloru w działającej instalacji oryginalnej gry.
 2. Postaci w ruchu: ustalić, do czego odnoszą się identyfikatory `WHALE`, oraz zasady pojawiania się zwierząt.
 3. Zestawy grafik: porównać zachowanie wartości `ANIM` 256 i 512 z działającą instalacją.
-   Ustalić jak używać głębi pikseli (`Z`) przy nakładaniu sprite’ów oraz położenie rzek i przyboju.
+   Ustalić jak używać głębi pikseli (`Z`) przy nakładaniu sprite’ów, w tym w warstwie wodnej.
 4. Ustalić prawdziwą skalę wysokości, teksturę morza, znaczenie bajtów krycia i orientację świata.
+   Porównać prędkość nurtu, wygląd wodospadów oraz połysk i krycie morza z działającą instalacją.
 5. Zbadać działanie sądu i pozostałych badań oraz opracować zapis bieżącego stanu świata.
 6. Ustalić, kiedy gra stosuje poszczególne wartości `PreisLevel`, na podstawie porównania cen sprzedaży.
 7. Górnictwo: potwierdzić znaczenie flag, typy i przypisania złóż oraz sposób ich odkrywania
@@ -340,8 +396,12 @@ bin/a1503-tool save rozgrywka.a1503save
 bin/a1503-tool save rozgrywka.a1503save --timeline
 bin/a1503-tool save rozgrywka.a1503save --compact > krótszy-zapis.a1503save
 bin/a1503-tool graphics "$A1503_DATA/Anlagen.dat" --modes
+bin/a1503-tool waterways "$A1503_DATA/Scenes/Islands/Dschungel/D_128x128_0037_2B.scp" --records
+bin/a1503-tool island "$A1503_DATA/Scenes/Islands/Dschungel/D_128x128_0037_2B.scp" woda.png 8 --water
 bin/a1503-tool ambient "$A1503_DATA/Scenes/Islands/Tundra/T_080x080_0012_1B_Po.scp" --routes
 bin/a1503-tool sprite-channel "$A1503_DATA/Anlagen.dat" 501 0 2 0 depth glebia.png --histogram
+bin/a1503-tool sprite-overlap "$A1503_DATA/Anlagen.dat" 2 501:0:0 2701:0:0 -16 8 warstwy.png --histogram
+bin/a1503-tool sprite-overlap "$A1503_DATA/Anlagen.dat" 2 501:0:0 2701:0:0 -16 8 --signed --pixel -20 -10
 bin/a1503-tool sprite-channel "$A1503_DATA/Anlagen.dat" 104 0 2 0 alpha cien.png --shadow
 bin/a1503-tool figure-channel "$A1503_DATA/Figuren.dat" 1502 4 2 0 alpha statek-krycie.png --crop
 bin/a1503-tool deposits "$A1503_DATA/Scenes/Islands"
@@ -493,7 +553,10 @@ chunki leżą wtedy obok, a nie w środku. Rozmiary wysp: 64, 80, 128 i 256 pól
 | `OCCUR` | typ 389: 42 B z pozycją `float x, y, z` i podrekordem `WHALE` (18 B). Trzy wpisy po 6 B: `u16` pole wstępne, `i8 dx, i8 dy, u16` odwołanie | 988 pozycji na wodzie. Wszystkie 2705 przesuniętych punktów, które leżą w granicach wyspy, też wypadają w wodzie |
 | `OCCUR` | rekordy `ENTRY2`, typ 390: `u16` znaczniki nagłówka, `u16` typ, `float x, y, z`, dwa surowe `u32` | znaczenie ostatnich dwóch liczb pozostaje do ustalenia |
 | `FRUCHTBAR` | `szerokość × wysokość` bajtów od 0 do 10, wierszami | a1503 używa ich jako bazowej żyzności 0–100% w krokach 10 p.p. |
-| `FLUESSE`, `ANBAU`, … | rzeki i inne dane | jeszcze nie odczytane |
+| `FLUESSE` | blok pozycji i obrotów w tym samym formacie co `GELAENDE` | ID 2701–2707 to elementy rzek, 2708 to przybój |
+| `ANBAU` | lista identyfikatorów upraw w CP1252 rozdzielonych zerami | do diagnostyki |
+| `DISCOVER` | surowe `u32` | znaczenie poszczególnych bitów pozostaje otwarte |
+| `KONTORID` | surowe `u16` | w porównaniu ze scenariuszami może oznaczać kolejny numer magazynu |
 
 Bloki mają 32×32 pola (16 na brzegu wysp 80×80) i razem pokrywają całą wyspę.
 
@@ -519,6 +582,42 @@ Klawisz V pokazuje trasy z bliska. Złoty kolor oznacza pieszych, zielony zwierz
 a niebieski wieloryby. Bledsze linie pokazują trasy alternatywne. Shift+V zmienia filtr.
 `a1503-tool ambient --routes` zestawia na każdej wyspie aktorów i odcinki tras z rekordami
 `HIRSCH` oraz `WHALE`. Raport scenariusza obejmuje wyspy wbudowane.
+
+**Rzeki, płycizny i przybój.** Pozycje i wysokości z `FLUESSE` wskazują koryto, a mapa wysokości
+wyznacza połączenia między jego odcinkami. Trasowanie zaczyna się na płyciznach, wybiera niższe
+dno i ogranicza przekraczanie progów terenu. Ujścia oznaczone w zamkniętych zagłębieniach mogą
+prowadzić do zbiornika. Poziom powierzchni wody na trasie nie rośnie w dół rzeki. Poniżej
+wysokości 12 rzeka przechodzi w tę samą półprzezroczystą warstwę co sąsiednia płycizna.
+
+Przy kilku ujściach silnik rozdziela dopływ zgodnie z zachowaniem przepływu na rozwidleniu.
+Ujścia połączone z morzem mają wspólny poziom odniesienia. Dopływ jest szacowany na podstawie
+odgałęzienia biegnącego w głąb lądu, poza korytem łączącym ujścia. W pobliżu zapisanego znacznika
+płytsze ujście może łączyć się z morzem przy wysokości dna 12. Model opisuje stały kierunek nurtu.
+[Podręcznik HEC-RAS, warunki w węzłach sieci rzecznych](https://www.hec.usace.army.mil/software/hec-ras/documentation/HEC-RAS_6.0_Reference_Manual.pdf#page=67)
+
+Test regresji obejmuje krótką i długą odnogę, płytkie ujście i lokalne wzniesienie dna na odnodze.
+W `N_256x256_0006_2B` sprawdzono dopływ z gór i kierunek obu odpływów, także w siedmiu
+scenariuszach zawierających tę wyspę. Przesunięcie tekstury sprawdzono dla czterech obrotów kamery.
+
+Tekstura wody porusza się zgodnie z kierunkiem przepływu. Dwa przesunięte cykle wygładzają
+powtórzenia wzoru. Wodospady `2702`, bystrza `2705–2707` i przybój określają miejsce i natężenie
+piany, rysowanej tylko na wyciętej powierzchni wody przed obiektami. Falujące krycie wielorybów
+pozwala widzieć teksturę morza przez ich sylwetki. W buforowanym dalekim widoku animacje na wyspach
+są zatrzymane. Y przełącza efekty wody, a Shift+Y pokazuje identyfikator, współrzędne, obrót
+i wysokość znaczników zapisanych w mapie.
+
+Sprawdzono klatki przed i po zmianie na `N_128x128_0019_2B`, `N_128x128_0017_3B`
+oraz `D_128x128_0037_2B`. Pomiar tekstury na czterech obrotach kamery potwierdził ruch w
+kierunku odpływu. W 464 plikach wysp znaleziono 72 wyspy z rzekami. Przy 231 z 232 znaczników
+ujścia był połączony odcinek wody. Samotny znacznik `2703` na `N_128x128_0002_3B` przy
+`19,27` nie ma innego wpisu rzeki w promieniu 10 pól.
+
+W 464 plikach wysp odczytano 7556 elementów rzek i 13 339 elementów przyboju. W 668
+wbudowanych wyspach 50 angielskich scenariuszy odczytano 9309 elementów rzek i 2902
+elementy przyboju. Wszystkie odwołania w tych plikach miały znany obiekt graficzny.
+`ANBAU` występuje w całej tej próbie i jest raportem metadanych. W 220 z 225 scenariuszowych
+wysp zawierających oba źródła numeracji `KONTORID` równa się największemu numerowi
+`KONTID` budynku powiększonemu o jeden. Pięć wyjątków wymaga dalszego sprawdzenia.
 
 **Grafika pola (`GFXID`)** wskazuje fragment tekstury z `Textures/Felder.tex`:
 - **bity 8–15:** id tekstury (11–157). Wartość 0 to otwarte morze: jego komórki mają ten sam
@@ -600,6 +699,21 @@ Mapa `alpha` pokazuje brak pokrycia jako czerń i pełne krycie jako biel. Możn
 budynku przez `--shadow`. `--histogram` liczy wartości z danych, `--crop` usuwa pusty margines
 i podaje przesunięcie punktu zaczepienia, a `--normalize` rozciąga zakres głębi w PNG.
 Znaczenie absolutnych wartości głębi przy porównywaniu dwóch sprite’ów pozostaje otwarte.
+
+`sprite-overlap` pozwala porównać dwie warstwy na tej samej płaszczyźnie. Zapis
+`ID:SET:INDEX` wybiera obiekt, zestaw i indeks sprite’a dla wspólnego zbliżenia.
+Pozycja drugiego punktu zaczepienia oraz sonda piksela są podawane w pikselach względem
+pierwszego punktu. `--bias` dodaje korektę do głębi drugiego sprite’a. `--signed` traktuje
+surowe wartości od 128 wzwyż jako ujemne. Przy remisie i braku kanału Z obowiązuje kolejność
+malarska z drugim sprite’em na wierzchu.
+
+W PNG u góry są kolejność malarska i wariant z niższą głębią z przodu, a na dole wariant z wyższą
+głębią z przodu i mapa klas. Raport podaje legendę. Dla pary domu 501 i rzeki 2701 przy przesunięciu
+(-16, 8) wystąpiły 183 wspólne piksele. Bez znaku w 156 z nich niższą wartość miał dom, a w 27
+rzeka. Ze znakiem dom miał niższą wartość we wszystkich 183. Nakładka dymu 1004 miała 204
+wspólne piksele z domem w osobnej próbie, z czego 147 częściowo przezroczystych. Dym ma
+format bez Z. Wyniki pozwalają sprawdzać hipotezy dotyczące Z. Reguła stosowana przez
+oryginalny renderer pozostaje otwarta.
 | `ENTRANCE` | pary `float x, y` od narożnika obrysu dla obrotu zerowego |
 | `WALKMASK` | wiersze `u32` z bitami zajętych podpol. Każde pole dzieli się na 3×3 podpola |
 | `FIREPOS` | trójki `float dx, wysokość, dy`. Pozycje poziome są względem środka budynku |
@@ -641,8 +755,8 @@ wszystkich 1006 zestawach. Klatka to:
 - **u roślin (typ 1):** faza wzrostu z licznika `GELAENDE`, licznik × klatki / 20, czyli licznik / 4
   dla zwykłych 5 faz (policzone na wszystkich wyspach);
 - **gdy `ANIM` podaje czas:** klatka animacji, która zmienia się co tyle milisekund. Sąsiednie flagi
-  i dymy zaczynają w różnych chwilach (nasz wybór), rzeki i przybój idą równo, żeby woda płynęła
-  z pola na pole;
+  i dymy zaczynają w różnych chwilach. Animacja piany w rzece ma wspólną fazę, a kolejne fale
+  przyboju zaczynają się w różnych chwilach zależnie od położenia;
 - **w pozostałych:** klatka 0 (np. stos drewna drwala ma 5 klatek bez czasu, pewnie zapas).
 
 **Zestawy grafik.** Obiekt ma od 0 do 3 zestawów (766 obiektów jeden, 106 więcej). Typ zestawu

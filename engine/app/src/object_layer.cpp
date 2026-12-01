@@ -225,8 +225,7 @@ void ObjectLayer::set_islands(const std::vector<assets::Island>& islands, const 
                                     p.crew = stationed.contains({p.island, object.x, object.y});
                                 }
                             }
-                            // Rivers and surf flow on from field to field: in step.
-                            p.phase_ms = set.type == assets::kSetWater ? 0 : phase_for(island.x + object.x, island.y + object.y, s);
+                            p.phase_ms = phase_for(island.x + object.x, island.y + object.y, s);
                         }
                         placed_.push_back(p);
                         if (set.shadows[0].size() == count) {
@@ -528,7 +527,7 @@ void ObjectLayer::set_ambient(const std::vector<assets::Island>& islands, const 
 }
 
 void ObjectLayer::draw_unit(const Camera& camera, const assets::Unit& unit, float x, float y, int action,
-                            const std::vector<assets::Player>& players, float lift, std::uint64_t animation_ms) {
+                            const std::vector<assets::Player>& players, float lift, std::uint64_t animation_ms, bool submerged) {
     if (!figuren_) return;
     const auto* figure = figuren_->find(unit.figure);
     const auto* animation = figure ? (action ? exact_animation(*figure, action) : nullptr) : nullptr;
@@ -567,7 +566,34 @@ void ObjectLayer::draw_unit(const Camera& camera, const assets::Unit& unit, floa
     const auto& sp = it->second;
     const Point anchor = camera.to_screen(x, y, lift);
     const SDL_FRect dst{anchor.x - sp.hot_x * scale, anchor.y - sp.hot_y * scale, sp.width * scale, sp.height * scale};
-    SDL_RenderTexture(renderer_, sp.texture.get(), nullptr, &dst);
+    if (!submerged) {
+        SDL_RenderTexture(renderer_, sp.texture.get(), nullptr, &dst);
+        return;
+    }
+    // The sea stays visible through the whale. Moving bands change the opacity across its
+    // body, with the original sprite's alpha also masking the effect at its outline.
+    constexpr int strips = 8;
+    std::array<SDL_Vertex, (strips + 1) * 2> vertices;
+    std::array<int, strips * 6> indices;
+    const float phase = static_cast<float>(animation_ms % 1900) / 1900 * 6.2831853f;
+    for (int i = 0; i <= strips; ++i) {
+        const auto row = static_cast<std::size_t>(i * 2);
+        const float v = static_cast<float>(i) / strips;
+        const float py = dst.y + dst.h * v;
+        for (std::size_t side = 0; side < 2; ++side) {
+            const float u = static_cast<float>(side);
+            const float wave = std::sin(phase + 10 * v + 3 * u);
+            vertices[row + side] = {{dst.x + dst.w * u, py},
+                                    {0.64f, 0.83f, 0.96f, 0.60f + 0.13f * wave}, {u, v}};
+        }
+        if (i == strips) break;
+        const auto at = static_cast<std::size_t>(i * 6);
+        const int base = i * 2;
+        const std::array<int, 6> quad{base, base + 1, base + 3, base, base + 3, base + 2};
+        std::copy(quad.begin(), quad.end(), indices.begin() + static_cast<std::ptrdiff_t>(at));
+    }
+    SDL_RenderGeometry(renderer_, sp.texture.get(), vertices.data(), static_cast<int>(vertices.size()),
+                       indices.data(), static_cast<int>(indices.size()));
 }
 
 std::size_t ObjectLayer::draw_ambient_routes(const Camera& camera, float lift, std::optional<assets::AmbientKind> filter) {
@@ -620,6 +646,7 @@ void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island,
         assets::AmbientPose pose;
         std::uint16_t figure;
         std::uint64_t animation_ms;
+        bool submerged;
     };
     std::vector<MovingFigure> moving;
     if (ambient_time && island == kAll) {
@@ -631,7 +658,8 @@ void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island,
                 const auto p = camera.to_screen(pose.x, pose.y, pose.height * lift_per_height);
                 const float margin = 3 * camera.zoom;
                 if (p.x < -margin || p.y < -margin || p.x > camera.width + margin || p.y > camera.height + margin) continue;
-                moving.push_back({camera.depth(pose.x, pose.y), pose, actor.figure, *ambient_time + actor.phase_ms});
+                moving.push_back({camera.depth(pose.x, pose.y), pose, actor.figure, *ambient_time + actor.phase_ms,
+                                  actor.kind == assets::AmbientKind::Whale && waterways_on_});
             }
         }
         std::stable_sort(moving.begin(), moving.end(), [](const MovingFigure& a, const MovingFigure& b) { return a.depth < b.depth; });
@@ -642,7 +670,7 @@ void ObjectLayer::draw(const Camera& camera, float lift_per_height, int island,
         unit.figure = actor.figure;
         unit.player = -1;
         unit.direction = assets::ship_direction(static_cast<float>(pose.dx), static_cast<float>(pose.dy)) / 2;
-        draw_unit(camera, unit, pose.x, pose.y, pose.action, {}, pose.height * lift_per_height, actor.animation_ms);
+        draw_unit(camera, unit, pose.x, pose.y, pose.action, {}, pose.height * lift_per_height, actor.animation_ms, actor.submerged);
     };
     // The sprite level whose field width is nearest above the screen's (sharper when shrunk).
     const float field = 2 * camera.zoom;

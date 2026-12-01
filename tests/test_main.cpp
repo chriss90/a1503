@@ -16,6 +16,7 @@
 #include "a1503/assets/inc_file.hpp"
 #include "a1503/assets/island_file.hpp"
 #include "a1503/assets/scenario_file.hpp"
+#include "a1503/assets/sprite_overlap.hpp"
 #include "a1503/assets/terrain.hpp"
 #include "a1503/assets/text_file.hpp"
 
@@ -417,6 +418,25 @@ void test_island() {
     CHECK(island.wildlife.size() == 1 && island.wildlife[0].x == 1 && island.wildlife[0].y == 1 &&
           island.wildlife[0].third_word == 0 && island.wildlife[0].fourth_word == 138);
 
+    // Decorative water blocks use the object layout, including the rotation at the high bits.
+    const Buf water{0, 0, 0, 0, 4, 2, 0x94, 0x4a, 7, 16, 3, 1, 0x8d, 0x8a, 0, 32, 0, 0};
+    auto damaged_water = water;
+    damaged_water.back() = 2;
+    const auto annotated = parse_island(chunk("ANNO", chunk("INSEL5", cat({head5,
+        chunk("FLUESSE", water), chunk("FLUESSE", damaged_water), chunk("FLUESSE", Buf{1, 2}),
+        chunk("ANBAU", Buf{'K', 'R', 0xC4, 'U', 'T', 'E', 'R', 0, 0, 'X'}),
+        chunk("DISCOVER", Buf{1, 2, 3, 4}), chunk("DISCOVER", Buf{0}),
+        chunk("KONTORID", Buf{0x34, 0x12}), chunk("KONTORID", Buf{0}),
+    }))));
+    CHECK(annotated.waterways.size() == 2 && annotated.invalid_waterway_blocks == 2 && annotated.objects.empty() && annotated.buildings.empty());
+    const auto& surf = annotated.waterways.at(0);
+    CHECK(surf.id == 2708 && surf.rotation == 1 && surf.counter == 7 && surf.height == 16 && surf.x == 3 && surf.y == 1);
+    CHECK(annotated.waterways.at(1).rotation == 2 && waterway_kind(annotated.waterways.at(1).id) == WaterwayKind::River);
+    CHECK(waterway_kind(surf.id) == WaterwayKind::Surf && waterway_kind(2709) == WaterwayKind::Surf &&
+          waterway_kind(10) == WaterwayKind::Unknown);
+    CHECK(annotated.crop_records == std::vector<std::string>{"KRÄUTER"});
+    CHECK(annotated.discover_raw == 0x04030201 && annotated.warehouse_id_raw == 0x1234);
+
     // INSEL4 keeps its chunks beside it.
     Buf head4;
     put_u16(head4, 2);
@@ -453,6 +473,102 @@ void test_island() {
     CHECK(uv1[0].u == 1.0f / 6 && uv1[0].v == 0.0f && uv1[1].u == 1.0f / 6 && uv1[1].v == 1.0f / 6);
 }
 
+
+void test_river_surface() {
+    Island island;
+    island.width = 12;
+    island.height = 9;
+    constexpr int stride = 13;
+    std::vector<float> bed(10 * stride, 48);
+    std::vector<bool> coastal(bed.size());
+    const auto at = [](int x, int y) { return static_cast<std::size_t>(y * stride + x); };
+    // Two turns where the channel passes over a shallow sill near its outlet.
+    const std::pair<int, int> route[]{{0, 5}, {1, 5}, {2, 5}, {3, 5}, {4, 5}, {5, 6}, {6, 6}, {7, 6}, {8, 6}};
+    const float elevations[]{0, 8, 16, 26, 30, 32, 32, 32, 32};
+    for (std::size_t i = 0; i < std::size(route); ++i) {
+        const auto [x, y] = route[i];
+        bed[at(x, y)] = elevations[i];
+        coastal[at(x, y)] = elevations[i] < 28;
+    }
+    const auto marker = [&](int id, int x, int y, int height) {
+        IslandObject record;
+        record.id = static_cast<std::uint16_t>(id);
+        record.x = x;
+        record.y = y;
+        record.height = height;
+        island.waterways.push_back(record);
+    };
+    marker(2703, 0, 4, 0);
+    marker(2702, 2, 4, 16);
+    marker(2701, 5, 5, 32);
+    marker(2701, 7, 5, 32);
+
+    // Low terrain near the markers can form an enclosed basin of its own.
+    const auto basin = at(5, 2);
+    bed[basin] = 32;
+    const auto water = river_surface(island, bed, coastal);
+    CHECK(water.size() == bed.size());
+    const auto start = at(8, 6);
+    auto point = start;
+    std::size_t steps = 0;
+    for (; steps < water.size() && water[point].downstream >= 0; ++steps) {
+        const auto next = static_cast<std::size_t>(water[point].downstream);
+        CHECK(water[point].level > bed[point] && water[next].level > bed[next]);
+        CHECK(water[point].level >= water[next].level && water[point].distance > water[next].distance);
+        point = next;
+    }
+    CHECK(steps >= 6 && point == at(1, 5) && water[point].distance == 0);
+    CHECK(water[at(2, 5)].foam > 0 && water[at(3, 4)].level < bed[at(3, 4)]);
+    CHECK(water[basin].distance < 0 && water[basin].downstream < 0);
+}
+
+void test_river_with_two_mouths() {
+    Island island;
+    island.width = 25;
+    island.height = 15;
+    constexpr int stride = 26;
+    std::vector<float> bed(16 * stride, 48);
+    std::vector<bool> coastal(bed.size());
+    const auto at = [](int x, int y) { return static_cast<std::size_t>(y * stride + x); };
+    const auto put = [&](int x, int y, float height, bool coast = false) {
+        bed[at(x, y)] = height;
+        coastal[at(x, y)] = coast;
+    };
+    for (int x = 1; x <= 23; ++x) put(x, 7, 32);
+    for (int y = 8; y <= 12; ++y) put(5, y, 32);
+    put(1, 7, 8, true);
+    put(2, 7, 16, true);
+    put(22, 7, 16, true);
+    put(23, 7, 12, true);
+    put(15, 7, 38);  // highest bed sample is in an outgoing branch, not at the source
+
+    const auto marker = [&](int x, int y, int height, std::uint16_t id = 2701) {
+        IslandObject record;
+        record.id = id;
+        record.x = x;
+        record.y = y;
+        record.height = height;
+        island.waterways.push_back(record);
+    };
+    marker(0, 6, 0, 2703);
+    marker(22, 6, 0, 2703);
+    for (int x = 2; x <= 20; x += 2) marker(x, 6, 32);
+    marker(4, 8, 32);
+    marker(4, 11, 32);
+
+    const auto water = river_surface(island, bed, coastal);
+    CHECK(water.size() == bed.size());
+    CHECK(water[at(5, 10)].flow_y < -0.5f);
+    CHECK(water[at(3, 7)].flow_x < -0.5f);
+    // The nearest outlet is on the left here. The longer branch still draws
+    // water to the right from the fork, including this stretch near its start.
+    CHECK(water[at(9, 7)].downstream == static_cast<int>(at(8, 7)));
+    for (int x = 7; x <= 22; ++x) {
+        CHECK(water[at(x, 7)].level > bed[at(x, 7)]);
+        CHECK(water[at(x, 7)].flow_x > 0.1f);
+    }
+    for (const int x : {1, 23}) CHECK(water[at(x, 7)].flow_x == 0);
+}
 
 bool near(float a, float b, float eps = 1e-3f) { return std::fabs(a - b) <= eps; }
 
@@ -598,6 +714,53 @@ Buf sprite_record(std::uint16_t w, std::uint16_t h, const char* format, std::uin
     put_u32(r, size);
     put_u32(r, 0);
     return r;
+}
+
+void test_sprite_overlap() {
+    constexpr Rgba red{255,0,0,255}, blue{0,0,255,255}, half_red{255,0,0,128}, empty{};
+    const auto z = [](std::uint8_t v) { return Rgba{v,v,v,255}; };
+    const OverlapSprite a{{6, 1, {red, red, red, empty, half_red, red}},
+                          RgbaImage{6, 1, {z(9), z(30), z(0), empty, z(200), empty}}, 1, 0};
+    const OverlapSprite b{{6, 1, {empty, blue, blue, blue, blue, blue}},
+                          RgbaImage{6, 1, {empty, z(100), z(0), z(3), z(150), z(10)}}, 3, 0};
+    const auto out = compare_sprite_depth(a, b, {.dx = 2, .render = true});
+    CHECK(out.left == -1 && out.top == 0 && out.width == 6 && out.height == 1);
+    CHECK(out.sheet.width == 13 && out.sheet.height == 3);
+    const auto& st = out.stats;
+    CHECK(st.only_a == 1 && st.only_b == 1 && st.neither == 0);
+    CHECK(st.a_lower == 1 && st.b_lower == 1 && st.tied == 1 && st.missing_depth == 1);
+    CHECK(st.low_changes == 1 && st.high_changes == 1 && st.partially_transparent == 1);
+    CHECK(st.raw_depth_delta[325] == 1 && st.raw_depth_delta[205] == 1 && st.raw_depth_delta[255] == 1);
+    CHECK(out.sheet.pixels[1] == blue && out.sheet.pixels[8] == red);
+    CHECK(out.sheet.pixels[9] == blue && out.sheet.pixels[31] == blue);
+    CHECK(out.sheet.pixels[30] == (Rgba{128,0,127,255}));
+    const auto biased = compare_sprite_depth(a, b, {.dx = 2, .bias = 51});
+    CHECK(biased.sheet.pixels.empty() && biased.stats.a_lower == 3 && biased.stats.b_lower == 0);
+    CHECK(biased.stats.raw_depth_delta == st.raw_depth_delta);
+    const auto signed_probe = compare_sprite_depth(a, b, {.dx = 2, .signed_depth = true, .pixel = std::pair{3, 0}});
+    CHECK(signed_probe.probe.has_value());
+    if (signed_probe.probe) {
+        CHECK((*signed_probe.probe)[0].raw_depth == 200 && (*signed_probe.probe)[0].compared_depth == -56);
+        CHECK((*signed_probe.probe)[1].raw_depth == 150 && (*signed_probe.probe)[1].compared_depth == -106);
+    }
+    CHECK(signed_probe.stats.raw_depth_delta == st.raw_depth_delta);
+    auto sign_flip = b;
+    sign_flip.depth->pixels[1] = z(255);
+    const auto flip = compare_sprite_depth(a, sign_flip, {.dx = 2, .signed_depth = true, .pixel = std::pair{0, 0}});
+    CHECK(flip.stats.a_lower == 0 && flip.stats.b_lower == 2);
+    CHECK(flip.probe && (*flip.probe)[1].compared_depth == -1);
+    const auto off_image = compare_sprite_depth(a, b, {.dx = 2, .pixel = std::pair{-100, 8}});
+    CHECK(off_image.probe && (*off_image.probe)[0].colour == empty && !(*off_image.probe)[1].compared_depth);
+    auto flat = b;
+    flat.depth.reset();
+    const auto missing = compare_sprite_depth(a, flat, {.dx = 2}).stats;
+    CHECK(missing.missing_depth == 4 && missing.low_changes == 0 && missing.high_changes == 0);
+    const auto separate = compare_sprite_depth(a, b, {.dx = -8, .dy = 2});
+    CHECK(separate.left == -11 && separate.height == 3 && separate.stats.only_a == 5 && separate.stats.only_b == 5 &&
+          separate.stats.neither > 0 && separate.stats.a_lower == 0);
+    CHECK(throws<FormatError>([&] { compare_sprite_depth(a, b, {.dx = std::numeric_limits<int>::max()}); }));
+    flat.depth = RgbaImage{1, 1, {z(0)}};
+    CHECK(throws<FormatError>([&] { compare_sprite_depth(a, flat, {.dx = 2, .render = true}); }));
 }
 
 void test_anlagen() {
@@ -4097,6 +4260,25 @@ void test_ship_trade_routes() {
     CHECK(order_sail(world, 0, 60.5f, 30.5f) && !ships[0].trade);
 }
 
+void test_original_delta(const fs::path& game) {
+    // This island has one mountain feeder and two mouths. The lower mouth
+    // meets the sea on a height-12 shelf, above the open-sea bed threshold.
+    const auto island = load_island(game / "Scenes/Islands/Nord/N_256x256_0006_2B.scp");
+    const int stride = island.width + 1;
+    const auto at = [&](int x, int y) { return static_cast<std::size_t>(y * stride + x); };
+    std::vector<float> bed(at(island.width, island.height) + 1);
+    for (int y = 0; y <= island.height; ++y) {
+        for (int x = 0; x <= island.width; ++x) bed[at(x, y)] = corner_height(island, x, y);
+    }
+    const auto water = river_surface(island, bed, coastal_corners(island.width, island.height, bed));
+    CHECK(water.size() == bed.size());
+    CHECK(water.at(at(145, 111)).flow_x > 0.5f); // mountain feeder, towards the fork
+    CHECK(water.at(at(136, 35)).flow_y < -0.5f);  // upper branch, seaward
+    CHECK(water.at(at(178, 90)).flow_x > 0.5f);  // lower branch, inland start
+    CHECK(water.at(at(202, 88)).flow_x > 0.5f);  // lower branch, closer to the sea
+    CHECK(bed.at(at(213, 86)) == 12 && water.at(at(213, 86)).distance == 0);
+}
+
 void test_original_data() {
     const char* env = std::getenv("A1503_DATA");
     if (!env || !*env) {
@@ -4105,6 +4287,7 @@ void test_original_data() {
     }
     const fs::path game = env;
     CHECK(a1503::app::is_game_folder(game));
+    test_original_delta(game);
 
     const auto startup = GfxFile::load(game / "ToolGfx" / "Startup.tex");
     CHECK(startup.find_by_size(800, 600).has_value());
@@ -5179,6 +5362,8 @@ void test_original_data() {
 }  // namespace
 
 int main() {
+    test_river_surface();
+    test_river_with_two_mouths();
     const std::vector<std::pair<const char*, std::function<void()>>> tests = {
         {"chunks", test_chunks}, {"gfx", test_gfx},   {"inc", test_inc}, {"piers", test_piers}, {"bridges", test_bridges},
         {"stone bridge research", test_stone_bridge_research},
@@ -5210,6 +5395,7 @@ int main() {
         {"resident services", test_resident_services},
         {"resident sales", test_resident_sales},
         {"ship trade routes", test_ship_trade_routes},
+        {"sprite overlap", test_sprite_overlap},
         {"text", test_text},     {"island", test_island}, {"camera", test_camera}, {"anlagen", test_anlagen}, {"scenario", test_scenario}, {"units", test_units}, {"construction", test_construction}, {"roads_and_costs", test_roads_and_costs}, {"savegame_text", test_savegame_text}, {"founding", test_founding}, {"market territory", test_market_territory}, {"economy", test_economy}, {"cities", test_cities}, {"fonts", test_fonts}, {"bgruppen", test_bgruppen}, {"inhabitants", test_inhabitants}, {"rising", test_rising}, {"service area", test_service_area}, {"ships", test_ships}, {"island_objects", test_island_objects}, {"relief", test_relief}, {"game_folder", test_game_folder}, {"original_data", test_original_data},
     };
     for (const auto& [name, test] : tests) {

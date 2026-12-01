@@ -23,6 +23,7 @@
 #include "a1503/assets/inc_file.hpp"
 #include "a1503/assets/island_file.hpp"
 #include "a1503/assets/scenario_file.hpp"
+#include "a1503/assets/sprite_overlap.hpp"
 #include "a1503/assets/terrain.hpp"
 #include "a1503/assets/text_file.hpp"
 
@@ -53,15 +54,17 @@ int usage() {
                  "  a1503-tool textures FILE.tex              palettes and textures of a .tex file\n"
                  "  a1503-tool export FILE.tex INDEX OUT.png  one texture as PNG\n"
                  "  a1503-tool save FILE [--compact|--timeline] inspect a journal, compact it or list timed actions\n"
+                 "  a1503-tool waterways FILE.scp|FILE.sze [--records]  inspect FLUESSE and island metadata\n"
                  "  a1503-tool ambient FILE.scp|FILE.sze [--routes]  inspect walkers, wildlife and whale routes\n"
                  "  a1503-tool deposits FILE_OR_FOLDER [--details|--sites] survey mining records and construction sites\n"
                  "  a1503-tool graphics Anlagen.dat [--modes]  survey animation modes and sprite formats\n"
+                 "  a1503-tool sprite-overlap FILE ZOOM ID:SET:INDEX ID:SET:INDEX DX DY [OUT.png] [--bias N] [--signed] [--pixel X Y] [--histogram]\n"
                  "  a1503-tool sprite-channel FILE ID SET ZOOM INDEX depth|alpha [OUT.png] [--histogram] [--shadow]\n"
                  "  a1503-tool figure-channel FILE ID ACTION ZOOM INDEX depth|alpha [OUT.png] [--histogram]\n"
                  "     Channel PNG options: --crop --normalize (depth only)\n"
                  "  a1503-tool prices BGruppen.dat            base prices, climate bonuses and PreisLevel values\n"
                  "  a1503-tool text Texte.dat SECTION         lines of a text section\n"
-                 "  a1503-tool island FILE.scp [OUT.png] [TILE] [--mining]  terrain PNG with optional mining overlay\n"
+                 "  a1503-tool island FILE.scp [OUT.png] [TILE] [--mining|--water]  terrain PNG with optional markers\n"
                  "  a1503-tool anlage Anlagen.dat ID [OUT.png] [ZOOM]  object info, optionally its sprites as PNG\n"
                  "  a1503-tool scenario FILE.sze               world size, islands, ships and soldiers\n"
                  "  a1503-tool scenario-diff BEFORE.sze AFTER.sze [--city PLAYER CITY]  compare player and city records\n"
@@ -390,6 +393,91 @@ int cmd_channel(int argc, char* argv[], bool figure) {
     return from_sprites(file, (options.shadow ? set.shadows : set.sprites)[zoom]);
 }
 
+int cmd_sprite_overlap(int argc, char* argv[]) {
+    const auto zoom = channel_number<unsigned>(argv[3], "zoom");
+    if (zoom >= kAnlagenZoomLevels) throw FormatError("zoom must be 0, 1 or 2");
+    const auto dx = channel_number<int>(argv[6], "x offset"), dy = channel_number<int>(argv[7], "y offset");
+    fs::path output;
+    SpriteOverlapOptions options{.dx = dx, .dy = dy};
+    std::optional<int> bias;
+    bool histogram = false;
+    for (int i = 8; i < argc; ++i) {
+        const std::string_view argument = argv[i];
+        if (argument == "--bias" && !bias && i + 1 < argc) bias = channel_number<int>(argv[++i], "depth bias");
+        else if (argument == "--signed" && !options.signed_depth) options.signed_depth = true;
+        else if (argument == "--pixel" && !options.pixel && i + 2 < argc) {
+            const auto x = channel_number<int>(argv[++i], "pixel x");
+            const auto y = channel_number<int>(argv[++i], "pixel y");
+            options.pixel = std::pair{x, y};
+        } else if (argument == "--histogram" && !histogram) histogram = true;
+        else if (output.empty() && !argument.starts_with("--")) output = argv[i];
+        else throw FormatError("invalid or duplicate overlap option");
+    }
+
+    const auto file = AnlagenFile::open(argv[2]);
+    const auto load = [&](std::string_view token) {
+        const auto first = token.find(':');
+        const auto second = first == std::string_view::npos ? first : token.find(':', first + 1);
+        if (second == std::string_view::npos) throw FormatError("sprite must be ID:SET:INDEX");
+        const auto id = channel_number<std::uint32_t>(token.substr(0, first), "object ID");
+        const auto set_index = channel_number<std::size_t>(token.substr(first + 1, second - first - 1), "graphic set");
+        const auto index = channel_number<std::size_t>(token.substr(second + 1), "sprite index");
+        const auto* object = file.find(id);
+        if (!object || set_index >= object->sets.size()) throw FormatError("object or graphic set not found");
+        const auto& set = object->sets[set_index];
+        const auto& sprites = set.sprites[zoom];
+        if (index >= sprites.size()) throw FormatError("sprite index out of range");
+        const auto& sprite = sprites[index];
+        const auto bytes = file.read_sprite(static_cast<int>(zoom), sprite);
+        OverlapSprite result{decode_sprite(sprite, bytes, file.palette(set.palette)), {}, sprite.hot_x, sprite.hot_y};
+        if (sprite.bytes_per_pixel == 2 && !sprite.shadow) result.depth = decode_sprite_channel(sprite, bytes, SpriteChannel::Depth);
+        std::cout << token << " " << object->title << " " << sprite.format << " " << sprite.width << "x" << sprite.height
+                  << " hot " << sprite.hot_x << "," << sprite.hot_y << (result.depth ? " with depth\n" : " no depth\n");
+        return result;
+    };
+    const auto a = load(argv[4]);
+    const auto b = load(argv[5]);
+    options.bias = bias.value_or(0);
+    options.render = !output.empty();
+    const auto overlap = compare_sprite_depth(a, b, options);
+    const auto& n = overlap.stats;
+    std::cout << "Panel " << overlap.width << "x" << overlap.height << " at " << overlap.left << "," << overlap.top
+              << " relative to A\nB offset " << dx << "," << dy << "  depth bias on B " << options.bias << '\n'
+              << "Depth interpretation: " << (options.signed_depth ? "signed byte" : "unsigned byte") << '\n'
+              << "Coverage: A only " << n.only_a << ", B only " << n.only_b << ", neither " << n.neither << '\n'
+              << "Both: A lower " << n.a_lower << ", B lower " << n.b_lower << ", equal " << n.tied
+              << ", missing depth " << n.missing_depth << ", partially transparent " << n.partially_transparent << '\n'
+              << "Pixels changed from painter: low in front " << n.low_changes << ", high in front " << n.high_changes << '\n';
+    if (overlap.probe) {
+        std::cout << "Pixel " << options.pixel->first << "," << options.pixel->second << " relative to A\n";
+        for (std::size_t i = 0; i < overlap.probe->size(); ++i) {
+            const auto& pixel = (*overlap.probe)[i];
+            const auto [r, g, blue, alpha] = pixel.colour;
+            std::cout << (i == 0 ? "  A" : "  B") << " RGBA " << static_cast<int>(r) << "," << static_cast<int>(g)
+                      << "," << static_cast<int>(blue) << "," << static_cast<int>(alpha)
+                      << "  raw Z " << (pixel.raw_depth ? std::to_string(*pixel.raw_depth) : "-")
+                      << "  compared Z " << (pixel.compared_depth ? std::to_string(*pixel.compared_depth) : "-") << '\n';
+        }
+    }
+    if (histogram) {
+        std::cout << "Raw depth B - A | pixels\n";
+        for (std::size_t bin = 0; bin < n.raw_depth_delta.size(); ++bin) {
+            if (n.raw_depth_delta[bin]) std::cout << static_cast<int>(bin) - 255 << "  " << n.raw_depth_delta[bin] << '\n';
+        }
+    }
+    if (output.empty()) return std::cout ? 0 : 1;
+#ifdef A1503_HAVE_ZLIB
+    if (!write_png(output, overlap.sheet)) throw FormatError("cannot write overlap image");
+    std::cout << "Top row: painter (B in front), low in front. Bottom row: high in front, comparison mask.\n"
+              << "Mask: green A only, lavender B only, red A lower, blue B lower, gold equal, grey missing depth.\n"
+              << output.string() << '\n';
+    return std::cout ? 0 : 1;
+#else
+    std::cerr << "built without zlib: PNG export is not available\n";
+    return 1;
+#endif
+}
+
 int cmd_chunks(const fs::path& file, int depth) {
     const auto bytes = read_file(file);
     print_tree(parse_chunks(bytes), 0, depth);
@@ -461,6 +549,77 @@ fs::path game_folder_of(const fs::path& file) {
         if (dir == dir.parent_path()) break;
     }
     return {};
+}
+
+void print_waterways(const Island& island, bool records) {
+    std::map<std::uint16_t, std::array<std::size_t, 4>> orientations;
+    int lower = 255, upper = 0;
+    for (const auto& entry : island.waterways) {
+        ++orientations[entry.id][static_cast<std::size_t>(entry.rotation & 3)];
+        lower = std::min(lower, entry.height);
+        upper = std::max(upper, entry.height);
+    }
+    const auto river = std::ranges::count_if(island.waterways, [](const auto& b) { return waterway_kind(b.id) == WaterwayKind::River; });
+    const auto surf = std::ranges::count_if(island.waterways, [](const auto& b) { return waterway_kind(b.id) == WaterwayKind::Surf; });
+    std::cout << "  FLUESSE " << island.waterways.size() << "  river " << river << "  surf " << surf;
+    if (!island.waterways.empty()) std::cout << "  HEIGHT " << lower << ".." << upper;
+    if (island.invalid_waterway_blocks) std::cout << "  damaged blocks " << island.invalid_waterway_blocks;
+    std::cout << '\n';
+    for (const auto& [id, turns] : orientations) {
+        std::cout << "    #" << id << "  rotations " << turns[0] << "/" << turns[1] << "/" << turns[2] << "/" << turns[3] << '\n';
+    }
+    if (!island.crop_records.empty()) {
+        std::cout << "  ANBAU";
+        for (const auto& crop : island.crop_records) std::cout << " " << crop;
+        std::cout << '\n';
+    }
+    if (island.discover_raw) {
+        const auto value = *island.discover_raw;
+        std::cout << "  DISCOVER " << value << "  set bits " << std::popcount(value);
+        if (records && value) {
+            std::cout << " (";
+            const char* comma = "";
+            for (unsigned bit = 0; bit < 32; ++bit) {
+                if ((value & (1u << bit)) == 0) continue;
+                std::cout << comma << bit;
+                comma = ",";
+            }
+            std::cout << ")";
+        }
+        std::cout << '\n';
+    }
+    if (island.warehouse_id_raw) std::cout << "  KONTORID " << *island.warehouse_id_raw << '\n';
+    if (records) {
+        for (const auto& b : island.waterways) {
+            std::cout << "    #" << b.id << "  " << b.x << "," << b.y << "  turn " << b.rotation
+                      << "  height " << b.height << "  counter " << b.counter << '\n';
+        }
+    }
+}
+
+int cmd_waterways(const fs::path& path, bool records) {
+    const auto print = [&](const Island& island) {
+        std::cout << "Island " << island.number << " (" << island.x << "," << island.y << ") " << climate_name(island.climate) << '\n';
+        print_waterways(island, records);
+    };
+    if (path.extension() == ".scp") print(load_island(path));
+    else if (path.extension() == ".sze") {
+        const auto scenario = load_scenario(path);
+        std::vector<int> max_warehouse(scenario.islands.size());
+        for (const auto& city : scenario.cities) {
+            if (city.island < 0 || static_cast<std::size_t>(city.island) >= max_warehouse.size()) continue;
+            auto& highest = max_warehouse[static_cast<std::size_t>(city.island)];
+            for (const auto& b : city.buildings) highest = std::max(highest, b.warehouse);
+        }
+        for (std::size_t index = 0; index < scenario.islands.size(); ++index) {
+            const auto& island = scenario.islands[index];
+            print(island);
+            if (island.warehouse_id_raw && max_warehouse[index] > 0) {
+                std::cout << "  highest city building KONTID " << max_warehouse[index] << '\n';
+            }
+        }
+    } else throw FormatError("waterways expects an .scp or .sze file");
+    return std::cout ? 0 : 1;
 }
 
 int cmd_ambient(const fs::path& path, bool routes) {
@@ -683,13 +842,25 @@ int cmd_deposits(const fs::path& path, std::string_view mode) {
 }
 
 #ifdef A1503_HAVE_ZLIB
+void overlay_pixel(RgbaImage& image, int x, int y, Rgba color) {
+    if (x >= 0 && y >= 0 && x < image.width && y < image.height) {
+        image.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width) + static_cast<std::size_t>(x)] = color;
+    }
+}
+
+void overlay_tile_marker(RgbaImage& image, int x, int y, int rotation, int size, Rgba color) {
+    for (int d = -size; d <= size; ++d) {
+        overlay_pixel(image, x + d, y - size, color);
+        overlay_pixel(image, x + d, y + size, color);
+        overlay_pixel(image, x - size, y + d, color);
+        overlay_pixel(image, x + size, y + d, color);
+    }
+    const BridgeSpan direction{0, 0, rotation};
+    for (int d = size; d <= size * 2; ++d) overlay_pixel(image, x + d * direction.dx(), y + d * direction.dy(), color);
+}
+
 void draw_mining_overlay(RgbaImage& image, Island& island, int tile) {
     prepare_ore_reserves(island);
-    const auto pixel = [&](int x, int y, Rgba color) {
-        if (x >= 0 && y >= 0 && x < image.width && y < image.height) {
-            image.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width) + static_cast<std::size_t>(x)] = color;
-        }
-    };
     constexpr Rgba marker{255, 202, 90, 255}, linked{128, 255, 139, 255}, occurrence{99, 220, 248, 255},
                    authored{255, 134, 180, 255};
     const int size = std::clamp(tile / 3, 1, 10);
@@ -697,22 +868,14 @@ void draw_mining_overlay(RgbaImage& image, Island& island, int tile) {
         const int x = static_cast<int>(entry.x * static_cast<float>(tile));
         const int y = static_cast<int>(entry.y * static_cast<float>(tile));
         for (int d = 0; d <= size; ++d) {
-            pixel(x - d, y - size + d, occurrence);
-            pixel(x + d, y - size + d, occurrence);
-            pixel(x - d, y + size - d, occurrence);
-            pixel(x + d, y + size - d, occurrence);
+            overlay_pixel(image, x - d, y - size + d, occurrence);
+            overlay_pixel(image, x + d, y - size + d, occurrence);
+            overlay_pixel(image, x - d, y + size - d, occurrence);
+            overlay_pixel(image, x + d, y + size - d, occurrence);
         }
     }
     const auto site_marker = [&](const MiningSite& site, Rgba color) {
-        const int x = site.x * tile + tile / 2, y = site.y * tile + tile / 2;
-        for (int d = -size; d <= size; ++d) {
-            pixel(x + d, y - size, color);
-            pixel(x + d, y + size, color);
-            pixel(x - size, y + d, color);
-            pixel(x + size, y + d, color);
-        }
-        const BridgeSpan direction{0, 0, site.rotation};
-        for (int d = size; d <= size * 2; ++d) pixel(x + d * direction.dx(), y + d * direction.dy(), color);
+        overlay_tile_marker(image, site.x * tile + tile / 2, site.y * tile + tile / 2, site.rotation, size, color);
     };
     for (const auto& site : island.mining_sites) {
         site_marker(site, ore_reserve_at(island, site.x, site.y) ? linked : marker);
@@ -721,7 +884,9 @@ void draw_mining_overlay(RgbaImage& image, Island& island, int tile) {
 }
 #endif
 
-int cmd_island(const fs::path& file, const char* out, int tile, [[maybe_unused]] bool mining) {
+enum class IslandOverlay { None, Mining, Water };
+
+int cmd_island(const fs::path& file, const char* out, int tile, [[maybe_unused]] IslandOverlay overlay) {
     auto island = load_island(file);
     std::map<std::uint16_t, int> textures;
     int sea = 0;
@@ -745,6 +910,7 @@ int cmd_island(const fs::path& file, const char* out, int tile, [[maybe_unused]]
                 "heights 0..%d, %zu objects, %zu buildings\n",
                 file.filename().string().c_str(), island.width, island.height, island.format.c_str(), climate_name(island.climate),
                 sea, textures.size(), invalid, max_height, island.objects.size(), island.buildings.size());
+    print_waterways(island, false);
     constexpr std::array<unsigned, 6> elevations{0, 16, 32, 48, 64, 80};
     std::map<unsigned, std::size_t> heights;
     for (const auto height : island.heights) ++heights[height];
@@ -815,12 +981,23 @@ int cmd_island(const fs::path& file, const char* out, int tile, [[maybe_unused]]
     }
     const auto felder = GfxFile::load(game / "Textures" / "Felder.tex");
     auto image = render_top_down(island, felder, tile);
-    if (mining) draw_mining_overlay(image, island, tile);
+    if (overlay == IslandOverlay::Mining) draw_mining_overlay(image, island, tile);
+    if (overlay == IslandOverlay::Water) {
+        const int radius = std::clamp(tile / 3, 1, 8);
+        for (const auto& b : island.waterways) {
+            const int cx = b.x * tile + tile / 2, cy = b.y * tile + tile / 2;
+            const auto kind = waterway_kind(b.id);
+            const Rgba colour = kind == WaterwayKind::River ? Rgba{211, 170, 255, 255} :
+                                kind == WaterwayKind::Surf ? Rgba{132, 224, 251, 255} : Rgba{185, 185, 185, 255};
+            overlay_tile_marker(image, cx, cy, b.rotation, radius, colour);
+        }
+        std::cout << "FLUESSE overlay: violet rivers, blue surf, grey unknown records\n";
+    }
     if (!write_png(out, image)) {
         std::cerr << "cannot write " << out << "\n";
         return 1;
     }
-    if (mining) {
+    if (overlay == IslandOverlay::Mining) {
         std::cout << "Mining overlay: gold sites, green linked reserves, cyan occurrences, pink scenario buildings\n";
     }
     std::cout << out << "\n";
@@ -942,9 +1119,9 @@ int cmd_scenario(const fs::path& file) {
     std::printf("%s: world %dx%d, %zu islands, %zu island links\n", file.filename().string().c_str(), scenario.width,
                 scenario.height, scenario.islands.size(), scenario.links.size());
     for (const auto& i : scenario.islands) {
-        std::printf("  island %2u at %4d,%-4d %3dx%-3d %-9s %6zu objects %5zu buildings %4zu mining sites %3zu occurrences %4zu wildlife %3zu whales\n",
+        std::printf("  island %2u at %4d,%-4d %3dx%-3d %-9s %6zu objects %5zu buildings %4zu mining sites %3zu occurrences %4zu wildlife %3zu whales %5zu FLUESSE\n",
                     i.number, i.x, i.y, i.width, i.height, climate_name(i.climate), i.objects.size(), i.buildings.size(),
-                    i.mining_sites.size(), i.mining_occurrences.size(), i.wildlife.size(), i.whales.size());
+                    i.mining_sites.size(), i.mining_occurrences.size(), i.wildlife.size(), i.whales.size(), i.waterways.size());
     }
     for (const auto& l : scenario.links) {
         std::printf("  link      at %4d,%-4d %3dx%-3d %s\n", l.x, l.y, l.width, l.height, l.path.c_str());
@@ -1119,6 +1296,9 @@ int main(int argc, char* argv[]) {
                 return cmd_save(argv[2], argv[3]);
             }
         }
+        if (command == "waterways" && (argc == 3 || (argc == 4 && std::string_view(argv[3]) == "--records"))) {
+            return cmd_waterways(argv[2], argc == 4);
+        }
         if (command == "ambient" && (argc == 3 || (argc == 4 && std::string_view(argv[3]) == "--routes"))) {
             return cmd_ambient(argv[2], argc == 4);
         }
@@ -1131,6 +1311,7 @@ int main(int argc, char* argv[]) {
         if (command == "graphics" && (argc == 3 || (argc == 4 && std::string_view(argv[3]) == "--modes"))) {
             return cmd_graphics(argv[2], argc == 4);
         }
+        if (command == "sprite-overlap" && argc >= 8) return cmd_sprite_overlap(argc, argv);
         if ((command == "sprite-channel" || command == "figure-channel") && argc >= 8) {
             return cmd_channel(argc, argv, command == "figure-channel");
         }
@@ -1160,10 +1341,13 @@ int main(int argc, char* argv[]) {
                               argc > 5 ? std::stoi(argv[5]) : 0);
         }
         if (command == "island" && argc >= 3 && argc <= 6) {
-            const bool mining = argc >= 4 && std::string_view(argv[argc - 1]) == "--mining";
-            const int args = argc - (mining ? 1 : 0);
-            if (mining && args < 4) return usage();
-            if (args <= 5) return cmd_island(argv[2], args > 3 ? argv[3] : nullptr, args > 4 ? std::stoi(argv[4]) : 32, mining);
+            const auto option = argc >= 4 ? std::string_view(argv[argc - 1]) : std::string_view{};
+            const auto overlay = option == "--mining" ? IslandOverlay::Mining :
+                                 option == "--water" ? IslandOverlay::Water : IslandOverlay::None;
+            const bool marked = overlay != IslandOverlay::None;
+            const int args = argc - (marked ? 1 : 0);
+            if (marked && args < 4) return usage();
+            if (args <= 5) return cmd_island(argv[2], args > 3 ? argv[3] : nullptr, args > 4 ? std::stoi(argv[4]) : 32, overlay);
         }
     } catch (const std::exception& error) {
         std::cerr << "error: " << error.what() << "\n";

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "a1503/assets/island_file.hpp"
 #include "a1503/assets/construction.hpp"
+#include "a1503/assets/text_file.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -66,6 +67,12 @@ void read_objects(const Chunk& chunk, int width, int height, std::vector<IslandO
 }
 
 }  // namespace
+
+WaterwayKind waterway_kind(std::uint16_t id) {
+    if (id >= 2701 && id <= 2707) return WaterwayKind::River;
+    if (id == 2708 || id == 2709) return WaterwayKind::Surf;
+    return WaterwayKind::Unknown;
+}
 
 const char* climate_name(int climate) {
     static constexpr const char* kNames[] = {"Polar", "Tundra", "Nord", "Praerie", "Dschungel", "Steppe"};
@@ -134,6 +141,27 @@ Island fill_island(Island island, const std::vector<Chunk>& parts) {
             island.fertility.assign(chunk.data.begin(), chunk.data.end());
         } else if (chunk.name == "GELAENDE") {
             read_objects(chunk, island.width, island.height, island.objects);
+        } else if (chunk.name == "FLUESSE") {
+            // Decorative records are optional. A damaged block cannot invalidate the terrain.
+            std::vector<IslandObject> block;
+            try {
+                read_objects(chunk, island.width, island.height, block);
+                island.waterways.insert(island.waterways.end(), block.begin(), block.end());
+            } catch (const FormatError&) {
+                ++island.invalid_waterway_blocks;
+            }
+        } else if (chunk.name == "ANBAU") {
+            std::string_view names(reinterpret_cast<const char*>(chunk.data.data()), chunk.data.size());
+            while (!names.empty()) {
+                const auto end = names.find('\0');
+                if (end == std::string_view::npos) break;
+                if (end) island.crop_records.push_back(cp1252_to_utf8(names.substr(0, end)));
+                names.remove_prefix(end + 1);
+            }
+        } else if (chunk.name == "DISCOVER" && chunk.data.size() == 4) {
+            island.discover_raw = read_u32(chunk.data, 0);
+        } else if (chunk.name == "KONTORID" && chunk.data.size() == 2) {
+            island.warehouse_id_raw = read_u16(chunk.data, 0);
         } else if (chunk.name == "PROD2") {
             read_objects(chunk, island.width, island.height, island.buildings);
         } else if (chunk.name == "BERGWERK2" || chunk.name == "OCCUR") {
