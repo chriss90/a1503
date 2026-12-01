@@ -438,14 +438,13 @@ BuildCheck check_build(const World& world, const ObjectLookup& lookup, const Anl
             }
         }
         bool far_ship = false;  // a ship would pay, but lies too far away
-        bool near_ship = false;
         if (check.city < 0 && world.units) {
             for (std::size_t u = 0; u < world.units->size(); ++u) {
                 const auto& unit = (*world.units)[u];
                 if (unit.kind != UnitKind::Ship || unit.player != number || (legacy && unit.cargo.empty())) continue;
                 const bool near = distance_to(world, unit, island, f) <= kFoundingDistance;
                 if (!near && !legacy) continue;
-                near_ship = near_ship || near;
+                if (near && check.nearby_ship < 0) check.nearby_ship = static_cast<int>(u);
                 const auto missing = missing_for(price, gold, cargo_stock(unit), wares);
                 if (missing.empty() && !near) {
                     far_ship = true;  // legacy: a fully loaded distant ship took priority over a shortfall
@@ -458,7 +457,7 @@ BuildCheck check_build(const World& world, const ObjectLookup& lookup, const Anl
                 if (first_missing.empty()) first_missing = missing;
             }
         }
-        if (check.city < 0 && check.ship < 0 && (legacy ? far_ship : !near_ship)) {
+        if (check.city < 0 && check.ship < 0 && (legacy ? far_ship : check.nearby_ship < 0)) {
             check.placement.refusal = Refusal::NoShip;
             check.placement.cleared.clear();
             return check;

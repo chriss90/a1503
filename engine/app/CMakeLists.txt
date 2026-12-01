@@ -12,6 +12,10 @@ add_executable(a1503 WIN32 MACOSX_BUNDLE
     src/ship_cargo.cpp
     src/settlement_panels.cpp
     src/hud.cpp
+    src/music.cpp
+    src/music_panel.cpp
+    src/speech.cpp
+    src/speech_panel.cpp
     src/object_layer.cpp)
 target_link_libraries(a1503 PRIVATE a1503_assets SDL3::SDL3)
 target_compile_definitions(a1503 PRIVATE A1503_VERSION="${PROJECT_VERSION}")

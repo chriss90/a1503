@@ -87,6 +87,7 @@ struct BuildCheck {
     int city = -1;         // the human player's city that owns the ground and pays for ordinary construction
     bool founds = false;   // a warehouse that founds a city
     int ship = -1;         // founding: the ship (index into World::units) that pays the materials
+    int nearby_ship = -1;  // first candidate in reach, for the shortfall preview
     std::string missing;   // missing materials, gold or inhabitants
     std::vector<TerritoryBlock> market_territory;  // area the new main market will support
     std::vector<IslandObject> bridge;  // all pieces of a bridge, in order from the selected bank

@@ -74,6 +74,29 @@ WaterwayKind waterway_kind(std::uint16_t id) {
     return WaterwayKind::Unknown;
 }
 
+std::span<const SpecialCrop> special_crops() {
+    // The local help gives the growing regions. The order follows WARE_ANBAU.
+    constexpr unsigned north = 1u << 2, prairie = 1u << 3, jungle = 1u << 4, steppe = 1u << 5;
+    static constexpr SpecialCrop crops[]{
+        {1, "TABAKBAUM", "Tobacco", prairie},
+        {2, "GEWUERZBAUM", "Spices", steppe},
+        {4, "ZUCKERROHR", "Sugarcane", jungle},
+        {5, "BAUMWOLLE", "Cotton", prairie | jungle},
+        {6, "WEINTRAUBEN", "Wine", north | prairie | steppe},
+        {8, "HOPFENBAUM", "Hops", north},
+        {9, "SEIDENRAUPE", "Silk", jungle},
+        {10, "FARBBAUM", "Indigo", jungle},
+        {11, "KRÄUTER", "Medicinal herbs", north},
+    };
+    return crops;
+}
+
+int crop_suitability(const Island& island, const SpecialCrop& crop) {
+    if (!island.has_crop_records || island.climate < 0 || island.climate >= 6) return 0;
+    if (!(crop.climates & (1u << island.climate))) return 0;
+    return std::ranges::find(island.crop_records, crop.record) != island.crop_records.end() ? 100 : 50;
+}
+
 const char* climate_name(int climate) {
     static constexpr const char* kNames[] = {"Polar", "Tundra", "Nord", "Praerie", "Dschungel", "Steppe"};
     return climate >= 0 && climate < 6 ? kNames[climate] : "?";
@@ -151,6 +174,8 @@ Island fill_island(Island island, const std::vector<Chunk>& parts) {
                 ++island.invalid_waterway_blocks;
             }
         } else if (chunk.name == "ANBAU") {
+            island.has_crop_records = true;
+            island.crop_records.clear();
             std::string_view names(reinterpret_cast<const char*>(chunk.data.data()), chunk.data.size());
             while (!names.empty()) {
                 const auto end = names.find('\0');

@@ -434,8 +434,33 @@ void test_island() {
     CHECK(annotated.waterways.at(1).rotation == 2 && waterway_kind(annotated.waterways.at(1).id) == WaterwayKind::River);
     CHECK(waterway_kind(surf.id) == WaterwayKind::Surf && waterway_kind(2709) == WaterwayKind::Surf &&
           waterway_kind(10) == WaterwayKind::Unknown);
-    CHECK(annotated.crop_records == std::vector<std::string>{"KRÄUTER"});
+    CHECK(annotated.has_crop_records && annotated.crop_records == std::vector<std::string>{"KRÄUTER"});
+    CHECK(!island.has_crop_records);
+    const auto crops = special_crops();
+    const auto herbs = std::ranges::find(crops, "KRÄUTER", &SpecialCrop::record);
+    CHECK(herbs != crops.end() && herbs->icon == 11);
+    if (herbs != crops.end()) {
+        auto north = annotated;
+        north.climate = 2;
+        CHECK(crop_suitability(north, *herbs) == 100);
+        north.crop_records.clear();  // explicitly empty ANBAU
+        CHECK(crop_suitability(north, *herbs) == 50);
+        CHECK(crop_suitability(island, *herbs) == 0);  // no ANBAU
+        CHECK(crop_suitability(annotated, *herbs) == 0);  // missing INFO
+        north.climate = 4;
+        CHECK(crop_suitability(north, *herbs) == 0);
+    }
+    constexpr std::array expected_counts{0, 0, 3, 3, 4, 2};
+    for (int climate = 0; climate < static_cast<int>(expected_counts.size()); ++climate) {
+        Island sample;
+        sample.climate = climate;
+        sample.has_crop_records = true;
+        const auto count = std::ranges::count_if(crops, [&](const auto& crop) { return crop_suitability(sample, crop) == 50; });
+        CHECK(count == expected_counts[static_cast<std::size_t>(climate)]);
+    }
     CHECK(annotated.discover_raw == 0x04030201 && annotated.warehouse_id_raw == 0x1234);
+    CHECK(annotated.discovered_by(0) && annotated.discovered_by(9) && !annotated.discovered_by(1));
+    CHECK(!annotated.discovered_by(-1) && !annotated.discovered_by(16) && !island.discovered_by(0));
 
     // INSEL4 keeps its chunks beside it.
     Buf head4;
@@ -603,6 +628,16 @@ void test_camera() {
         // Zoom limits.
         cam.zoom_at(1e6f, 0, 0);
         CHECK(cam.zoom == Camera::kMaxZoom);
+        cam.zoom_at(1e6f, 200, 600, Camera::kGameZoom);
+        CHECK(cam.zoom == Camera::kGameZoom.max);
+        const Point at_limit = cam.to_world(200, 600);
+        cam.zoom_at(1e-6f, 200, 600, Camera::kGameZoom);
+        CHECK(cam.zoom == Camera::kGameZoom.min);
+        const Point zoomed_out = cam.to_world(200, 600);
+        CHECK(near(at_limit.x, zoomed_out.x) && near(at_limit.y, zoomed_out.y));
+        const Point center = cam.center;
+        cam.zoom_at(0.8f, 0, 0, Camera::kGameZoom);
+        CHECK(cam.zoom == Camera::kGameZoom.min && cam.center.x == center.x && cam.center.y == center.y);
         // A raised point appears higher only in the isometric view.
         const Point ground = cam.to_screen(5, 5);
         const Point raised = cam.to_screen(5, 5, 2);
@@ -2300,7 +2335,9 @@ void test_founding() {
     units[1].x = 154.5f;
     units[1].y = 239.5f;
     units[1].cargo[2].tons = 0;
-    CHECK(check_build(with_ships, lookup, kontor, 0, 52, 28, 0).placement.refusal == Refusal::TooExpensive);
+    const auto shortfall = check_build(with_ships, lookup, kontor, 0, 52, 28, 0);
+    CHECK(shortfall.placement.refusal == Refusal::TooExpensive && shortfall.founds &&
+          shortfall.ship == -1 && shortfall.nearby_ship == 1);
     units[1].cargo[2].tons = 2;
     const auto ship_check = check_build(with_ships, lookup, kontor, 0, 52, 28, 0);
     CHECK(ship_check.ok() && ship_check.founds && ship_check.city == -1 && ship_check.ship == 1);

@@ -19,8 +19,8 @@
 //       OCCUR       ENTRY2 mini-chunks: type 390 for mining, type 389 for whales
 //       FRUCHTBAR   width * height bytes, 0..10 for the base fertility of each field
 //       FLUESSE     the same blocks as GELAENDE, for decorative river and surf sprites
-//       ANBAU       NUL-terminated crop identifiers
-//       DISCOVER    optional raw u32
+//       ANBAU       NUL-terminated crop identifiers with full suitability in their climates
+//       DISCOVER    optional raw u32, the low 16 bits are discovery flags by player number
 //       KONTORID    optional raw u16
 //   After the chunks some files carry bytes that are no chunk; they are ignored.
 //
@@ -36,7 +36,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace a1503::assets {
@@ -165,6 +167,7 @@ struct Island {
     std::vector<IslandObject> waterways;  // FLUESSE, visual objects without collision
     std::size_t invalid_waterway_blocks = 0;
     std::vector<std::string> crop_records; // ANBAU, decoded from CP1252
+    bool has_crop_records = false;
     std::optional<std::uint32_t> discover_raw;
     std::optional<std::uint16_t> warehouse_id_raw;
     std::vector<IslandObject> buildings; // PROD2 (roads, houses, ...), in file order
@@ -184,6 +187,9 @@ struct Island {
 
     std::uint16_t gfx_at(int fx, int fy) const { return gfx[static_cast<std::size_t>(fy * width + fx)]; }
     std::uint8_t height_at(int fx, int fy) const { return heights[static_cast<std::size_t>(fy * width + fx)]; }
+    bool discovered_by(int player) const {
+        return discover_raw && player >= 0 && player < 16 && (*discover_raw & (1u << player));
+    }
     int fertility_at(int fx, int fy) const {
         if (fx < 0 || fy < 0 || fx >= width || fy >= height) return 100;
         const auto index = static_cast<std::size_t>(fy * width + fx);
@@ -193,6 +199,17 @@ struct Island {
 
 // "Polar", "Tundra", "Nord", "Praerie", "Dschungel", "Steppe" (the folders of Scenes/Islands), or "?".
 const char* climate_name(int climate);
+
+struct SpecialCrop {
+    std::size_t icon;                // STATUSBAR_ROSHTOFFE and WARE_ANBAU index
+    std::string_view record;
+    std::string_view label;
+    unsigned climates;              // bit by INFO climate
+};
+std::span<const SpecialCrop> special_crops();
+// Maximum yield on this island. 0 also covers an unknown climate or missing ANBAU data.
+int crop_suitability(const Island& island, const SpecialCrop& crop);
+
 enum class WaterwayKind { River, Surf, Unknown };
 WaterwayKind waterway_kind(std::uint16_t id);
 

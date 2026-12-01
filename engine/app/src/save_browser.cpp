@@ -129,6 +129,7 @@ void MapView::refresh_saves() {
     auto& browser = *save_browser_;
     const auto folder = default_save_path().parent_path();
     browser.entries.clear();
+    browser.pending_delete.reset();
     browser.first = 0;
     browser.selected = -1;
     browser.message.clear();
@@ -171,6 +172,9 @@ void MapView::refresh_saves() {
 }
 
 void MapView::close_save_browser() {
+    audio_page_ = AudioPage::None;
+    settings_page_ = false;
+    audio_slider_drag_ = false;
     if (save_browser_ && save_browser_->name) SDL_StopTextInput(window_);
     save_browser_.reset();
 }
@@ -210,21 +214,91 @@ MapView::SaveLayout MapView::save_layout() const {
     const auto& p = layout_.panel;
     const float s = layout_.scale;
     const float top = side_content_top();
-    const float list_y = top + 32*s;
-    const float row = 27*s;
+    const float list_y = top + 31*s;
+    const float row = 27.5f*s;
     const float list_h = row*6;
-    const float detail = list_y + list_h + 63*s;
+    const float detail = list_y + list_h + 52*s;
     std::array<SDL_FRect, 5> tabs;
     for (std::size_t i = 0; i < tabs.size(); ++i) {
-        tabs[i] = {p.x - 18*s, list_y + (46*static_cast<float>(i) - 20)*s, 42*s, 46*s};
+        tabs[i] = {p.x - 18*s, list_y + (46*static_cast<float>(i) - 21)*s, 42*s, 46*s};
     }
-    return {tabs, {p.x + 22*s, detail + 53*s, 75*s, 70*s},
+    return {tabs, {p.x + 144*s, detail + 57*s, 95*s, 88*s},
+            {p.x + 30*s, detail + 61*s, 65*s, 77*s},
             {p.x + 89*s, list_y - 22*s, 87*s, 20*s},
-            {p.x + 89*s, list_y + list_h + 7*s, 87*s, 20*s},
-            {p.x + 143*s, detail + 53*s, 75*s, 70*s},
+            {p.x + 90*s, list_y + list_h + 7*s, 84*s, 25*s},
+            {p.x + 144*s, detail + 57*s, 94*s, 82*s},
             {p.x + 29*s, list_y, 202*s, list_h},
             {p.x + 2*s, detail, 241*s, 48*s},
             row, 6};
+}
+
+bool MapView::over_option_tabs(SDL_FPoint point) const {
+    if (!hud_active() || build_ || side_tab_ != SideTab::Options) return false;
+    return std::ranges::any_of(save_layout().tabs, [&](const SDL_FRect& tab) { return SDL_PointInRectFloat(&point, &tab); });
+}
+
+void MapView::draw_option_tabs() {
+    const auto tabs = save_layout().tabs;
+    const SDL_FPoint point{mouse_x_, mouse_y_};
+    const std::array labels{"Options menu", "Load", "Save", "Music", "Speech"};
+    const bool scenario = source_ == MapSource::Scenarios;
+    const std::array active{!save_browser_ && audio_page_ == AudioPage::None,
+                            save_browser_ && audio_page_ == AudioPage::None && !save_browser_->save_mode,
+                            save_browser_ && audio_page_ == AudioPage::None && save_browser_->save_mode,
+                            audio_page_ == AudioPage::Music, audio_page_ == AudioPage::Speech};
+    for (std::size_t i = 0; i < tabs.size(); ++i) {
+        const bool hovered = SDL_PointInRectFloat(&point, &tabs[i]);
+        const bool enabled = i == 0 || scenario;
+        const auto key = "OPTION_TABS#" + std::to_string(i*2 + (active[i] || (enabled && hovered)));
+        if (!hud_.draw_icon(key, tabs[i])) draw_panel_button(tabs[i], labels[i], enabled, active[i]);
+        if (hovered) {
+            const auto label = labels[i];
+            const float s = layout_.scale;
+            draw_text(renderer_, std::max(0.0f, tabs[i].x - text_width(label, s) - 4*s),
+                      tabs[i].y + 16*s, s, kWhite, label);
+        }
+    }
+}
+
+bool MapView::handle_option_tabs(const SDL_Event& event) {
+    if (event.type != SDL_EVENT_MOUSE_BUTTON_DOWN) return false;
+    const SDL_FPoint point{event.button.x, event.button.y};
+    if (!over_option_tabs(point)) return false;
+    mouse_x_ = point.x;
+    mouse_y_ = point.y;
+    if (event.button.button != SDL_BUTTON_LEFT) return true;
+    const auto tabs = save_layout().tabs;
+    const auto tab = std::ranges::find_if(tabs, [&](const SDL_FRect& r) { return SDL_PointInRectFloat(&point, &r); });
+    const auto index = tab - tabs.begin();
+    if (index == 0) {
+        close_save_browser();
+    } else if (source_ == MapSource::Scenarios) {
+        audio_slider_drag_ = false;
+        settings_page_ = false;
+        if (index <= 2) {
+            audio_page_ = AudioPage::None;
+            if (!save_browser_) {
+                save_browser_.emplace();
+                refresh_saves();
+            } else if (save_browser_->save_mode != (index == 2)) {
+                if (save_browser_->name) SDL_StopTextInput(window_);
+                save_browser_->name.reset();
+                save_browser_->pending_delete.reset();
+                save_browser_->message.clear();
+            }
+            save_browser_->save_mode = index == 2;
+        } else {
+            if (save_browser_) {
+                if (save_browser_->name) SDL_StopTextInput(window_);
+                save_browser_->name.reset();
+                save_browser_->pending_delete.reset();
+                save_browser_->message.clear();
+            }
+            if (index == 3) open_music();
+            else audio_page_ = AudioPage::Speech;
+        }
+    }
+    return true;
 }
 
 void MapView::draw_save_browser() {
@@ -241,25 +315,12 @@ void MapView::draw_save_browser() {
         const bool hover = enabled && SDL_PointInRectFloat(&mouse, &r);
         if (hover) hint = label;
         const SDL_FRect badge{r.x, r.y, r.w, r.h};
-        if (!hud_.draw_icon(hover ? icon + "#hover" : icon, badge)) {
-            draw_panel_button(r, label, enabled);
-            return;
-        }
-        if (!enabled) {
-            SDL_SetRenderDrawColor(renderer_, 70, 67, 55, 110);
-            SDL_RenderFillRect(renderer_, &badge);
-        }
+        const auto key = hover ? icon + "#hover" : icon;
+        auto* texture = hud_.texture(key);
+        if (texture && !enabled) SDL_SetTextureAlphaMod(texture, 125);
+        if (!hud_.draw_icon(key, badge)) draw_panel_button(r, label, enabled);
+        if (texture && !enabled) SDL_SetTextureAlphaMod(texture, 255);
     };
-    constexpr std::array labels{"Help", "Load", "Save", "Music unavailable", "Speech unavailable"};
-    const std::array active{hud_help_, !browser.save_mode, browser.save_mode, false, false};
-    for (std::size_t i = 0; i < g.tabs.size(); ++i) {
-        const auto r = g.tabs[i];
-        const bool enabled = i < 3;
-        const bool hover = SDL_PointInRectFloat(&mouse, &r);
-        if (hover) hint = labels[i];
-        const auto key = "OPTION_TABS#" + std::to_string(i*2 + (active[i] || (enabled && hover) ? 1 : 0));
-        if (!hud_.draw_icon(key, r)) draw_panel_button(r, labels[i], enabled, active[i]);
-    }
     const auto scroller = [&](SDL_FRect r, const char* label, int base, bool enabled) {
         const bool hover = enabled && SDL_PointInRectFloat(&mouse, &r);
         if (!hud_.draw_icon("OPTION_SCROLLER#" + std::to_string(base + (hover ? 1 : 0)), r)) {
@@ -286,16 +347,20 @@ void MapView::draw_save_browser() {
         draw_text(renderer_, row.x + 5*s, row.y + 7*s, size, entry.loadable ? kWhite : kRed, label);
     }
     const auto* entry = browser.selected >= 0 ? &browser.entries[static_cast<std::size_t>(browser.selected)] : nullptr;
-    const auto title = browser.name ? (browser.name->empty() ? std::string("Type a save name") : *browser.name + "_")
-                                    : (entry ? path_text(entry->file.stem()) : "No saved games");
-    draw_side_heading(g.selected_heading, title, browser.name ? kGold : kWhite,
-                      browser.name ? "OPTION_EINGABEPLANKE" : "PLANKEGROSS");
-    icon_button(g.create, "OPTION_SPEICHERN", browser.name ? "Save" : "New save", true);
-    icon_button(g.load, "OPTION_LADEN", "Load", !browser.name && entry && entry->loadable);
-    const std::string message = !hint.empty() ? hint :
-        browser.message.empty() && entry && !browser.name ? entry->detail : browser.message;
+    if (browser.save_mode) {
+        const auto title = browser.name ? *browser.name + "_" : entry ? path_text(entry->file.stem()) : std::string{};
+        draw_side_heading(g.selected_heading, title, browser.name ? kGold : kWhite,
+                          browser.name ? "OPTION_EINGABEPLANKE" : "PLANKEGROSS");
+        icon_button(g.erase, "OPTION_LOESCHEN", "Delete save", entry && !browser.name);
+        icon_button(g.create, "OPTION_SPEICHERN", "Save (Enter)", browser.name && !browser.name->empty());
+    } else {
+        icon_button(g.load, "OPTION_LADEN", "Load", entry && entry->loadable);
+    }
+    const std::string message = !browser.message.empty() ? browser.message :
+        !hint.empty() ? hint : entry && !browser.name ? entry->detail : std::string{};
     if (!message.empty()) {
-        draw_text(renderer_, g.list.x, g.create.y + g.create.h + 8*s, s, browser.message.empty() ? kWhite : kGold,
+        const auto r = browser.save_mode ? g.create : g.load;
+        draw_text(renderer_, g.list.x, r.y + r.h + 8*s, s, browser.message.empty() ? kWhite : kGold,
                   fit_text(message, g.list.w, s));
     }
 }
@@ -307,8 +372,15 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
     const int max_first = std::max(0, count - g.rows);
     browser.first = std::clamp(browser.first, 0, max_first);
     const auto scroll = [&](int delta) { browser.first = std::clamp(browser.first + delta, 0, max_first); };
+    const auto cancel_delete = [&] {
+        if (!browser.pending_delete) return;
+        browser.pending_delete.reset();
+        browser.message.clear();
+    };
     const auto cancel = [&] {
-        if (browser.name) {
+        if (browser.pending_delete) {
+            cancel_delete();
+        } else if (browser.name) {
             SDL_StopTextInput(window_);
             browser.name.reset();
             browser.message.clear();
@@ -316,12 +388,18 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
             close_save_browser();
         }
     };
+    const auto start_naming = [&] {
+        cancel_delete();
+        browser.save_mode = true;
+        browser.message.clear();
+        if (SDL_StartTextInput(window_)) browser.name.emplace();
+    };
     const auto load = [&] {
         if (browser.selected < 0) return;
         const auto& entry = browser.entries[static_cast<std::size_t>(browser.selected)];
         if (!entry.loadable) return;
         const auto file = entry.file;  // loading can close the browser
-        if (load_game(file)) settings_.play = true;
+        if (load_game(file)) set_playing(true);
         else if (save_browser_) save_browser_->message = "Could not load this save";
     };
     if (event.type == SDL_EVENT_TEXT_INPUT && browser.name) {
@@ -346,6 +424,7 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
         if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
             if (!event.key.repeat) {
                 if (browser.name) store_named_save();
+                else if (browser.save_mode) start_naming();
                 else load();
             }
             return true;
@@ -356,6 +435,7 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
         }
         if (key == SDLK_UP || key == SDLK_DOWN || key == SDLK_PAGEUP || key == SDLK_PAGEDOWN) {
             if (count != 0) {
+                cancel_delete();
                 const int change = key == SDLK_UP ? -1 : key == SDLK_DOWN ? 1 :
                     key == SDLK_PAGEUP ? -g.rows : g.rows;
                 browser.selected = std::clamp(browser.selected + change, 0, count - 1);
@@ -367,7 +447,7 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
     }
     if (event.type == SDL_EVENT_MOUSE_WHEEL) {
         const SDL_FPoint p{event.wheel.mouse_x, event.wheel.mouse_y};
-        if (SDL_PointInRectFloat(&p, &layout_.panel)) {
+        if (SDL_PointInRectFloat(&p, &layout_.panel) || over_option_tabs(p)) {
             if (!browser.name) scroll(-event.wheel.integer_y);
             return true;
         }
@@ -376,24 +456,30 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
     mouse_x_ = event.button.x;
     mouse_y_ = event.button.y;
     const SDL_FPoint p{mouse_x_, mouse_y_};
-    const auto tab = std::ranges::find_if(g.tabs, [&](const SDL_FRect& r) { return SDL_PointInRectFloat(&p, &r); });
-    if (tab == g.tabs.end() &&
-        (p.y < side_content_top() || !SDL_PointInRectFloat(&p, &layout_.panel))) return browser.name.has_value();
+    if (p.y < side_content_top() || !SDL_PointInRectFloat(&p, &layout_.panel)) return browser.name.has_value();
     if (event.button.button != SDL_BUTTON_LEFT) return true;
-    if (tab != g.tabs.end()) {
-        const auto index = tab - g.tabs.begin();
-        if (index == 0) hud_help_ = !hud_help_;
-        if (index == 1) {
-            if (browser.name) cancel();
-            browser.save_mode = false;
+    if (browser.save_mode && SDL_PointInRectFloat(&p, &g.erase) && browser.selected >= 0 && !browser.name) {
+        const auto& entry = browser.entries[static_cast<std::size_t>(browser.selected)];
+        if (browser.pending_delete == entry.file) {
+            if (event.button.clicks > 1) return true;  // Require a separate confirmation click.
+            std::error_code error;
+            const auto stamp = fs::last_write_time(entry.file, error);
+            const bool removed = !error && stamp == entry.modified && fs::remove(entry.file, error);
+            refresh_saves();
+            browser.message = removed ? "Save deleted" : "Save changed or could not be deleted";
+        } else {
+            browser.pending_delete = entry.file;
+            browser.message = "Click Delete again to confirm";
         }
-        if (index == 2) browser.save_mode = true;
-    } else if (SDL_PointInRectFloat(&p, &g.create)) {
-        browser.save_mode = true;
-        if (browser.name) store_named_save();
-        else if (SDL_StartTextInput(window_)) browser.name.emplace();
+        return true;
+    }
+    cancel_delete();
+    if (browser.save_mode && browser.name && SDL_PointInRectFloat(&p, &g.create)) {
+        store_named_save();
+    } else if (browser.save_mode && !browser.name && SDL_PointInRectFloat(&p, &g.selected_heading)) {
+        start_naming();
     } else if (!browser.name) {
-        if (SDL_PointInRectFloat(&p, &g.load)) load();
+        if (!browser.save_mode && SDL_PointInRectFloat(&p, &g.load)) load();
         else if (SDL_PointInRectFloat(&p, &g.prev)) scroll(-g.rows);
         else if (SDL_PointInRectFloat(&p, &g.next)) scroll(g.rows);
         else if (SDL_PointInRectFloat(&p, &g.list)) {

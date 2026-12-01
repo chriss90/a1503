@@ -431,6 +431,8 @@ int run(const Options& options) {
             }
             if (!running) break;
 
+            maps.update_audio(options.benchmark == 0 && !options.screenshot &&
+                              (screen == Screen::Scenario || screen == Screen::Game));
             switch (screen) {
             case Screen::Menu: menu.draw(); break;
             case Screen::Viewer: viewer.draw(); break;

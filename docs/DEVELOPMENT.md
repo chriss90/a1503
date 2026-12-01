@@ -4,6 +4,39 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 
 ## Changelog
 
+- [x] Pięć stron Opcji korzysta ze wspólnej listwy kart wysuniętej nad mapę. Ekran główny ma
+  piktogramy, a Wczytaj i Zapisz mają własne przyciski, listę z przewijaniem i pole nazwy
+  w trybie zapisu. Usunięcie zaznaczonego zapisu wymaga osobnego potwierdzenia.
+- [x] Muzyka pokazuje sześć pozycji playlisty, znaczniki włączonych utworów, suwak i odsłuch.
+  Mowa pokazuje jedenaście kategorii z dokumentacji i ma niezależny suwak. Czynne są kategorie
+  powiązane z wdrożonymi komunikatami. Grafiki i nagrania są odczytywane z instalacji.
+- [x] Porównano render pięciu stron Opcji z załączonymi przykładami przy 1920×980 i sprawdzono
+  sterowanie przy 640×480, w tym zapis, wczytanie, usunięcie zapisu testowego, przewijanie playlisty,
+  wyłączenie wszystkich utworów i oddzielną głośność muzyki oraz mowy.
+- [x] Dolny pasek pokazuje specjalne uprawy dla wszystkich sześciu klimatów. Zielony wskaźnik
+  pokazuje 50% albo 100%, a podpowiedź używa nazwy z `WARE_ANBAU`. Sprawdzono półpełny wskaźnik
+  przypraw i pełny wskaźnik wina na tej samej wyspie stepowej w scenariuszu `single34.sze`.
+- [x] `a1503-tool waterways --records` pokazuje przydatność upraw i graczy, którzy odkryli wyspę.
+  Potwierdzono przypisanie dolnych 16 bitów `DISCOVER` do numerów graczy.
+- [x] Karta mowy działa z próbkami z lokalnej instalacji. Potwierdzono przypisania pożaru, zarazy,
+  wyczerpania rudy i ukończenia badań. Alarmy i badania można wyciszać oddzielnie od muzyki.
+- [x] Sprawdzono grę na scenariuszu z działającą szkołą. Ukończenie badań uruchamia komunikat,
+  a wyciszenie kategorii przerywa bieżący komunikat i usuwa czekające z tej kategorii.
+- [x] Odtwarzanie WAV z lokalnych katalogów `Music/discover` i `Music/normal`. Po utworach startowych
+  zwykła playlista zapętla się. Muzyka wstrzymuje się po wyjściu z rozgrywki.
+- [x] Panel muzyki w Opcjach i pod kartą nuty w zapisach. Lista utworów, poprzedni i następny utwór,
+  pauza i głośność. Powrót z panelu muzyki zachowuje otwartą listę zapisów.
+- [x] Test odtwarzania na plikach z instalacji i na krótkich próbkach testowych, w tym przewijania
+  listy, przejścia między grupami, pomijania uszkodzonego pliku i startu przy braku muzyki.
+- [x] Dolny pasek pokazuje koszt całego podglądu drogi, mostu lub sadzenia. Przy zakładaniu miasta
+  porównuje dostępne materiały z ładunkiem statku, który może opłacić budowę.
+- [x] W oknie zapisów Enter wykonuje akcję wybranej karty. Karta zapisu otwiera pole nazwy,
+  a karta wczytywania otwiera wybrany zapis. Komunikat błędu pozostaje czytelny pod przyciskami.
+- [x] Wskaźniki upraw reagują na rzeczywisty ląd pod kursorem. Prostokąt danych wyspy może zawierać otwarte morze.
+- [x] Zoom mapy w rozgrywce od 6 do 40 (pole izometryczne ma od 12 do 80 pikseli szerokości).
+  Granica oddalenia odpowiada progowi renderowania teksturowanego morza.
+  Te same granice obowiązują dla kółka, klawiatury, lupy w panelu i ustawienia startowego.
+  Gdy cały świat nie mieści się przy tym oddaleniu, Home ustawia najdalszy widok wokół obecnego środka.
 - [x] Pełne grafiki z lokalnej instalacji w panelach budowy i zapisów, w tym kamienne karty, drewniane nagłówki
   oraz wykończenie dołu panelu z łańcuchem.
 - [x] Pergamin minimapy, osobny lewy narożnik, obrys kamery i sześć przycisków. Część minimapy nad światem
@@ -295,9 +328,10 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 6. Ustalić, kiedy gra stosuje poszczególne wartości `PreisLevel`, na podstawie porównania cen sprzedaży.
 7. Górnictwo: potwierdzić znaczenie flag, typy i przypisania złóż oraz sposób ich odkrywania
    na zapisach porównawczych.
-8. HUD: ustalić wartości 50% i 100% dla upraw w pozostałych klimatach, licznik ludności miast innych graczy
-   i dokładny zasięg rozpoznawania wyspy przez statek. Karty pomocy, wczytania i zapisu działają.
-   Karty muzyki i mowy są widoczne i nieaktywne do czasu obsługi dźwięku.
+8. HUD: ustalić licznik ludności miast innych graczy i dokładny zasięg rozpoznawania wyspy przez statek.
+   Po potwierdzeniu zasięgu użyć flag `DISCOVER` przy ujawnianiu informacji o wyspie. Zastosowanie
+   progów przydatności upraw do symulacji wymaga zachowania reguł starszych zapisów. Przy wdrażaniu
+   kolejnych zdarzeń rozszerzać zestaw potwierdzonych komunikatów mowy.
 
 ## Uruchamianie
 
@@ -476,7 +510,7 @@ grafik, które pasują do ekranu 1024×768.
 - **Dolny pasek** ma 35 jednostek wysokości. `statusbaraddon.tex` dostarcza grafiki skarbca, materiałów,
   ludności, pomocy, upraw oraz alertów. Po wybraniu budynku pasek pokazuje koszt na niebiesko,
   a brakujące zasoby migają na czerwono. Własne miasto pod kursorem ma pierwszeństwo przed zaznaczonym.
-  Ikony upraw znad północnej wyspy pozostają widoczne po przejściu kursorem na pasek. Wyspę można
+  Ikony upraw znad oglądanej wyspy pozostają widoczne po przejściu kursorem na pasek. Wyspę można
   rozpoznać również z wybranego własnego statku w przyjętym zasięgu 12 pól. Pomoc pod `?` udostępnia
   zegar i sterowanie tempem w szerokich oknach. Tempo jest również w opcjach i pod klawiszami 1–4.
 - **Rama** używa `SIDE_BAR_TILEABLE`, `BOTTOM_BAR_TILEABLE` oraz `FUELLER03` z łańcuchem
@@ -488,6 +522,30 @@ grafik, które pasują do ekranu 1024×768.
   pergaminu, ląd ma kolory terenu i właścicieli terytoriów. Lewa część wychodzi poza panel i przyjmuje
   kliknięcie oraz przeciąganie. Biały obrys wskazuje bieżący widok. Przyciski ramy obsługują przybliżanie
   minimapy, przybliżanie świata i obrót świata.
+
+### Dźwięk i komunikaty
+
+Pomoc z instalacji, w pliku `help/Sprachmeldungen.htm`, opisuje możliwość wyciszania kategorii
+komunikatów. Kolejność komunikatów zawiera sekcja `TOOLTIP:STATUSBAR` w `Texte.dat`. Dla podanych
+pozycji tabela zdarzeń w bazowym i rozszerzonym module interfejsu wskazuje te same numery początkowe
+i liczby wariantów. Wszystkie pliki z tabeli występują w sprawdzonej wersji językowej.
+
+| Zdarzenie | Indeks tekstu od zera | Numery WAV |
+|---|---:|---:|
+| Wyczerpanie rudy | 25 | 1145–1151 |
+| Zaraza | 27 | 1164–1171 |
+| Pożar | 28 | 1172–1177 |
+| Ukończenie badań | 247 | 1940–1946 |
+
+a1503 wybiera bank `Languages/<język>/Speech` na podstawie sekcji `SPEECHGROUP`. Przy braku
+dopasowania używa głównego `Speech` albo jedynego zainstalowanego banku językowego. Muzyka i mowa
+korzystają z dwóch strumieni SDL z osobnymi suwakami głośności. Pomoc `Musik.htm` potwierdza,
+że zaznaczenie utworu dodaje go do playlisty, a `Sprachmeldungen.htm` opisuje wyciszanie całych
+kategorii. Kolejność jedenastu wierszy pochodzi z `SPEECHGROUP`. Pożar i zaraza są przypięte do
+`Catastrophe`, wyczerpanie rudy w a1503 do `Needs`, a ukończenie badań do `Reward buildings`.
+Pozostałe kategorie czekają na obsługę zdarzeń i identyfikację próbek. Pomoc
+`Spielstand_laden.htm` i `Spielstand_speichern.htm` określa role listy, pola nazwy i ikon.
+Muzyka pokazuje zapętlany katalog `Music/normal`. Utwory z `Music/discover` pełnią rolę wstępu.
 
 ### Ceny i mieszkańcy (`Data/BGruppen.dat`)
 
@@ -557,11 +615,18 @@ chunki leżą wtedy obok, a nie w środku. Rozmiary wysp: 64, 80, 128 i 256 pól
 | `OCCUR` | rekordy `ENTRY2`, typ 390: `u16` znaczniki nagłówka, `u16` typ, `float x, y, z`, dwa surowe `u32` | znaczenie ostatnich dwóch liczb pozostaje do ustalenia |
 | `FRUCHTBAR` | `szerokość × wysokość` bajtów od 0 do 10, wierszami | a1503 używa ich jako bazowej żyzności 0–100% w krokach 10 p.p. |
 | `FLUESSE` | blok pozycji i obrotów w tym samym formacie co `GELAENDE` | ID 2701–2707 to elementy rzek, 2708 to przybój |
-| `ANBAU` | lista identyfikatorów upraw w CP1252 rozdzielonych zerami | do diagnostyki |
-| `DISCOVER` | surowe `u32` | znaczenie poszczególnych bitów pozostaje otwarte |
+| `ANBAU` | lista identyfikatorów upraw w CP1252 rozdzielonych zerami | pełna przydatność na wyspie, jeśli pozwala klimat |
+| `DISCOVER` | `u32`, dolne 16 bitów to flagi odkrycia według numeru gracza | górne 16 bitów zachowujemy w surowej wartości |
 | `KONTORID` | surowe `u16` | w porównaniu ze scenariuszami może oznaczać kolejny numer magazynu |
 
 Bloki mają 32×32 pola (16 na brzegu wysp 80×80) i razem pokrywają całą wyspę.
+
+**Uprawy specjalne.** W pomocy z instalacji strony pól opisują dopuszczalne klimaty, a
+`Fruchtbarkeit.htm` opisuje odczyt 50% i 100% na dolnym pasku. Obliczenie w module świata odczytuje
+maskę klimatu rośliny i dzieli żyzność przez dwa, gdy dana uprawa nie występuje w `ANBAU`. Pasek pokazuje
+więc 100% dla uprawy z wpisem i 50% dla pozostałej uprawy zgodnej z klimatem. Regiony polarne i tundra
+nie pokazują upraw specjalnych. Powszechne uprawy takie jak zboże, len i ziemniaki pozostają poza tym
+wskaźnikiem. Diagnostyka z `--records` rozróżnia surowy zapis i wynik dla danego klimatu.
 
 W 1112 blokach `FRUCHTBAR` z plików wysp i scenariuszy rozmiar zgadzał się z liczbą pól, a bajty
 mieściły się w zakresie 0–10. Dla istniejących rekordów upraw (ID 700–759) odczyt wierszami dał
@@ -618,7 +683,7 @@ ujścia był połączony odcinek wody. Samotny znacznik `2703` na `N_128x128_000
 W 464 plikach wysp odczytano 7556 elementów rzek i 13 339 elementów przyboju. W 668
 wbudowanych wyspach 50 angielskich scenariuszy odczytano 9309 elementów rzek i 2902
 elementy przyboju. Wszystkie odwołania w tych plikach miały znany obiekt graficzny.
-`ANBAU` występuje w całej tej próbie i jest raportem metadanych. W 220 z 225 scenariuszowych
+`ANBAU` występuje w całej tej próbie. W 220 z 225 scenariuszowych
 wysp zawierających oba źródła numeracji `KONTORID` równa się największemu numerowi
 `KONTID` budynku powiększonemu o jeden. Pięć wyjątków wymaga dalszego sprawdzenia.
 

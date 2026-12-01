@@ -76,6 +76,15 @@ struct Camera {
     static constexpr float kMinZoom = 0.25f;  // a whole 1024x1024 world fits a window
     static constexpr float kMaxZoom = 256.0f;
 
+    struct ZoomRange {
+        float min, max;
+        float clamp(float value) const { return std::clamp(value, min, max); }
+    };
+    static constexpr ZoomRange kViewerZoom{kMinZoom, kMaxZoom};
+    // Below this zoom the overview substitutes cached islands and a flat sea colour.
+    static constexpr float kDetailedTerrainZoom = 6.0f;
+    static constexpr ZoomRange kGameZoom{kDetailedTerrainZoom, 40.0f};
+
     bool isometric = true;
     int rotation = 0;        // quarter turns of the view, clockwise on the screen (0..3)
     float zoom = 16;         // isometric: a field is 2*zoom wide and zoom high; top-down: zoom wide
@@ -135,9 +144,11 @@ struct Camera {
     }
 
     // Zooms by `factor` keeping the ground point under (sx, sy) where it is.
-    void zoom_at(float factor, float sx, float sy) {
+    void zoom_at(float factor, float sx, float sy, ZoomRange range = kViewerZoom) {
+        const float next = range.clamp(zoom * factor);
+        if (next == zoom) return;
         const Point before = to_world(sx, sy);
-        zoom = std::clamp(zoom * factor, kMinZoom, kMaxZoom);
+        zoom = next;
         const Point after = to_world(sx, sy);
         center.x += before.x - after.x;
         center.y += before.y - after.y;

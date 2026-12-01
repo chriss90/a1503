@@ -568,23 +568,36 @@ void print_waterways(const Island& island, bool records) {
     for (const auto& [id, turns] : orientations) {
         std::cout << "    #" << id << "  rotations " << turns[0] << "/" << turns[1] << "/" << turns[2] << "/" << turns[3] << '\n';
     }
-    if (!island.crop_records.empty()) {
+    if (island.has_crop_records) {
         std::cout << "  ANBAU";
         for (const auto& crop : island.crop_records) std::cout << " " << crop;
         std::cout << '\n';
+        if (records) {
+            std::cout << "  Special crops (" << climate_name(island.climate) << "):";
+            bool any = false;
+            for (const auto& crop : special_crops()) {
+                if (const int percent = crop_suitability(island, crop); percent > 0) {
+                    std::cout << (any ? ", " : " ") << crop.label << " " << percent << "%";
+                    any = true;
+                }
+            }
+            if (!any) std::cout << " none";
+            std::cout << '\n';
+        }
     }
     if (island.discover_raw) {
         const auto value = *island.discover_raw;
         std::cout << "  DISCOVER " << value << "  set bits " << std::popcount(value);
-        if (records && value) {
-            std::cout << " (";
-            const char* comma = "";
-            for (unsigned bit = 0; bit < 32; ++bit) {
-                if ((value & (1u << bit)) == 0) continue;
-                std::cout << comma << bit;
-                comma = ",";
+        if (records) {
+            std::cout << "  discovered by players";
+            bool any = false;
+            for (int player = 0; player < 16; ++player) {
+                if (!island.discovered_by(player)) continue;
+                std::cout << (any ? "," : " ") << player;
+                any = true;
             }
-            std::cout << ")";
+            if (!any) std::cout << " none";
+            if (value >> 16) std::cout << "  upper word " << (value >> 16);
         }
         std::cout << '\n';
     }

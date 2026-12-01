@@ -20,7 +20,8 @@ constexpr float kBottomHeight = 35;
 constexpr std::array<SDL_FPoint, 4> kDiamond = {{{117.5f, 11}, {244, 75}, {117.5f, 138}, {-24, 67}}};
 
 const char* const kOptionalFrame[] = {"WELTKARTE", "SIDE_BAR_TILEABLE", "BOTTOM_BAR_TILEABLE", "BOTTOM_BAR_END",
-                                     "VIEWINFOPIONIERMAIN_BK", "OPTION_BK_SAVELIST", "PLANKEGROSS", "OPTION_EINGABEPLANKE"};
+                                     "VIEWINFOPIONIERMAIN_BK", "OPTION_BK_SAVELIST", "PLANKEGROSS",
+                                     "OPTION_EINGABEPLANKE", "LISTENUNTERGRUND", "OPTION_BACKGROUND", "OPTION_BACKGROUND_LIST"};
 
 // Screen-space hit regions in the map frame and building panel.
 struct Area {
@@ -108,7 +109,9 @@ bool Hud::load(const std::filesystem::path& game_folder) {
             if (tip < gfx.textures().size() && gfx.textures()[tip].header.width == 34) add("WELTKARTE#tip", tip);
         }
 
-        for (const char* key : {"OPTION_LADEN", "OPTION_SPEICHERN", "OPTION_EXIT"}) {
+        for (const char* key : {"OPTION_LADEN", "OPTION_SPEICHERN", "OPTION_EXIT", "OPTION_LOESCHEN", "OPTION_BILANZ",
+                                "OPTION_GAMESETTINGS", "OPTION_HELPPLAYER", "ADDON_SPIELERSTATISTIK",
+                                "SLIDER_KNUPPEL"}) {
             if (const auto it = by_name.find(key); it != by_name.end()) {
                 add(key, it->second);
                 add(std::string(key) + "#hover", it->second + 1);
@@ -117,7 +120,8 @@ bool Hud::load(const std::filesystem::path& game_folder) {
 
         // Local icon sheets supply the pictograms and their active states.
         for (const auto& [name, count] : {std::pair<const char*, int>{"MAINTAB", 8}, {"KARTEPLUS", 12}, {"KARTE_NORDUNG", 4}, {"VIEWBAUTAB", 16},
-                                         {"ABRISSICON", 2}, {"NO_KLICK", 2}, {"OPTION_TABS", 10}, {"OPTION_SCROLLER", 4}}) {
+                                         {"ABRISSICON", 2}, {"NO_KLICK", 2}, {"OPTION_TABS", 10}, {"OPTION_SCROLLER", 4},
+                                         {"OPTION_MUSIKICONS", 2}, {"OPTION_HACKERL", 2}, {"OPTION_SLIDER", 5}, {"DIPLISTE_UNTERGRUND", 2}}) {
             const auto it = by_name.find(name);
             for (int k = 0; it != by_name.end() && k < count; ++k) add(std::string(name) + "#" + std::to_string(k), it->second + static_cast<std::size_t>(k));
         }

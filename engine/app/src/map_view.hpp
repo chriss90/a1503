@@ -10,6 +10,8 @@
 #include "a1503/assets/economy.hpp"
 #include "a1503/assets/game.hpp"
 #include "hud.hpp"
+#include "music.hpp"
+#include "speech.hpp"
 #include "draw.hpp"
 #include "object_layer.hpp"
 #include "a1503/assets/island_file.hpp"
@@ -54,10 +56,11 @@ public:
     void enter(MapSource source, const std::string& start_file = {});
     Screen handle(const SDL_Event& event);
     void draw();
+    void update_audio(bool active);
     // Savegames (see a1503/assets/game.hpp): the player's actions in the open scenario.
     bool save_game(const std::filesystem::path& file);
     // Whether game time runs (a game rather than the scenario viewer).
-    void set_playing(bool playing) { settings_.play = playing; }
+    void set_playing(bool playing);
     // Singleplayer: the first single player scenario (a file name starting with "single"), as a game.
     void enter_game();
     bool load_game(const std::filesystem::path& file);
@@ -194,7 +197,7 @@ private:
     // The side panel's tabs (MAINTAB, in the game's order) and pages.
     enum class SideTab { Build, Player, Info, Options };
     SideTab side_tab_ = SideTab::Info;
-    enum class OptionAction { Save, Load, Saves, Pause, Speed1, Speed2, Speed4, Speed8, Menu };
+    enum class OptionAction { Save, Load, Pause, Speed1, Speed2, Speed4, Speed8, Menu, Settings, Balance, Statistics, ActiveHelp };
     SDL_FRect side_tab_rect(int k) const;
     float side_content_top() const;
     void draw_side_page(const std::string& title, SDL_Color colour);
@@ -212,12 +215,32 @@ private:
     void draw_warehouse_upgrade(const assets::WarehouseUpgrade& check);
     bool click_warehouse_upgrade(float x, float y);
     void draw_options_page();
+    void open_music();
+    void draw_music();
+    bool handle_music(const SDL_Event& event);
+    SDL_FRect music_play_button() const;
+    SDL_FRect audio_slider() const;
+    bool handle_audio_slider(const SDL_Event& event);
+    void draw_audio_slider(float volume, bool enabled);
+    void close_audio_page();
+    void draw_audio_row(SDL_FRect row, std::string_view title, bool enabled, bool checked, bool selected = false);
+    bool audio_slider_drag_ = false;
+    bool settings_page_ = false;
+    int music_selection_ = -1;
+    SideList music_list() const;
+    int music_first_ = 0;
+    enum class AudioPage { None, Music, Speech };
+    AudioPage audio_page_ = AudioPage::None;
+    SDL_FRect speech_row(std::size_t index) const;
+    void draw_speech();
+    bool handle_speech(const SDL_Event& event);
     std::vector<std::pair<SDL_FRect, OptionAction>> option_buttons() const;
     Screen option_clicked(OptionAction action);
     std::vector<std::pair<SDL_FRect, OptionAction>> status_time_buttons() const;
     bool click_status_bar(float x, float y);
     SDL_FRect status_help_rect() const;
     void draw_status_bar(std::string title, const std::string& short_title, std::size_t fires, std::size_t sick, bool ore);
+    void draw_crop_meter(SDL_FRect icon, int percent);
     bool hud_help_ = false;
     std::array<SDL_FRect, 3> status_alerts_{};
     int status_island_ = -1;
@@ -237,15 +260,19 @@ private:
         std::optional<std::string> name;
         std::string message;
         bool save_mode = true;
+        std::optional<std::filesystem::path> pending_delete;
     };
     struct SaveLayout {
         std::array<SDL_FRect, 5> tabs;
-        SDL_FRect create, prev, next, load, list, selected_heading;
+        SDL_FRect create, erase, prev, next, load, list, selected_heading;
         float row_height;
         int rows;
     };
     std::optional<SaveBrowser> save_browser_;
     SaveLayout save_layout() const;
+    bool over_option_tabs(SDL_FPoint point) const;
+    bool handle_option_tabs(const SDL_Event& event);
+    void draw_option_tabs();
     void refresh_saves();
     void close_save_browser();
     void draw_save_browser();
@@ -276,6 +303,8 @@ private:
     std::optional<Hover> drag_field_at(float x, float y) const;
     std::optional<Hover> field_at(float mx, float my) const;
     void update_hover_at_mouse();
+    void set_build_preview(assets::BuildCheck check);
+    std::optional<assets::Costs> status_construction_cost() const;
     void after_change(int island, bool territory_changed = false, bool persist = true);
     std::filesystem::path default_save_path() const;
     assets::World world() {
@@ -339,6 +368,7 @@ private:
     // Where the hovered building would stand: the human player's city that owns its ground (-1
     // none), and what is missing to pay for it.
     int hover_city_ = -1;
+    int hover_funding_ship_ = -1;
     bool hover_founds_ = false;  // a warehouse there founds a city
     std::string hover_missing_;
     std::vector<assets::TerritoryBlock> hover_market_territory_;
@@ -428,13 +458,17 @@ private:
     void draw_terrain(Mesh& mesh, const Camera& camera, float lift, bool cache, std::uint64_t time = 0);
     SDL_FPoint water_uv(float u, float v) const;
     void build_impostor(Mesh& mesh, const std::string& key);
-    void fit();
+    bool playing_scenario() const { return source_ == MapSource::Scenarios && settings_.play; }
+    Camera::ZoomRange zoom_range() const { return playing_scenario() ? Camera::kGameZoom : Camera::kViewerZoom; }
+    void fit(bool keep_game_center = false);
     void update_screen_size();
     float lift_per_height() const;
 
     SDL_Renderer* renderer_;
     SDL_Window* window_;
     std::filesystem::path game_folder_;
+    Music music_;
+    Speech speech_;
     MapSource source_ = MapSource::Islands;
     Files island_files_;
     Files scenario_files_;
