@@ -110,6 +110,7 @@ bool MapView::load_game(const fs::path& file) {
         economy_.economy_rules = rules;
         const auto done = assets::replay(world(), object_lookup(), objects_.object_ids(), actions, &economy_, &last_step_);
         actions_ = std::move(actions);
+        autosave_period_ = economy_.seconds / 600;
         research_page_ = 0;
         if (build_ && !build_->demolish && (build_->id == 1341 || build_->id == 1342)) {
             select_build_button(build_->tab, build_->button);
@@ -125,15 +126,77 @@ bool MapView::load_game(const fs::path& file) {
     }
 }
 
+bool MapView::quick_load_game() {
+    if (save_path_) return load_game(*save_path_);
+    if (source_ != MapSource::Scenarios || scenario_files_.paths.empty()) return false;
+    const auto quick = default_save_path();
+    std::vector<std::pair<fs::file_time_type, fs::path>> candidates;
+    const auto append = [&](const fs::path& file) {
+        std::error_code error;
+        if (!fs::is_regular_file(file, error)) return;
+        const auto modified = fs::last_write_time(file, error);
+        if (!error) candidates.emplace_back(modified, file);
+    };
+    append(quick);
+    for (int slot = 1; slot <= 3; ++slot) {
+        append(quick.parent_path() / "auto" /
+            (quick.stem().string() + "-auto-" + std::to_string(slot) + std::string(kSaveExtension)));
+    }
+    std::ranges::sort(candidates, std::greater<>{});
+    const auto scenario = scenario_files_.paths[scenario_files_.current].generic_string();
+    for (const auto& [modified, file] : candidates) {
+        (void)modified;
+        try {
+            std::string stored_scenario;
+            read_save(file, stored_scenario);
+            if (stored_scenario == scenario && load_game(file)) return true;
+        } catch (const std::exception&) {
+            // A damaged recovery file does not prevent trying an older valid copy.
+        }
+    }
+    build_message_ = "No valid quick or automatic save for this scenario";
+    return false;
+}
+
+void MapView::autosave_if_due() {
+    constexpr std::int64_t interval = 600;
+    const auto period = economy_.seconds / interval;
+    if (!playing_scenario() || human_player() < 0 || period <= autosave_period_) return;
+    autosave_period_ = period;
+    const auto user_folder = user_data_folder();
+    if (user_folder.empty()) return;
+    const auto base = default_save_path();
+    const auto slot = std::to_string((period - 1) % 3 + 1);
+    const auto file = user_folder / "saves" / "auto" /
+        (base.stem().string() + "-auto-" + slot + std::string(kSaveExtension));
+    const auto previous_message = build_message_;
+    const bool saved = write_save(file, true);
+    if (saved) build_message_ = previous_message;
+    else build_message_ = "Automatic save failed";
+    if (save_browser_ && !save_browser_->name) {
+        auto& browser = *save_browser_;
+        const auto selected = browser.selected >= 0
+            ? browser.entries[static_cast<std::size_t>(browser.selected)].file : fs::path{};
+        refresh_saves();
+        const auto found = std::ranges::find(browser.entries, selected, &SaveEntry::file);
+        if (found != browser.entries.end()) {
+            browser.selected = static_cast<int>(found - browser.entries.begin());
+            browser.first = std::max(0, browser.selected - save_layout().rows + 1);
+        }
+        if (!saved) browser.message = "Automatic save failed";
+    }
+}
+
 void MapView::refresh_saves() {
     auto& browser = *save_browser_;
     const auto folder = default_save_path().parent_path();
     browser.entries.clear();
     browser.pending_delete.reset();
+    browser.pending_overwrite.reset();
     browser.first = 0;
     browser.selected = -1;
     browser.message.clear();
-    for (const auto& directory : {folder, folder / "manual"}) {
+    for (const auto& directory : {folder, folder / "manual", folder / "auto"}) {
         std::error_code error;
         for (fs::directory_iterator it(directory, error), end; !error && it != end; it.increment(error)) {
             std::error_code info_error;
@@ -141,6 +204,7 @@ void MapView::refresh_saves() {
             SaveEntry entry;
             entry.file = it->path();
             entry.modified = it->last_write_time(info_error);
+            if (info_error) continue;
             try {
                 std::string scenario;
                 assets::EconomyRules rules{};
@@ -172,6 +236,8 @@ void MapView::refresh_saves() {
 }
 
 void MapView::close_save_browser() {
+    finish_city_ware_search();
+    city_ware_drawn_stamp_.reset();
     audio_page_ = AudioPage::None;
     settings_page_ = false;
     audio_slider_drag_ = false;
@@ -191,11 +257,30 @@ void MapView::store_named_save() {
     name += kSaveExtension;
     const auto file = default_save_path().parent_path() / "manual" / fs::path(std::u8string(name.begin(), name.end()));
     std::error_code error;
-    if (fs::exists(file, error)) {
-        browser.message = "That name is already in use";
+    const bool exists = fs::exists(file, error);
+    if (error) {
+        browser.message = "Cannot inspect the save folder";
         return;
     }
-    if (!write_save(file, false)) {
+    if (exists) {
+        const auto modified = fs::last_write_time(file, error);
+        if (error || !fs::is_regular_file(file, error)) {
+            browser.message = "This name cannot be used for a save";
+            return;
+        }
+        if (!browser.pending_overwrite || browser.pending_overwrite->file != file ||
+            browser.pending_overwrite->modified != modified) {
+            SaveEntry entry;
+            entry.file = file;
+            entry.modified = modified;
+            browser.pending_overwrite = std::move(entry);
+            browser.message = "Replace this save? Press Enter or Save again. Esc cancels.";
+            return;
+        }
+    } else {
+        browser.pending_overwrite.reset();
+    }
+    if (!write_save(file, exists)) {
         browser.message = "Could not create this save";
         return;
     }
@@ -283,6 +368,7 @@ bool MapView::handle_option_tabs(const SDL_Event& event) {
             } else if (save_browser_->save_mode != (index == 2)) {
                 if (save_browser_->name) SDL_StopTextInput(window_);
                 save_browser_->name.reset();
+                save_browser_->pending_overwrite.reset();
                 save_browser_->pending_delete.reset();
                 save_browser_->message.clear();
             }
@@ -291,6 +377,7 @@ bool MapView::handle_option_tabs(const SDL_Event& event) {
             if (save_browser_) {
                 if (save_browser_->name) SDL_StopTextInput(window_);
                 save_browser_->name.reset();
+                save_browser_->pending_overwrite.reset();
                 save_browser_->pending_delete.reset();
                 save_browser_->message.clear();
             }
@@ -360,8 +447,8 @@ void MapView::draw_save_browser() {
         !hint.empty() ? hint : entry && !browser.name ? entry->detail : std::string{};
     if (!message.empty()) {
         const auto r = browser.save_mode ? g.create : g.load;
-        draw_text(renderer_, g.list.x, r.y + r.h + 8*s, s, browser.message.empty() ? kWhite : kGold,
-                  fit_text(message, g.list.w, s));
+        draw_wrapped(g.list.x, r.y + r.h + 8*s, g.list.w, s,
+                     browser.message.empty() ? kWhite : kGold, message);
     }
 }
 
@@ -378,7 +465,10 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
         browser.message.clear();
     };
     const auto cancel = [&] {
-        if (browser.pending_delete) {
+        if (browser.pending_overwrite) {
+            browser.pending_overwrite.reset();
+            browser.message = "Replacement cancelled";
+        } else if (browser.pending_delete) {
             cancel_delete();
         } else if (browser.name) {
             SDL_StopTextInput(window_);
@@ -412,6 +502,7 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
             browser.name->append(start, next);
             ++length;
         }
+        browser.pending_overwrite.reset();
         browser.message.clear();
         return true;
     }
@@ -430,7 +521,32 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
             return true;
         }
         if (browser.name) {
-            if (key == SDLK_BACKSPACE) remove_last_character(*browser.name);
+            if (key == SDLK_BACKSPACE) {
+                remove_last_character(*browser.name);
+                browser.pending_overwrite.reset();
+                browser.message.clear();
+            }
+            return true;
+        }
+        if (key == SDLK_F6) {
+            if (!event.key.repeat) {
+                const auto file = browser.selected >= 0
+                    ? browser.entries[static_cast<std::size_t>(browser.selected)].file : fs::path{};
+                refresh_saves();
+                const auto found = std::ranges::find(browser.entries, file, &SaveEntry::file);
+                if (found != browser.entries.end()) {
+                    browser.selected = static_cast<int>(found - browser.entries.begin());
+                    browser.first = std::max(0, browser.selected - g.rows + 1);
+                }
+            }
+            return true;
+        }
+        if (key == SDLK_HOME || key == SDLK_END) {
+            cancel_delete();
+            if (count) {
+                browser.selected = key == SDLK_HOME ? 0 : count - 1;
+                browser.first = key == SDLK_HOME ? 0 : max_first;
+            }
             return true;
         }
         if (key == SDLK_UP || key == SDLK_DOWN || key == SDLK_PAGEUP || key == SDLK_PAGEDOWN) {
@@ -484,7 +600,10 @@ bool MapView::handle_save_browser(const SDL_Event& event) {
         else if (SDL_PointInRectFloat(&p, &g.next)) scroll(g.rows);
         else if (SDL_PointInRectFloat(&p, &g.list)) {
             const int selected = browser.first + static_cast<int>((p.y - g.list.y) / g.row_height);
-            if (selected < count) browser.selected = selected;
+            if (selected < count) {
+                browser.selected = selected;
+                if (!browser.save_mode && event.button.clicks == 2) load();
+            }
         }
     }
     return true;

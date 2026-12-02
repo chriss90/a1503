@@ -97,6 +97,22 @@ int crop_suitability(const Island& island, const SpecialCrop& crop) {
     return std::ranges::find(island.crop_records, crop.record) != island.crop_records.end() ? 100 : 50;
 }
 
+const SpecialCrop* special_crop(std::string_view record) {
+    // Object identifiers retain the legacy byte encoding, while ANBAU is decoded to UTF-8.
+    if (record == "KR\xC4UTER") record = "KRÄUTER";
+    const auto crops = special_crops();
+    const auto found = std::ranges::find(crops, record, &SpecialCrop::record);
+    return found == crops.end() ? nullptr : &*found;
+}
+
+int effective_crop_fertility(const Island& island, std::string_view crop, int x, int y, int irrigation_bonus) {
+    const int soil = std::clamp(island.fertility_at(x, y), 0, 100);
+    const int irrigated = std::min(100, soil + std::clamp(irrigation_bonus, 0, 100));
+    const auto* special = special_crop(crop);
+    if (!special || !island.has_crop_records || island.climate < 0 || island.climate >= 6) return irrigated;
+    return irrigated * crop_suitability(island, *special) / 100;
+}
+
 const char* climate_name(int climate) {
     static constexpr const char* kNames[] = {"Polar", "Tundra", "Nord", "Praerie", "Dschungel", "Steppe"};
     return climate >= 0 && climate < 6 ? kNames[climate] : "?";

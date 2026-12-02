@@ -116,7 +116,7 @@ struct House {
     const PeopleClass* people;
 };
 
-// The human player's houses in city `city`, each once.
+// Houses in city `city`, each once.
 std::vector<House> houses_of(const World& world, const ObjectLookup& lookup, int city) {
     std::vector<House> out;
     if (!world.classes || city < 0 || static_cast<std::size_t>(city) >= world.cities.size()) return out;
@@ -804,6 +804,8 @@ void trade(Economy& economy, const World& world, const ObjectLookup& lookup, Ste
 
 void settle(Economy& economy, const World& world, const ObjectLookup& lookup) {
     economy.settled = true;
+    const int human = human_player(world.players);
+    if (human >= 0) survey_islands(world, world.players[static_cast<std::size_t>(human)].number);
     for (const int ci : human_cities(world)) {
         for (const auto& h : houses_of(world, lookup, ci)) economy.inhabitants.try_emplace(h.key, h.people->max_inhabitants);
     }
@@ -827,6 +829,12 @@ std::vector<ClassPeople> city_people(const Economy& economy, const World& world,
         }
     }
     return out;
+}
+
+int city_housing_capacity(const World& world, const ObjectLookup& lookup, int city) {
+    int capacity = 0;
+    for (const auto& house : houses_of(world, lookup, city)) capacity += house.people->max_inhabitants;
+    return capacity;
 }
 
 std::optional<HouseholdStatus> household_status(const Economy& economy, const World& world, const ObjectLookup& lookup,
@@ -958,8 +966,10 @@ ResearchStatus research_status(const Economy& economy, const World& world, const
         status.knowledge = std::min(status.capacity, static_cast<int>(it->second / kKnowledgeSecondsPerPoint));
     }
     const auto cost = research_cost(topic);
-    status.can_start = research_available(economy.economy_rules, topic) && !economy.research(topic).complete &&
-                       std::ranges::none_of(economy.projects, [](const auto& project) { return project.seconds_left > 0; }) &&
+    status.busy = std::ranges::any_of(economy.projects, [](const auto& project) { return project.seconds_left > 0; });
+    status.missing_knowledge = std::max(0, cost.knowledge - status.knowledge);
+    status.missing_gold = std::max<std::int64_t>(0, static_cast<std::int64_t>(cost.gold) - player.money);
+    status.can_start = research_available(economy.economy_rules, topic) && !economy.research(topic).complete && !status.busy &&
                        !status.needs_university && !status.missing_prerequisite &&
                        status.knowledge >= cost.knowledge && player.money >= cost.gold;
     return status;
@@ -972,6 +982,214 @@ bool start_research(Economy& economy, const World& world, const ObjectLookup& lo
     world.players[static_cast<std::size_t>(human_player(world.players))].money -= cost.gold;
     economy.research(topic) = {city, cost.seconds, false};
     return true;
+}
+
+std::optional<ResearchSite> research_site(const World& world, const ObjectLookup& lookup,
+    int island, int x, int y, std::uint16_t id) {
+    if (island < 0 || static_cast<std::size_t>(island) >= world.islands.size()) return std::nullopt;
+    const auto* info = lookup(id);
+    if (!info || !is_research_building(*info)) return std::nullopt;
+    const auto& land = world.islands[static_cast<std::size_t>(island)];
+    const auto building = std::ranges::find_if(land.buildings, [&](const auto& b) { return b.id == id && b.x == x && b.y == y; });
+    if (building == land.buildings.end()) return std::nullopt;
+    const auto area = footprint(*info, x, y, building->rotation);
+    const int city = owning_city(world, island, area);
+    if (city < 0) return std::nullopt;
+    ResearchSite result{city, info->kind == "HOCHSCHULE", false, std::nullopt};
+    const auto& settlement = world.cities[static_cast<std::size_t>(city)];
+    bool best_covers = false;
+    double best_distance = 0;
+    for (const auto& other : land.buildings) {
+        const auto* university = lookup(other.id);
+        if (!university || university->kind != "HOCHSCHULE") continue;
+        const auto bounds = footprint(*university, other.x, other.y, other.rotation);
+        if (owning_city(world, island, bounds) != city || !settlement.owns(other.x, other.y)) continue;
+        const bool covers = in_reach(bounds, std::max(1, university->reach), area);
+        const double dx = bounds.x + bounds.width/2.0 - area.x - area.width/2.0;
+        const double dy = bounds.y + bounds.height/2.0 - area.y - area.height/2.0;
+        const double distance = dx*dx + dy*dy;
+        const auto key = std::tuple{other.x, other.y, other.id};
+        if (!result.linked_university || (covers && !best_covers) ||
+            (covers == best_covers && (distance < best_distance || (distance == best_distance && key < *result.linked_university)))) {
+            result.linked_university = key;
+            best_covers = covers;
+            best_distance = distance;
+        }
+        result.university_access = result.university_access || covers;
+    }
+    result.university_access = result.university_access || result.is_university;
+    return result;
+}
+
+ResearchStatus research_status_at(const Economy& economy, const World& world, const ObjectLookup& lookup,
+    int island, int x, int y, std::uint16_t id, ResearchTopic topic) {
+    const auto site = research_site(world, lookup, island, x, y, id);
+    if (!site) return {};
+    auto status = research_status(economy, world, lookup, site->city, topic);
+    status.needs_university = research_definition(topic).university && !site->university_access;
+    status.can_start = status.can_start && !status.needs_university;
+    return status;
+}
+
+bool start_research_at(Economy& economy, const World& world, const ObjectLookup& lookup,
+    int island, int x, int y, std::uint16_t id, ResearchTopic topic) {
+    const auto site = research_site(world, lookup, island, x, y, id);
+    return site && research_status_at(economy, world, lookup, island, x, y, id, topic).can_start &&
+        start_research(economy, world, lookup, site->city, topic);
+}
+
+ResearchProgress research_progress(const Economy& economy, const World& world, const ObjectLookup& lookup, ResearchTopic topic) {
+    const auto& project = economy.research(topic);
+    ResearchProgress result{project.complete ? ResearchPhase::Complete : ResearchPhase::NotStarted,
+                            project.city, project.seconds_left, project.complete ? 100 : 0};
+    if (project.complete || project.seconds_left <= 0) return result;
+    const auto duration = research_cost(topic).seconds;
+    result.percent = duration > 0 ? static_cast<int>(100*std::clamp(1.0 - static_cast<double>(project.seconds_left)/duration, 0.0, 1.0)) : 0;
+    const int human = human_player(world.players);
+    if (human < 0 || project.city < 0 || static_cast<std::size_t>(project.city) >= world.cities.size()) {
+        result.phase = ResearchPhase::NoCity; return result;
+    }
+    const auto& city = world.cities[static_cast<std::size_t>(project.city)];
+    if (city.player != world.players[static_cast<std::size_t>(human)].number || city.island < 0 ||
+        static_cast<std::size_t>(city.island) >= world.islands.size()) { result.phase = ResearchPhase::NoCity; return result; }
+    if (!world.classes) { result.phase = ResearchPhase::NoData; return result; }
+    if (houses_of(world, lookup, project.city).empty()) { result.phase = ResearchPhase::NoHousing; return result; }
+    bool school = false, university = false;
+    for (const auto& building : world.islands[static_cast<std::size_t>(city.island)].buildings) {
+        const auto* info = lookup(building.id);
+        if (!info || !city.owns(building.x, building.y) || !is_research_building(*info)) continue;
+        school = true;
+        university = university || info->kind == "HOCHSCHULE";
+    }
+    result.phase = !school ? ResearchPhase::NoSchool : research_definition(topic).university && !university ?
+        ResearchPhase::NoUniversity : ResearchPhase::Active;
+    return result;
+}
+
+const char* research_pause_reason(ResearchPhase phase) {
+    switch (phase) {
+    case ResearchPhase::NoSchool: return "Restore a school";
+    case ResearchPhase::NoUniversity: return "Restore the university";
+    case ResearchPhase::NoHousing: return "Restore city housing";
+    case ResearchPhase::NoCity: return "Research city unavailable";
+    case ResearchPhase::NoData: return "Research data unavailable";
+    default: return "";
+    }
+}
+
+ProductionActivity production_activity(const AnlageInfo& object, const IslandObject& site,
+    const std::vector<std::string>& wares, EconomyRules rules) {
+    const bool controls = rules >= EconomyRules::ProductionControls;
+    if (controls && site.production.paused) return ProductionActivity::Paused;
+    const auto lines = production_lines(object, wares, rules);
+    const std::array active{lines[0].product >= 0 && (!controls || site.production.primary),
+                            lines[1].product >= 0 && (!controls || site.production.secondary)};
+    if (!active[0] && !active[1]) return ProductionActivity::Disabled;
+    for (std::size_t i = 0; i < active.size(); ++i) {
+        if (active[i] && site.production_state[i] == ProductionState::Working) return ProductionActivity::Working;
+    }
+    for (std::size_t i = 0; i < active.size(); ++i) {
+        if (active[i] && site.production_state[i] == ProductionState::Waiting) return ProductionActivity::Waiting;
+    }
+    return ProductionActivity::Enabled;
+}
+
+const char* production_activity_name(ProductionActivity state) {
+    switch (state) {
+    case ProductionActivity::Enabled: return "Production enabled";
+    case ProductionActivity::Working: return "Producing";
+    case ProductionActivity::Waiting: return "Waiting for supply";
+    case ProductionActivity::Paused: return "Production paused";
+    case ProductionActivity::Disabled: return "No products enabled";
+    }
+    return "";
+}
+
+const char* production_issue_name(ProductionIssue issue) {
+    switch (issue) {
+    case ProductionIssue::None: return "";
+    case ProductionIssue::MissingInput: return "Missing input";
+    case ProductionIssue::StockOutOfReach: return "City stock out of reach";
+    case ProductionIssue::NoResources: return "No usable resources";
+    case ProductionIssue::InfertileFields: return "Fields have zero fertility";
+    case ProductionIssue::NoPasture: return "No usable pasture";
+    case ProductionIssue::DepletedOre: return "Ore deposit depleted";
+    case ProductionIssue::ResourcesGrowing: return "Waiting for growth";
+    case ProductionIssue::ResourcesDormant: return "Resources not growing";
+    }
+    return "";
+}
+
+const char* collection_state_name(CollectionState state) {
+    switch (state) {
+    case CollectionState::Unknown: return "Not assessed yet";
+    case CollectionState::NoStock: return "No goods to collect";
+    case CollectionState::NoMarket: return "No depot in range";
+    case CollectionState::NoRoad: return "No road to depot";
+    case CollectionState::AwaitingCollection: return "Awaiting collection";
+    case CollectionState::CartEnRoute: return "Collection cart en route";
+    }
+    return "";
+}
+
+std::array<int, 2> production_cycle_percent(const Economy& economy, int island,
+    const AnlageInfo& object, const IslandObject& site, const std::vector<std::string>& wares) {
+    const auto lines = production_lines(object, wares, economy.economy_rules);
+    auto progress = site.production_progress;
+    if (economy.economy_rules < EconomyRules::ProductionControls) {
+        progress = {};
+        const auto found = economy.progress.find({island, site.x, site.y, site.id});
+        if (found != economy.progress.end()) progress = found->second;
+    }
+    std::array<int, 2> result{};
+    for (std::size_t line = 0; line < lines.size(); ++line) {
+        const double seconds = line ? object.secondary_production_seconds : object.production_seconds;
+        if (lines[line].product >= 0 && seconds > 0 && std::isfinite(progress[line]))
+            result[line] = static_cast<int>(std::clamp(progress[line]/seconds, 0.0, 1.0)*100);
+    }
+    return result;
+}
+
+bool production_has_problem(const AnlageInfo& object, const IslandObject& site,
+    const std::vector<std::string>& wares, EconomyRules rules) {
+    const auto lines = production_lines(object, wares, rules);
+    for (std::size_t line = 0; line < lines.size(); ++line) {
+        if (lines[line].product < 0) continue;
+        if (site.collection_state[line] == CollectionState::NoMarket ||
+            site.collection_state[line] == CollectionState::NoRoad) return true;
+        const bool active = rules < EconomyRules::ProductionControls ||
+            (!site.production.paused && (line ? site.production.secondary : site.production.primary));
+        if (active && site.production_issue[line] != ProductionIssue::None &&
+            site.production_issue[line] != ProductionIssue::ResourcesGrowing) return true;
+    }
+    return false;
+}
+
+int production_issue_line(const AnlageInfo& object, const IslandObject& site,
+    const std::vector<std::string>& wares, EconomyRules rules) {
+    const bool controls = rules >= EconomyRules::ProductionControls;
+    if (controls && site.production.paused) return -1;
+    const auto lines = production_lines(object, wares, rules);
+    int selected = -1;
+    for (int line = 0; line < 2; ++line) {
+        const auto i = static_cast<std::size_t>(line);
+        if (lines[i].product < 0 || (controls && !(line ? site.production.secondary : site.production.primary)) ||
+            site.production_issue[i] == ProductionIssue::None) continue;
+        if (selected < 0 || (site.production_issue[static_cast<std::size_t>(selected)] == ProductionIssue::ResourcesGrowing &&
+                            site.production_issue[i] != ProductionIssue::ResourcesGrowing)) selected = line;
+    }
+    return selected;
+}
+
+std::string production_description(const AnlageInfo& object, const IslandObject& site,
+    const std::vector<std::string>& wares, EconomyRules rules) {
+    const auto activity = production_activity(object, site, wares, rules);
+    if (activity == ProductionActivity::Paused || activity == ProductionActivity::Disabled ||
+        activity == ProductionActivity::Enabled) return production_activity_name(activity);
+    const int line = production_issue_line(object, site, wares, rules);
+    if (line >= 0) return (activity == ProductionActivity::Working ? std::string("Partial: ") : std::string{}) +
+        production_issue_name(site.production_issue[static_cast<std::size_t>(line)]);
+    return production_activity_name(activity);
 }
 
 int irrigation_bonus(std::uint32_t id) {
@@ -1038,6 +1256,13 @@ struct HarvestSource {
     int fertility = 100;
 };
 
+struct ObservedResource {
+    const IslandObject* record;
+    const AnlageInfo* mature;
+    const AnlageInfo* growing;
+    int fertility;
+};
+
 struct Workplace {
     IslandObject* building;
     const AnlageInfo* info;
@@ -1049,6 +1274,8 @@ struct Workplace {
     int full_yield = 1;
     std::vector<RoadComponents::const_iterator> road_access{};
     std::vector<HarvestSource*> harvest_sources{};
+    std::vector<ObservedResource> observed_resources{};
+    bool natural_assessed = false;
     bool secondary = false;
     bool enabled = true;
     double effort = 1;
@@ -1164,8 +1391,29 @@ bool grow_plants(Island& island, const ObjectLookup& lookup, bool harvest_cycles
     return changed;
 }
 
+NaturalInputStatus natural_input_status(const Workplace& work) {
+    NaturalInputStatus result;
+    if (!work.natural_assessed) return result;
+    result.required = full_yield_fields(work.raw());
+    if (!result.required) return result;
+    for (const auto& source : work.observed_resources) {
+        if (source.fertility == 0) { ++result.infertile; continue; }
+        if (source.record->id == source.mature->id) { ++result.ready; continue; }
+        if (!source.growing || source.record->id != source.growing->id || source.record->growth_seconds < 0 ||
+            source.growing->production_seconds <= 0) { ++result.dormant; continue; }
+        ++result.growing;
+        const int seconds = std::max(1, static_cast<int>(std::ceil(source.growing->production_seconds - source.record->growth_seconds)));
+        if (result.next_ready_seconds < 0 || seconds < result.next_ready_seconds) {
+            result.next_ready_seconds = seconds;
+            result.next_x = source.record->x;
+            result.next_y = source.record->y;
+        }
+    }
+    return result;
+}
+
 void find_natural_inputs(Island& island, const ObjectLookup& lookup, std::vector<Workplace>& workplaces,
-                         bool crop_growth, std::deque<HarvestSource>* harvest, bool irrigation) {
+                         bool crop_growth, std::deque<HarvestSource>* harvest, bool irrigation, bool suitability) {
     std::map<std::string_view, std::vector<Workplace*>> by_input;
     for (auto& work : workplaces) {
         if (work.wares.product < 0) continue;
@@ -1175,6 +1423,7 @@ void find_natural_inputs(Island& island, const ObjectLookup& lookup, std::vector
         work.resources = 0;
         work.full_yield = crop_growth ? required : 1;
         by_input[work.raw()].push_back(&work);
+        work.natural_assessed = harvest != nullptr;
     }
     if (by_input.empty()) return;
     struct Well {
@@ -1192,8 +1441,53 @@ void find_natural_inputs(Island& island, const ObjectLookup& lookup, std::vector
             }
         }
     }
+    std::set<std::tuple<int, int, int>> observed;
+    const auto observe_resource = [&](const IslandObject& record) {
+        if (!harvest) return;
+        const auto* original = lookup(record.id);
+        if (!original) return;
+        const auto* resource = original;
+        const AnlageInfo* growing = nullptr;
+        if (original->kind == "ROHSTWACHS") {
+            resource = mature_crop(original, lookup);
+            if (!resource) resource = mature_tree(original, lookup);
+            if (!resource) return;
+            growing = original;
+        }
+        if (resource->kind != "ROHSTOFF") return;
+        const auto users = by_input.find(resource->ware);
+        if (users == by_input.end()) return;
+        const bool tree = resource->ware == "BAUM";
+        const auto key = std::tuple{record.x, record.y, static_cast<int>(record.id)};
+        if (observed.contains(key)) return;
+        bool used = false;
+        if (!growing && resource->id > 0) {
+            const auto* candidate = lookup(static_cast<std::uint16_t>(resource->id - 1));
+            if ((tree ? mature_tree(candidate, lookup) : mature_crop(candidate, lookup)) == resource) growing = candidate;
+        }
+        const auto area = footprint(*resource, record.x, record.y, record.rotation);
+        for (auto* work : users->second) {
+            if ((!tree && !work->city->owns(record.x, record.y)) ||
+                !in_reach(work->area, std::max(1, work->info->reach), area)) continue;
+            int fertility = irrigation && !tree ? island.fertility_at(record.x, record.y) : 100;
+            int bonus = 0;
+            if (fertility < 100) {
+                for (const auto& well : wells) {
+                    if (well.bonus > bonus && work->city->owns(well.area.x, well.area.y) &&
+                        in_reach(well.area, well.reach, record.x, record.y)) bonus = well.bonus;
+                }
+                fertility = std::min(100, fertility + bonus);
+            }
+            if (suitability && !tree) fertility = effective_crop_fertility(island, resource->ware, record.x, record.y, bonus);
+            work->observed_resources.push_back({&record, resource, growing, fertility});
+            used = true;
+        }
+        if (used) observed.insert(key);
+    };
+
     std::map<std::tuple<int, int, int>, HarvestSource*> seen;
     const auto use_resource = [&](IslandObject& object) {
+        observe_resource(object);
         const auto* resource = lookup(object.id);
         if (!crop_growth && resource && resource->kind == "ROHSTWACHS") resource = mature_crop(resource, lookup);
         if (!resource || resource->kind != "ROHSTOFF") return;
@@ -1220,13 +1514,16 @@ void find_natural_inputs(Island& island, const ObjectLookup& lookup, std::vector
                 const auto* growing = mature == resource && candidate->production_seconds > 0 ? candidate : nullptr;
                 const int tons = tree || resource->ware == "ZUCKERROHR" ? 1 : 3;
                 int fertility = irrigation && !tree ? island.fertility_at(object.x, object.y) : 100;
+                int bonus = 0;
                 if (fertility < 100) {
-                    int bonus = 0;
                     for (const auto& well : wells) {
                         if (well.bonus > bonus && work->city->owns(well.area.x, well.area.y) &&
                             in_reach(well.area, well.reach, object.x, object.y)) bonus = well.bonus;
                     }
                     fertility = std::min(100, fertility + bonus);
+                }
+                if (suitability && !tree) {
+                    fertility = effective_crop_fertility(island, resource->ware, object.x, object.y, bonus);
                 }
                 source = &harvest->emplace_back(HarvestSource{growing, tons, {&object}, true, fertility});
             }
@@ -1367,7 +1664,25 @@ bool run_workplace(Economy& economy, int island, Workplace& work, const CitySupp
         const bool has_ore = !work.ore || work.ore->remaining > 0 || !ore_mine_upgrade(object.id);
         const bool has_input = has_ore && points > 0 && (wares.input < 0 || source || can_use_stock());
         auto& b = *work.building;
-        b.production_state[work.secondary ? 1 : 0] = has_input ? ProductionState::Working : ProductionState::Waiting;
+        const std::size_t diagnostic_line = work.secondary ? 1 : 0;
+        b.production_state[diagnostic_line] = has_input ? ProductionState::Working : ProductionState::Waiting;
+        auto& issue = b.production_issue[diagnostic_line];
+        issue = ProductionIssue::None;
+        if (!has_ore) issue = ProductionIssue::DepletedOre;
+        else if (points == 0) {
+            if (pasture_needed(work) > 0) issue = ProductionIssue::NoPasture;
+            else if (const auto resources = natural_input_status(work); resources.growing > 0)
+                issue = ProductionIssue::ResourcesGrowing;
+            else if (resources.dormant > 0) issue = ProductionIssue::ResourcesDormant;
+            else if (resources.infertile > 0) issue = ProductionIssue::InfertileFields;
+            else if (!work.harvest_sources.empty() && std::ranges::all_of(work.harvest_sources,
+                         [](const HarvestSource* field) { return field->fertility == 0; }))
+                issue = ProductionIssue::InfertileFields;
+            else issue = ProductionIssue::NoResources;
+        } else if (!has_input) {
+            issue = wares.input >= 0 && stock[static_cast<std::size_t>(wares.input)] > 0 ?
+                ProductionIssue::StockOutOfReach : ProductionIssue::MissingInput;
+        }
         if (work.full_yield > 1) {
             auto& percent = pasture_needed(work) > 0 ? b.pasture_yield_percent : b.crop_yield_percent;
             percent = points / work.full_yield;
@@ -1663,6 +1978,84 @@ void supply_taverns(Economy& economy, int island, const FootGround& ground, cons
 
 }  // namespace
 
+std::optional<int> crop_field_fertility(const World& world, const ObjectLookup& lookup,
+    const AnlageInfo& plant, int island_index, int x, int y) {
+    const auto* crop = mature_crop(&plant, lookup);
+    if (!crop && plant.kind == "ROHSTOFF" && full_yield_fields(plant.ware) > 1) crop = &plant;
+    if (!crop || island_index < 0 || static_cast<std::size_t>(island_index) >= world.islands.size()) return std::nullopt;
+    const auto& island = world.islands[static_cast<std::size_t>(island_index)];
+    if (x < 0 || y < 0 || x >= island.width || y >= island.height || island.height_at(x, y) < 48) return std::nullopt;
+    const int human = human_player(world.players);
+    if (human < 0) return std::nullopt;
+    const int player = world.players[static_cast<std::size_t>(human)].number;
+    const auto city = std::ranges::find_if(world.cities, [&](const City& candidate) {
+        return candidate.player == player && candidate.island == island_index && candidate.owns(x, y);
+    });
+    if (city == world.cities.end()) return std::nullopt;
+    const auto rules = world.economy ? world.economy->economy_rules : EconomyRules::SharedStock;
+    if (rules < EconomyRules::CivicResearch) return 100;
+    int bonus = 0;
+    for (const auto& building : island.buildings) {
+        const int candidate = irrigation_bonus(building.id);
+        if (candidate <= bonus || !city->owns(building.x, building.y)) continue;
+        const auto* well = lookup(building.id);
+        if (well && in_reach(footprint(*well, building.x, building.y, building.rotation), well->reach, x, y)) {
+            bonus = candidate;
+        }
+    }
+    if (rules >= EconomyRules::CropSuitability) return effective_crop_fertility(island, crop->ware, x, y, bonus);
+    return std::min(100, island.fertility_at(x, y) + bonus);
+}
+
+std::optional<CropSiteSurvey> survey_crop_site(const World& world, const ObjectLookup& lookup,
+    const AnlageInfo& farm, int island_index, int x, int y, int rotation, int city_index) {
+    if (full_yield_fields(farm.raw) <= 1 || farm.production_seconds <= 0 ||
+        island_index < 0 || static_cast<std::size_t>(island_index) >= world.islands.size() ||
+        city_index < 0 || static_cast<std::size_t>(city_index) >= world.cities.size()) return std::nullopt;
+    const auto& island = world.islands[static_cast<std::size_t>(island_index)];
+    const auto& city = world.cities[static_cast<std::size_t>(city_index)];
+    if (city.island != island_index) return std::nullopt;
+    const auto area = footprint(farm, x, y, rotation);
+    struct Well { Footprint area; int reach; int bonus; };
+    std::vector<Well> wells;
+    const auto rules = world.economy ? world.economy->economy_rules : EconomyRules::SharedStock;
+    if (rules >= EconomyRules::CivicResearch && !island.fertility.empty()) {
+        for (const auto& building : island.buildings) {
+            const int bonus = irrigation_bonus(building.id);
+            if (!bonus || !city.owns(building.x, building.y)) continue;
+            if (const auto* well = lookup(building.id)) {
+                wells.push_back({footprint(*well, building.x, building.y, building.rotation), well->reach, bonus});
+            }
+        }
+    }
+    CropSiteSurvey result;
+    result.minimum = 100;
+    int total = 0;
+    const int reach = std::max(1, farm.reach);
+    for (int fy = std::max(0, area.y - reach); fy < std::min(island.height, area.y + area.height + reach); ++fy) {
+        for (int fx = std::max(0, area.x - reach); fx < std::min(island.width, area.x + area.width + reach); ++fx) {
+            if (area.contains(fx, fy) || !city.owns(fx, fy) || island.height_at(fx, fy) < 48 ||
+                !in_reach(area, reach, fx, fy)) continue;
+            int bonus = 0;
+            for (const auto& well : wells) {
+                if (in_reach(well.area, well.reach, fx, fy)) bonus = std::max(bonus, well.bonus);
+            }
+            const int base = rules >= EconomyRules::CivicResearch ? std::min(100, island.fertility_at(fx, fy)) : 100;
+            const int irrigated = std::min(100, base + bonus);
+            const int fertility = rules >= EconomyRules::CropSuitability
+                ? effective_crop_fertility(island, farm.raw, fx, fy, bonus) : irrigated;
+            ++result.fields;
+            if (irrigated > base) ++result.irrigated_fields;
+            total += fertility;
+            result.minimum = std::min(result.minimum, fertility);
+            result.maximum = std::max(result.maximum, fertility);
+        }
+    }
+    if (result.fields) result.fertility = total / result.fields;
+    else result.minimum = 0;
+    return result;
+}
+
 StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup) {
     StepReport report;
     ++economy.seconds;
@@ -1705,6 +2098,9 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
                 }
             }
             if (!city) continue;
+            b.production_issue = {};
+            b.collection_state = {};
+            b.natural_inputs = {};
             const auto lines = production_lines(*object, world.ware_types, economy.economy_rules);
             const auto wares = lines[0];
             Workplace work{&b, object, city, wares, footprint(*object, b.x, b.y, b.rotation)};
@@ -1738,7 +2134,8 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
             std::deque<HarvestSource> sources;
             if (economy.economy_rules >= EconomyRules::NaturalResources) {
                 find_natural_inputs(island, lookup, workplaces, crop_growth, harvest_cycles ? &sources : nullptr,
-                                    economy.economy_rules >= EconomyRules::CivicResearch);
+                                    economy.economy_rules >= EconomyRules::CivicResearch,
+                                    economy.economy_rules >= EconomyRules::CropSuitability);
             }
             if (pastures) find_pastures(island, lookup, workplaces);
             const bool needs_road = economy.economy_rules >= EconomyRules::RoadCollection;
@@ -1785,6 +2182,28 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
             } else {
                 for (const auto& work : workplaces) collect_goods(work, supply.at(work.city), needs_road);
             }
+            for (const auto& work : workplaces) {
+                if (work.wares.product < 0) continue;
+                work.building->natural_inputs[work.secondary ? 1 : 0] = natural_input_status(work);
+                auto& state = work.building->collection_state[work.secondary ? 1 : 0];
+                if (work.stock() <= 0) { state = CollectionState::NoStock; continue; }
+                const auto& city_supply = supply.at(work.city);
+                bool in_range = false, connected = false, en_route = false;
+                for (const auto* market : city_supply.markets) {
+                    if (!in_reach(market->area, std::max(1, market->info->reach), work.area)) continue;
+                    in_range = true;
+                    if (!can_collect(*market, work, needs_road)) continue;
+                    connected = true;
+                    if (timed_collection) {
+                        const auto found = economy.collection_carts.find({static_cast<int>(i), market->building->x, market->building->y});
+                        if (found != economy.collection_carts.end() && found->second.delivery_second > economy.seconds &&
+                            found->second.producer == CollectionProduct{work.building->x, work.building->y, work.building->id, work.secondary})
+                            en_route = true;
+                    }
+                }
+                state = !in_range ? CollectionState::NoMarket : !connected ? CollectionState::NoRoad :
+                    en_route ? CollectionState::CartEnRoute : CollectionState::AwaitingCollection;
+            }
         }
         if (plants_changed) report.plant_islands_changed.push_back(static_cast<int>(i));
     }
@@ -1793,7 +2212,14 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
         std::erase_if(economy.tavern_deliveries, [&](const auto& delivery) { return !active_taverns.contains(delivery.first); });
     }
     report.arrived = sail(world, 1.0f);
+    survey_islands(world, player.number);
+    std::vector<int> skipped;
+    if (world.units) for (const auto& unit : *world.units) skipped.push_back(unit.trade ? unit.trade->failed_pickups : 0);
     report.trade_departed = service_trade_routes(world, lookup);
+    if (world.units) for (std::size_t u = 0; u < world.units->size(); ++u) {
+        const auto& unit = (*world.units)[u];
+        if (unit.trade && skipped[u] < 3 && unit.trade->failed_pickups >= 3) ++report.trade_route_warnings;
+    }
     for (auto& [city, sales] : economy.resident_sales) {
         auto& expired = sales.gold_by_second[static_cast<std::size_t>(economy.seconds % 60)];
         sales.last_minute -= expired;

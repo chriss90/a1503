@@ -36,6 +36,8 @@ bool owns_footprint(const City& city, const Footprint& f) {
     return true;
 }
 
+}  // namespace
+
 // The human player's city on `island` that owns every field of `f`, or -1.
 int owning_city(const World& world, int island, const Footprint& f) {
     const int human = human_player(world.players);
@@ -47,6 +49,8 @@ int owning_city(const World& world, int island, const Footprint& f) {
     }
     return -1;
 }
+
+namespace {
 
 bool is_warehouse(const AnlageInfo& object) { return object.kind == "KONTOR"; }
 bool expands_territory(const AnlageInfo& object) { return object.kind == "MARKT" && object.reach > 0; }
@@ -825,6 +829,7 @@ bool set_production(const World& world, const ObjectLookup& lookup, int island, 
         if (building.id == id && building.x == x && building.y == y) {
             building.production = policy;
             building.production_state = {};
+            building.production_issue = {};
         }
     }
     return true;
@@ -890,6 +895,8 @@ std::string format_savegame(const std::string& scenario, const std::vector<Actio
                 << a.trade.ware << " " << a.trade.tons << "\n";
         } else if (a.kind == Action::Kind::StopTradeRoute) {
             out << "stop_ship_trade " << a.unit << "\n";
+        } else if (a.kind == Action::Kind::PauseTradeRoute || a.kind == Action::Kind::ResumeTradeRoute) {
+            out << (a.kind == Action::Kind::PauseTradeRoute ? "pause_ship_trade " : "resume_ship_trade ") << a.unit << "\n";
         } else {
             out << "demolish " << a.island << " " << a.x << " " << a.y << "\n";
         }
@@ -910,7 +917,7 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
     int version = 0;
     const auto [end, error] = std::from_chars(line.data() + prefix.size(), line.data() + line.size(), version);
     if (error != std::errc{} || end != line.data() + line.size()) throw FormatError("invalid a1503 save version");
-    if (version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::MountainResources)) {
+    if (version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::TradeContinuity)) {
         throw FormatError("unsupported a1503 save version " + std::to_string(version));
     }
     const auto rules = static_cast<EconomyRules>(version);
@@ -956,10 +963,13 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
             a.kind = Action::Kind::Sail;
         } else if (word == "ship_trade" && (words >> a.unit >> a.trade.source >> a.trade.destination >> a.trade.ware >> a.trade.tons) &&
                    a.unit >= 0 && a.trade.source >= 0 && a.trade.destination >= 0 &&
-                   a.trade.source != a.trade.destination && a.trade.ware >= 0 && a.trade.tons > 0 && a.trade.tons <= kHoldTons) {
+                   a.trade.source != a.trade.destination && a.trade.ware >= 0 && a.trade.tons > 0 && (rules >= EconomyRules::ShipCapacity || a.trade.tons <= kHoldTons)) {
             a.kind = Action::Kind::StartTradeRoute;
         } else if (word == "stop_ship_trade" && (words >> a.unit) && a.unit >= 0) {
             a.kind = Action::Kind::StopTradeRoute;
+        } else if ((word == "pause_ship_trade" || word == "resume_ship_trade") && (words >> a.unit) &&
+                   a.unit >= 0 && rules >= EconomyRules::TradeContinuity) {
+            a.kind = word == "pause_ship_trade" ? Action::Kind::PauseTradeRoute : Action::Kind::ResumeTradeRoute;
         } else if ((word == "load" || word == "unload") && (words >> a.unit >> a.ware >> a.keep) && a.unit >= 0 && a.keep > 0) {
             a.kind = word == "load" ? Action::Kind::Load : Action::Kind::Unload;
         } else if (word == "wait" && (words >> a.seconds) && a.seconds >= 0) {
@@ -1230,6 +1240,11 @@ std::size_t replay(const World& scenario, const ObjectLookup& lookup, const std:
             const bool ok = a.kind == Action::Kind::StartTradeRoute
                 ? start_trade_route(world, lookup, a.unit, a.trade) == TradeRouteResult::Started
                 : stop_trade_route(world, a.unit);
+            if (ok) ++done;
+            continue;
+        }
+        if (a.kind == Action::Kind::PauseTradeRoute || a.kind == Action::Kind::ResumeTradeRoute) {
+            const bool ok = a.kind == Action::Kind::PauseTradeRoute ? pause_trade_route(world, a.unit) : resume_trade_route(world, a.unit);
             if (ok) ++done;
             continue;
         }

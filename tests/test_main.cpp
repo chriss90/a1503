@@ -1859,6 +1859,142 @@ void test_civic_research() {
     CHECK(research_status(economy, world, lookup, 0, ResearchTopic::Library).capacity == 70);
 }
 
+
+void test_research_access() {
+    const auto classes = parse_bgruppen(
+        "[BGRUPPE]\nBGruppeNr: BUERGER\nWohnmax: 200\n[BAUSTUFEN]\n"
+        "Stufe: INFRA_STUFE_3D, 0, 1\nWissen: INFRA_STUFE_3D, 70\n");
+    std::map<std::uint16_t, AnlageInfo> objects;
+    for (const auto& [id, kind] : {std::pair{540, "BUERGER"}, {1318, "SCHULE"}, {1379, "HOCHSCHULE"}}) {
+        auto& info = objects[static_cast<std::uint16_t>(id)];
+        info.id = static_cast<std::uint16_t>(id);
+        info.kind = kind;
+    }
+    objects[1318].size_x = 2;
+    objects[1379].size_x = 2;
+    objects[1379].reach = 4;
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        const auto it = objects.find(id);
+        return it == objects.end() ? nullptr : &it->second;
+    };
+    std::vector<Island> islands(1);
+    auto& land = islands[0];
+    land.width = 32; land.height = 16; land.heights.assign(512, 48);
+    land.buildings = {{540, 0, 0, 48, 0, 0}, {1318, 0, 0, 48, 3, 3}, {1379, 0, 0, 48, 20, 3}};
+    std::vector<City> cities(2);
+    cities[0].island = cities[1].island = 0;
+    cities[1].player = 1;
+    for (int y = 0; y < 16; y += 8) for (int x = 0; x < 32; x += 8)
+        cities[0].territory.push_back({x, y, ~0ull});
+    std::vector<Player> players(1);
+    players[0].kind = 8; players[0].money = 10000;
+    const std::vector<std::string> wares;
+    Economy economy;
+    economy.economy_rules = EconomyRules::CivicResearch;
+    economy.settled = true;
+    economy.inhabitants[{0, 0, 0, 540}] = 200;
+    economy.study_seconds[0] = 70*kKnowledgeSecondsPerPoint;
+    World world{islands, cities, players, wares, nullptr, nullptr, &classes, nullptr, &economy};
+    const auto topic = ResearchTopic::Library;
+    const auto site = [&] { return research_site(world, lookup, 0, 3, 3, 1318); };
+    const auto status = [&] { return research_status_at(economy, world, lookup, 0, 3, 3, 1318, topic); };
+    const auto start = [&] { return start_research_at(economy, world, lookup, 0, 3, 3, 1318, topic); };
+    CHECK(site() && site()->city == 0 && !site()->is_university && !site()->university_access);
+    CHECK((site()->linked_university == std::tuple{20, 3, std::uint16_t{1379}}));
+    CHECK(research_status(economy, world, lookup, 0, topic).can_start);
+    CHECK(status().needs_university && !status().can_start);
+    CHECK(research_status_at(economy, world, lookup, 0, 3, 3, 1318, ResearchTopic::Well).can_start);
+    const auto original_gold = players[0].money;
+    CHECK(!start() && players[0].money == original_gold && economy.study_seconds[0] == 70*kKnowledgeSecondsPerPoint);
+    CHECK(research_progress(economy, world, lookup, topic).phase == ResearchPhase::NotStarted);
+    CHECK(!research_site(world, lookup, -1, 3, 3, 1318));
+    CHECK(!research_site(world, lookup, 1, 3, 3, 1318));
+    CHECK(!research_site(world, lookup, 0, 4, 3, 1318));
+    CHECK(!research_site(world, lookup, 0, 0, 0, 540));
+    CHECK(!research_site(world, lookup, 0, 0, 0, 999));
+    CHECK(!start_research_at(economy, world, lookup, 0, 4, 3, 1318, topic));
+    cities[0].territory.clear(); cities[1].territory = {{0, 0, ~0ull}};
+    CHECK(!site());
+    cities[0].territory = {{0, 0, ~(1ull << (3*8+4))}};
+    CHECK(!site()); // Anchor is owned; the second field of the school is foreign.
+    cities[0].territory = {{0, 0, ~0ull}, {8, 0, ~0ull}, {16, 0, ~0ull}, {24, 0, ~0ull}};
+    land.buildings[2].x = 7;
+    CHECK(site()->university_access && status().can_start);
+    cities[0].territory.erase(cities[0].territory.begin()+1);
+    CHECK(!site()->linked_university && status().needs_university); // University's footprint crosses the border.
+    cities[0].territory.push_back({8, 0, ~0ull});
+    land.buildings[2].rotation = 1;
+    CHECK(site()->university_access); // Rotated footprint is used.
+    land.buildings[2].x = 20;
+    land.buildings.push_back({1379, 0, 0, 48, 7, 3});
+    CHECK((site()->linked_university == std::tuple{7, 3, std::uint16_t{1379}}));
+    land.buildings.push_back({1379, 0, 0, 48, 3, 7});
+    const auto chosen = site()->linked_university;
+    std::reverse(land.buildings.begin(), land.buildings.end());
+    CHECK(site()->linked_university == chosen); // Stable navigation independent of file order.
+    std::reverse(land.buildings.begin(), land.buildings.end());
+    CHECK(research_site(world, lookup, 0, 20, 3, 1379)->is_university);
+    CHECK(research_status_at(economy, world, lookup, 0, 20, 3, 1379, topic).can_start);
+    const auto saved_buildings = land.buildings;
+    const auto saved_territory = cities[0].territory;
+    land.buildings.resize(3);
+    std::erase_if(cities[0].territory, [](const auto& territory) { return territory.x == 16; });
+    cities[1].territory = {{16, 0, ~0ull}};
+    CHECK(!site()->linked_university); // A neighbouring foreign university never grants access.
+    cities[1].player = 0;
+    CHECK(!site()->linked_university); // Nor does a university in a second city of the same player.
+    cities[0].territory = saved_territory;
+    objects[1379].reach = 1;
+    land.buildings[2].x = 6;
+    objects[1380] = objects[1379]; objects[1380].id = 1380; objects[1380].reach = 30;
+    land.buildings.push_back({1380, 0, 0, 48, 20, 3});
+    CHECK(site()->university_access);
+    CHECK((site()->linked_university == std::tuple{20, 3, std::uint16_t{1380}}));
+    // The farther supporting university wins over a nearer one whose reach is too short.
+    land.buildings = saved_buildings; objects[1379].reach = 4; objects.erase(1380);
+    players[0].kind = 0;
+    CHECK(!site() && !start());
+    players[0].kind = 8;
+    economy.study_seconds[0] = 10*kKnowledgeSecondsPerPoint; players[0].money = 5;
+    CHECK(status().missing_knowledge == research_cost(topic).knowledge - 10);
+    CHECK(status().missing_gold == research_cost(topic).gold - 5);
+    CHECK(!start());
+    economy.study_seconds[0] = 70*kKnowledgeSecondsPerPoint; players[0].money = original_gold;
+    CHECK(start());
+    CHECK(players[0].money == original_gold - research_cost(topic).gold);
+    const auto paid_gold = players[0].money;
+    CHECK(status().busy && !start());
+    CHECK(players[0].money == paid_gold && economy.research(topic).seconds_left == research_cost(topic).seconds);
+    auto progress = research_progress(economy, world, lookup, topic);
+    CHECK(progress.phase == ResearchPhase::Active && progress.percent == 0);
+    step(economy, world, lookup);
+    CHECK(economy.research(topic).seconds_left == research_cost(topic).seconds - 1);
+    // Viewing a distant school must not label a university's active city project as paused.
+    land.buildings.resize(3); land.buildings[2].x = 20;
+    CHECK(status().needs_university && research_progress(economy, world, lookup, topic).phase == ResearchPhase::Active);
+    economy.research(topic).seconds_left = research_cost(topic).seconds/2;
+    CHECK(research_progress(economy, world, lookup, topic).percent == 50);
+    land.buildings.pop_back();
+    CHECK(research_progress(economy, world, lookup, topic).phase == ResearchPhase::NoUniversity);
+    step(economy, world, lookup);
+    CHECK(economy.research(topic).seconds_left == research_cost(topic).seconds/2);
+    land.buildings.pop_back();
+    CHECK(research_progress(economy, world, lookup, topic).phase == ResearchPhase::NoSchool);
+    land.buildings.clear();
+    CHECK(research_progress(economy, world, lookup, topic).phase == ResearchPhase::NoHousing);
+    cities[0].player = 1;
+    CHECK(research_progress(economy, world, lookup, topic).phase == ResearchPhase::NoCity);
+    cities[0].player = 0; world.classes = nullptr;
+    CHECK(research_progress(economy, world, lookup, topic).phase == ResearchPhase::NoData);
+    economy.research(topic).seconds_left = research_cost(topic).seconds+100;
+    CHECK(research_progress(economy, world, lookup, topic).percent == 0);
+    economy.research(topic) = {-1, 0, true};
+    CHECK(research_progress(economy, world, lookup, topic).phase == ResearchPhase::Complete);
+    CHECK(research_progress(economy, world, lookup, topic).percent == 100);
+    CHECK(std::string(research_pause_reason(ResearchPhase::Active)).empty());
+    CHECK(!std::string(research_pause_reason(ResearchPhase::NoUniversity)).empty());
+}
+
 void test_city_fires() {
     AnlageInfo home;
     home.id = 501;
@@ -2107,6 +2243,7 @@ void test_ore_reserves() {
     CHECK(last_ton.produced == 1 && last_ton.shallow_ore_depleted == 1 && last_ton.small_mines_depleted == 1);
     CHECK(step(economy, world, lookup).produced == 0 && land.buildings[0].local_stock == 2);
     CHECK(land.buildings[0].production_state[0] == ProductionState::Waiting);
+    CHECK(land.buildings[0].production_issue[0] == ProductionIssue::DepletedOre);
     CHECK(demolish(world, lookup, {}, 0, 1, 1).ok);
     CHECK(build(world, lookup, {}, 1205, 0, 1, 1, 0).ok());
     CHECK(step(economy, world, lookup).produced == 0 && ore_reserve_at(land, 1, 1)->remaining == 0);
@@ -2919,9 +3056,97 @@ void test_harvest_cycles() {
     CHECK(replay(restored, lookup, {}, restored_actions, &loaded) == actions.size());
     CHECK(saved_islands[0].objects.empty() && saved_islands[0].buildings[2].local_stock == 4 &&
           saved_islands[0].buildings[3].harvested_tons == 1);
+    CHECK(saved_islands[0].buildings[2].natural_inputs == island.buildings[2].natural_inputs);
     Economy old;
     old.economy_rules = EconomyRules::TavernDeliveries;
     CHECK(step(old, old_world, lookup).produced == 3 && old_islands[0].objects[0].id == 105);
+}
+
+void test_resource_growth_status() {
+    std::map<std::uint16_t, AnlageInfo> objects;
+    for (const auto& [id, kind, ware, raw, seconds] : {
+             std::tuple<std::uint16_t, const char*, const char*, const char*, float>{104, "ROHSTWACHS", "", "", 10},
+             {105, "ROHSTOFF", "BAUM", "", 0}, {712, "ROHSTWACHS", "", "", 10},
+             {713, "ROHSTOFF", "GETREIDE", "", 0}, {801, "PLANTAGE", "HOLZ", "BAUM", 100},
+             {811, "PLANTAGE", "KORN", "GETREIDE", 100}}) {
+        auto& object = objects[id];
+        object.id = id;
+        object.kind = kind;
+        object.ware = ware;
+        object.raw = raw;
+        object.production_seconds = seconds;
+        object.reach = 3;
+    }
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        const auto found = objects.find(id);
+        return found == objects.end() ? nullptr : &found->second;
+    };
+    const std::vector<std::string> wares{"HOLZ", "KORN"};
+    std::vector<Island> islands(1);
+    auto& land = islands[0];
+    land.width = land.height = 8;
+    land.heights.assign(64, 48);
+    land.gfx.assign(64, 0);
+    land.fertility.assign(64, 60);
+    land.fertility[4*8 + 4] = 0;
+    land.buildings = {{811, 0, 0, 48, 3, 3}, {712, 0, 0, 48, 3, 4},
+                      {713, 0, 0, 48, 4, 3}, {713, 0, 0, 48, 4, 4}, {713, 0, 0, 48, 7, 7},
+                      {712, 0, 0, 48, 2, 3}};
+    land.objects = {{712, 0, 0, 48, 3, 4}}; // duplicated scenario record
+    std::vector<City> cities(1);
+    cities[0].island = 0;
+    cities[0].territory = {{0, 0, ~(1ull << (3*8 + 2))}};
+    std::vector<Player> players(1);
+    players[0].kind = 8;
+    Economy economy;
+    economy.economy_rules = EconomyRules::CropSuitability;
+    const World world{islands, cities, players, wares, nullptr, nullptr, nullptr, nullptr, &economy};
+    CHECK(step(economy, world, lookup).produced == 0);
+    const auto status = land.buildings[0].natural_inputs[0];
+    CHECK(status.ready == 1 && status.growing == 1 && status.infertile == 1 && status.dormant == 0);
+    CHECK(status.required == 22 && status.next_ready_seconds == 9 && status.next_x == 3 && status.next_y == 4);
+    CHECK(land.buildings[0].production_state[0] == ProductionState::Working);
+    CHECK(set_production(world, lookup, 0, 3, 3, 811, {true, true, true}));
+    const auto progress = land.buildings[0].production_progress;
+    step(economy, world, lookup);
+    CHECK(land.buildings[0].natural_inputs[0].next_ready_seconds == 8);
+    CHECK(land.buildings[0].production_progress == progress);
+    for (int i = 0; i < 8; ++i) step(economy, world, lookup);
+    CHECK(land.buildings[0].natural_inputs[0].ready == 2 && land.buildings[0].natural_inputs[0].growing == 0);
+    CHECK(land.buildings[0].natural_inputs[0].next_ready_seconds == -1);
+    land.objects.clear();
+    land.buildings = {{811, 0, 0, 48, 3, 3}, {712, 0, 0, 48, 3, 4}};
+    step(economy, world, lookup);
+    CHECK(land.buildings[0].production_issue[0] == ProductionIssue::ResourcesGrowing);
+    CHECK(production_description(objects[811], land.buildings[0], wares, economy.economy_rules) == "Waiting for growth");
+    CHECK(!production_has_problem(objects[811], land.buildings[0], wares, economy.economy_rules));
+    land.fertility.assign(64, 0);
+    step(economy, world, lookup);
+    CHECK(land.buildings[0].production_issue[0] == ProductionIssue::InfertileFields);
+    CHECK(land.buildings[0].natural_inputs[0].infertile == 1 && land.buildings[0].natural_inputs[0].growing == 0);
+    CHECK(production_has_problem(objects[811], land.buildings[0], wares, economy.economy_rules));
+    land.buildings.resize(1);
+    step(economy, world, lookup);
+    CHECK(land.buildings[0].production_issue[0] == ProductionIssue::NoResources);
+    CHECK(land.buildings[0].natural_inputs[0].required == 22 && land.buildings[0].natural_inputs[0].ready == 0);
+    land.buildings = {{801, 0, 0, 48, 3, 3}};
+    land.objects = {{104, 0, 0, 48, 3, 4}};
+    step(economy, world, lookup);
+    CHECK(land.buildings[0].production_issue[0] == ProductionIssue::ResourcesDormant);
+    CHECK(land.buildings[0].natural_inputs[0].dormant == 1 && land.buildings[0].natural_inputs[0].growing == 0);
+    CHECK(production_has_problem(objects[801], land.buildings[0], wares, economy.economy_rules));
+    land.objects[0].growth_seconds = 0;
+    step(economy, world, lookup);
+    CHECK(land.buildings[0].production_issue[0] == ProductionIssue::ResourcesGrowing);
+    CHECK(land.buildings[0].natural_inputs[0].growing == 1 && land.buildings[0].natural_inputs[0].next_ready_seconds == 9);
+    CHECK(!production_has_problem(objects[801], land.buildings[0], wares, economy.economy_rules));
+    land.objects.clear();
+    land.buildings.push_back({104, 0, 0, 48, 3, 4});
+    step(economy, world, lookup);
+    CHECK(land.buildings[0].natural_inputs[0].growing == 1); // planted trees grow under these rules
+    economy.economy_rules = EconomyRules::CropGrowthAndTaverns;
+    step(economy, world, lookup);
+    CHECK(land.buildings[0].natural_inputs[0].required == 0); // no unsupported survey in older rules
 }
 
 void test_irrigation() {
@@ -2978,6 +3203,223 @@ void test_irrigation() {
     step(economy, world, lookup);
     CHECK(island.buildings[0].crop_yield_percent == 0 &&
           island.buildings[0].production_state[0] == ProductionState::Waiting);
+}
+
+void test_crop_suitability_production() {
+    Island sample;
+    sample.width = sample.height = 1;
+    sample.has_crop_records = true;
+    for (const auto& crop : special_crops()) {
+        for (int climate = 0; climate < 6; ++climate) {
+            sample.climate = climate;
+            for (const bool native : {false, true}) {
+                sample.crop_records = native ? std::vector<std::string>{std::string(crop.record)} : std::vector<std::string>{};
+                const int factor = !(crop.climates & (1u << climate)) ? 0 : native ? 100 : 50;
+                for (const int soil : {0, 5, 10}) {
+                    sample.fertility = {static_cast<std::uint8_t>(soil)};
+                    for (const int bonus : {0, 20, 40}) {
+                        CHECK(effective_crop_fertility(sample, crop.record, 0, 0, bonus) ==
+                              std::min(100, soil*10 + bonus)*factor/100);
+                    }
+                }
+            }
+        }
+    }
+    sample.climate = 2;
+    sample.crop_records = {"KRÄUTER"};
+    sample.fertility = {10};
+    CHECK(effective_crop_fertility(sample, "KR\xC4UTER", 0, 0) == 100);
+    CHECK(effective_crop_fertility(sample, "GETREIDE", 0, 0) == 100);
+    sample.has_crop_records = false;
+    CHECK(effective_crop_fertility(sample, "WEINTRAUBEN", 0, 0) == 100);
+    sample.has_crop_records = true;
+    sample.climate = -1;
+    CHECK(effective_crop_fertility(sample, "WEINTRAUBEN", 0, 0) == 100);
+
+    std::map<std::uint16_t, AnlageInfo> objects;
+    objects[811] = AnlageInfo{.id = 811, .kind = "PLANTAGE"};
+    objects[811].ware = "KORN";
+    objects[811].raw = "WEINTRAUBEN";
+    objects[811].production_seconds = 1;
+    objects[811].reach = 4;
+    objects[713] = AnlageInfo{.id = 713, .kind = "ROHSTOFF"};
+    objects[713].ware = "WEINTRAUBEN";
+    objects[1341] = AnlageInfo{.id = 1341, .kind = "BRUNNEN"};
+    objects[1341].reach = 4;
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        const auto it = objects.find(id);
+        return it == objects.end() ? nullptr : &it->second;
+    };
+    std::vector<Island> islands(1);
+    auto& land = islands[0];
+    land.width = land.height = 8;
+    land.heights.assign(64, 48);
+    land.fertility.assign(64, 10);
+    land.has_crop_records = true;
+    land.climate = 2;
+    land.buildings = {{811, 0, 0, 48, 4, 2}, {713, 0, 19, 48, 4, 3}};
+    const auto initial = islands;
+    std::vector<City> cities(1);
+    cities[0].island = 0;
+    cities[0].territory = {{0, 0, ~0ull}};
+    std::vector<Player> players(1);
+    players[0].kind = 8;
+    const std::vector<std::string> wares{"KORN"};
+    const World world{islands, cities, players, wares};
+    Economy economy;
+    economy.economy_rules = EconomyRules::CropSuitability;
+    step(economy, world, lookup);
+    CHECK(std::abs(land.buildings[0].production_progress[0] - 0.5/49) < 1e-9);
+    land.crop_records = {"WEINTRAUBEN"};
+    land.buildings[0].production_progress[0] = 0;
+    step(economy, world, lookup);
+    CHECK(std::abs(land.buildings[0].production_progress[0] - 1.0/49) < 1e-9);
+    land.crop_records.clear();
+    land.fertility.assign(64, 5);
+    land.buildings.push_back({1341, 0, 0, 48, 5, 3});
+    land.buildings[0].production_progress[0] = 0;
+    step(economy, world, lookup);
+    CHECK(std::abs(land.buildings[0].production_progress[0] - 0.35/49) < 1e-9);
+    land.climate = 0;
+    land.buildings[0].production_progress[0] = 0;
+    step(economy, world, lookup);
+    CHECK(land.buildings[0].production_progress[0] == 0 &&
+          land.buildings[0].production_state[0] == ProductionState::Waiting);
+    CHECK(land.buildings[0].production_issue[0] == ProductionIssue::InfertileFields);
+    islands = initial;
+    Economy legacy;
+    legacy.economy_rules = EconomyRules::ShipCapacity;
+    step(legacy, world, lookup);
+    CHECK(std::abs(islands[0].buildings[0].production_progress[0] - 1.0/49) < 1e-9);
+    islands = initial;
+    Economy replayed;
+    const Action wait{.kind = Action::Kind::Wait, .seconds = 60};
+    std::string scenario;
+    const auto saved = format_savegame("crops.sze", {wait}, EconomyRules::CropSuitability);
+    const auto actions = parse_savegame(saved, scenario, &replayed.economy_rules);
+    CHECK(replayed.economy_rules == EconomyRules::CropSuitability && replay(world, lookup, {}, actions, &replayed) == 1);
+    CHECK(islands[0].buildings[0].local_stock == 0);
+    CHECK(std::abs(islands[0].buildings[0].production_progress[0] - 30.0/49) < 1e-9);
+}
+
+void test_crop_site_survey() {
+    std::vector<Island> islands(1);
+    auto& land = islands[0];
+    land.width = land.height = 8;
+    land.heights.assign(64, 48);
+    land.fertility.assign(64, 5);
+    land.has_crop_records = true;
+    land.climate = 2;
+    std::vector<City> cities(2);
+    for (auto& city : cities) {
+        city.island = 0;
+        city.territory = {{0, 0, ~0ull}};
+    }
+    cities[1].territory.clear();
+    std::vector<Player> players(1);
+    players[0].kind = 8;
+    const std::vector<std::string> wares;
+    Economy economy;
+    economy.economy_rules = EconomyRules::CropSuitability;
+    const World world{islands, cities, players, wares, nullptr, nullptr, nullptr, nullptr, &economy};
+    AnlageInfo farm;
+    farm.id = 822;
+    farm.kind = "PLANTAGE";
+    farm.raw = "WEINTRAUBEN";
+    farm.production_seconds = 1;
+    farm.size_x = 2;
+    farm.size_y = 3;
+    farm.reach = 3;
+    AnlageInfo well;
+    well.id = 1341;
+    well.reach = 20;
+    well.size_x = well.size_y = 1;
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* { return id == well.id ? &well : nullptr; };
+    for (int rotation = 0; rotation < 4; ++rotation) {
+        const auto report = survey_crop_site(world, lookup, farm, 0, 3, 3, rotation, 0);
+        CHECK(report && report->fields > 0 && report->fertility == 25 && report->minimum == 25 && report->maximum == 25);
+    }
+    CHECK(!survey_crop_site(world, lookup, farm, -1, 3, 3, 0, 0));
+    CHECK(!survey_crop_site(world, lookup, farm, 0, 3, 3, 0, -1));
+    const auto empty = survey_crop_site(world, lookup, farm, 0, 3, 3, 0, 1);
+    CHECK(empty && empty->fields == 0 && empty->fertility == 0 && empty->minimum == 0);
+    land.buildings.push_back({1341, 0, 0, 48, 1, 1});
+    auto report = survey_crop_site(world, lookup, farm, 0, 3, 3, 0, 0);
+    CHECK(report && report->fertility == 35 && report->irrigated_fields == report->fields);
+    land.buildings.push_back({1341, 0, 0, 48, 2, 1});
+    report = survey_crop_site(world, lookup, farm, 0, 3, 3, 0, 0);
+    CHECK(report && report->fertility == 35); // well bonuses do not stack
+    land.crop_records = {"WEINTRAUBEN"};
+    report = survey_crop_site(world, lookup, farm, 0, 3, 3, 0, 0);
+    CHECK(report && report->fertility == 70);
+    economy.economy_rules = EconomyRules::ShipCapacity;
+    land.crop_records.clear();
+    report = survey_crop_site(world, lookup, farm, 0, 3, 3, 0, 0);
+    CHECK(report && report->fertility == 70); // older rules ignore ANBAU
+    economy.economy_rules = EconomyRules::CropSuitability;
+    land.climate = 0;
+    report = survey_crop_site(world, lookup, farm, 0, 3, 3, 0, 0);
+    CHECK(report && report->fertility == 0);
+    land.has_crop_records = false;
+    report = survey_crop_site(world, lookup, farm, 0, 3, 3, 0, 0);
+    CHECK(report && report->fertility == 70);
+    const int count = report->fields;
+    land.heights.assign(64, 0);
+    report = survey_crop_site(world, lookup, farm, 0, 3, 3, 0, 0);
+    CHECK(report && report->fields == 0 && count > 0); // water excluded
+    land.heights.assign(64, 48);
+    land.climate = 2;
+    land.has_crop_records = true;
+    land.crop_records.clear();
+    land.fertility.assign(64, 5);
+    land.buildings.clear();
+    AnlageInfo seed;
+    seed.id = 712;
+    seed.kind = "ROHSTWACHS";
+    AnlageInfo mature;
+    mature.id = 713;
+    mature.kind = "ROHSTOFF";
+    mature.ware = "WEINTRAUBEN";
+    const ObjectLookup plants = [&](std::uint16_t id) -> const AnlageInfo* {
+        if (id == seed.id) return &seed;
+        if (id == mature.id) return &mature;
+        return lookup(id);
+    };
+    CHECK(crop_field_fertility(world, plants, seed, 0, 3, 3) == 25);
+    CHECK(crop_field_fertility(world, plants, mature, 0, 3, 3) == 25);
+    land.buildings.push_back({1341, 0, 0, 48, 1, 1});
+    CHECK(crop_field_fertility(world, plants, seed, 0, 3, 3) == 35);
+    land.crop_records = {"WEINTRAUBEN"};
+    CHECK(crop_field_fertility(world, plants, seed, 0, 3, 3) == 70);
+    economy.economy_rules = EconomyRules::MountainMines;
+    CHECK(crop_field_fertility(world, plants, seed, 0, 3, 3) == 100);
+    economy.economy_rules = EconomyRules::ShipCapacity;
+    land.crop_records.clear();
+    CHECK(crop_field_fertility(world, plants, seed, 0, 3, 3) == 70);
+    economy.economy_rules = EconomyRules::CropSuitability;
+    for (int climate = 0; climate < 6; ++climate) {
+        land.climate = climate;
+        for (int soil = 0; soil <= 10; ++soil) {
+            land.fertility.assign(64, static_cast<std::uint8_t>(soil));
+            CHECK(crop_field_fertility(world, plants, seed, 0, 3, 3) ==
+                  effective_crop_fertility(land, mature.ware, 3, 3, 20));
+        }
+    }
+    CHECK(!crop_field_fertility(world, plants, seed, -1, 3, 3));
+    CHECK(!crop_field_fertility(world, plants, seed, 0, -1, 3));
+    CHECK(!crop_field_fertility(world, plants, seed, 0, 8, 3));
+    land.heights[3*8+3] = 0;
+    CHECK(!crop_field_fertility(world, plants, seed, 0, 3, 3));
+    land.heights[3*8+3] = 48;
+    cities[0].player = 1;
+    CHECK(!crop_field_fertility(world, plants, seed, 0, 3, 3));
+    cities[0].player = 0;
+    seed.id = 104;
+    CHECK(!crop_field_fertility(world, plants, seed, 0, 3, 3));
+    farm.raw = "BAUM";
+    CHECK(!survey_crop_site(world, lookup, farm, 0, 3, 3, 0, 0));
+    farm.raw = "UNUSED";
+    CHECK(!survey_crop_site(world, lookup, farm, 0, 3, 3, 0, 0));
 }
 
 void test_pastures_and_small_farm() {
@@ -3078,6 +3520,26 @@ void test_production_controls() {
         return found == objects.end() ? nullptr : &found->second;
     };
     const std::vector<std::string> wares{"NAHRUNG", "ALKOHOL"};
+    {
+        IslandObject site;
+        const auto activity = [&] { return production_activity(objects.at(809), site, wares, EconomyRules::ProductionControls); };
+        CHECK(activity() == ProductionActivity::Enabled);
+        site.production_state = {ProductionState::Waiting, ProductionState::Working};
+        CHECK(activity() == ProductionActivity::Working);
+        site.production.secondary = false;
+        CHECK(activity() == ProductionActivity::Waiting); // disabled output cannot make a workplace active
+        site.production.primary = false;
+        CHECK(activity() == ProductionActivity::Disabled);
+        site.production.paused = true;
+        CHECK(activity() == ProductionActivity::Paused);
+        site.production = {};
+        site.production_state = {ProductionState::Unknown, ProductionState::Waiting};
+        CHECK(activity() == ProductionActivity::Waiting);
+        site.production_state = {ProductionState::Working, ProductionState::Waiting};
+        CHECK(activity() == ProductionActivity::Working);
+        site.production_state = {ProductionState::Unknown, ProductionState::Working};
+        CHECK(production_activity(objects.at(810), site, wares, EconomyRules::ProductionControls) == ProductionActivity::Enabled);
+    }
     std::vector<Island> islands(1);
     auto& island = islands.front();
     island.width = island.height = 8;
@@ -3150,6 +3612,114 @@ void test_production_controls() {
     CHECK(replay(restored, lookup, {}, actions, &loaded) == actions.size());
     CHECK(saved_islands[0].buildings[2].local_stock == 1 && saved_islands[0].buildings[3].production == alcohol_only &&
           saved_cities[0].stock == cities[0].stock && saved_players[0].money == players[0].money);
+    for (std::size_t i = 0; i < island.buildings.size(); ++i) {
+        CHECK(saved_islands[0].buildings[i].production_issue == island.buildings[i].production_issue);
+        CHECK(saved_islands[0].buildings[i].collection_state == island.buildings[i].collection_state);
+    }
+}
+
+void test_production_diagnostics() {
+    std::map<std::uint16_t, AnlageInfo> objects;
+    for (const auto& [id, kind, ware, raw, seconds, reach] : {
+             std::tuple<std::uint16_t, const char*, const char*, const char*, float, int>{1302,"KONTOR","","",0,8},
+             {815,"FARM","WOLLE","",1,0}, {1001,"HANDWERK","STOFFE","WOLLE",2,2},
+             {2520,"STRASSE","","",0,0}, {809,"UNIVERSAL","ALKOHOL","KARTOFFEL",1,3}}) {
+        auto& object = objects[id];
+        object.id=id; object.kind=kind; object.ware=ware; object.raw=raw;
+        object.production_seconds=seconds; object.reach=reach; object.infra_min="INFRA_EVER";
+    }
+    objects[809].secondary_ware="NAHRUNG";
+    objects[809].secondary_raw="GRAS";
+    objects[809].secondary_production_seconds=1;
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        const auto found=objects.find(id);return found==objects.end()?nullptr:&found->second;
+    };
+    const std::vector<std::string> wares{"WOLLE","STOFFE","ALKOHOL","NAHRUNG"};
+    std::vector<Island> islands(1);
+    auto& land=islands[0];land.width=land.height=8;
+    land.gfx.assign(64,0);land.heights.assign(64,48);
+    std::vector<City> cities(1);cities[0].island=0;cities[0].territory={{0,0,~0ull}};cities[0].stock={0,0,0,0};
+    std::vector<Player> players(1);players[0].kind=8;
+    Economy economy;economy.economy_rules=EconomyRules::ProductionControls;
+    const World world{islands,cities,players,wares,nullptr,nullptr,nullptr,nullptr,&economy};
+    land.buildings={{1001,0,0,48,3,1}};
+    step(economy,world,lookup);
+    CHECK(land.buildings[0].production_issue[0]==ProductionIssue::MissingInput);
+    CHECK(production_has_problem(objects[1001],land.buildings[0],wares,economy.economy_rules));
+    CHECK(production_description(objects[1001],land.buildings[0],wares,economy.economy_rules)=="Missing input");
+    cities[0].stock[0]=3;step(economy,world,lookup);
+    CHECK(land.buildings[0].production_issue[0]==ProductionIssue::StockOutOfReach);
+    land.buildings.push_back({1302,0,0,48,2,1});step(economy,world,lookup);
+    CHECK(land.buildings[0].production_issue[0]==ProductionIssue::None);
+    CHECK(land.buildings[0].production_state[0]==ProductionState::Working);
+    CHECK(production_description(objects[1001],land.buildings[0],wares,economy.economy_rules)=="Producing");
+    CHECK(land.buildings[0].collection_state[0]==CollectionState::NoRoad);
+    CHECK(production_has_problem(objects[1001],land.buildings[0],wares,economy.economy_rules));
+    cities[0].stock[0]=0;land.buildings.resize(1);
+    land.buildings.push_back({815,0,0,48,3,2,3});step(economy,world,lookup);
+    CHECK(land.buildings[0].production_issue[0]==ProductionIssue::None); // nearby producer bypasses city stock
+    land.buildings={{815,0,0,48,3,1}};step(economy,world,lookup);
+    CHECK(land.buildings[0].collection_state[0]==CollectionState::NoMarket);
+    CHECK(land.buildings[0].production_state[0]==ProductionState::Working); // collection is not production
+    CHECK(production_has_problem(objects[815],land.buildings[0],wares,economy.economy_rules));
+    land.buildings.push_back({1302,0,0,48,1,1});step(economy,world,lookup);
+    CHECK(land.buildings[0].collection_state[0]==CollectionState::NoRoad);
+    land.buildings.push_back({2520,0,0,48,2,1});step(economy,world,lookup);
+    CHECK(land.buildings[0].collection_state[0]==CollectionState::CartEnRoute);
+    CHECK(!production_has_problem(objects[815],land.buildings[0],wares,economy.economy_rules));
+    CHECK(set_production(world,lookup,0,3,1,815,{true,true,true}));
+    CHECK(land.buildings[0].collection_state[0]==CollectionState::CartEnRoute);
+    step(economy,world,lookup);
+    CHECK(land.buildings[0].production_issue[0]==ProductionIssue::None);
+    CHECK(land.buildings[0].collection_state[0]==CollectionState::CartEnRoute); // paused stock still collected
+    CHECK(demolish(world,lookup,{},0,2,1).ok);step(economy,world,lookup);
+    CHECK(land.buildings[0].collection_state[0]==CollectionState::NoRoad);
+    CHECK(production_has_problem(objects[815],land.buildings[0],wares,economy.economy_rules));
+    land.buildings={{815,0,0,48,3,1},{1302,0,0,48,1,1},{2520,0,0,48,2,1}};
+    economy.collection_carts.clear();step(economy,world,lookup);
+    CHECK(land.buildings[0].collection_state[0]==CollectionState::AwaitingCollection);
+    land.buildings[0].local_stock=0;land.buildings[0].production.paused=true;step(economy,world,lookup);
+    CHECK(land.buildings[0].collection_state[0]==CollectionState::NoStock);
+    land.buildings={{809,0,0,48,3,3}};
+    // Grass removed, so neither the potato nor pasture line can work.
+    std::fill(land.heights.begin(),land.heights.end(),0);
+    step(economy,world,lookup);
+    CHECK(land.buildings[0].production_issue[0]==ProductionIssue::NoResources);
+    CHECK(land.buildings[0].production_issue[1]==ProductionIssue::NoPasture);
+    CHECK(production_has_problem(objects[809],land.buildings[0],wares,economy.economy_rules));
+    CHECK(set_production(world,lookup,0,3,3,809,{false,false,false}));step(economy,world,lookup);
+    CHECK(!production_has_problem(objects[809],land.buildings[0],wares,economy.economy_rules));
+    CHECK((land.buildings[0].production_issue==std::array<ProductionIssue,2>{}));
+    IslandObject mixed; mixed.production_state={ProductionState::Working,ProductionState::Waiting};
+    mixed.production_issue[1]=ProductionIssue::NoPasture;
+    CHECK(production_description(objects[809],mixed,wares,economy.economy_rules)=="Partial: No usable pasture");
+    CHECK(production_has_problem(objects[809],mixed,wares,economy.economy_rules));
+    mixed.production.secondary=false;
+    CHECK(!production_has_problem(objects[809],mixed,wares,economy.economy_rules));
+    CHECK(production_description(objects[809],mixed,wares,economy.economy_rules)=="Producing");
+    mixed.production.paused=true;
+    CHECK(production_description(objects[809],mixed,wares,economy.economy_rules)=="Production paused");
+    CHECK(production_activity(objects[809],mixed,wares,EconomyRules::Pastures)==ProductionActivity::Working);
+    mixed.production = {};
+    mixed.production_state = {ProductionState::Waiting, ProductionState::Waiting};
+    mixed.production_issue = {ProductionIssue::ResourcesGrowing, ProductionIssue::NoPasture};
+    CHECK(production_issue_line(objects[809],mixed,wares,economy.economy_rules)==1);
+    CHECK(production_description(objects[809],mixed,wares,economy.economy_rules)=="No usable pasture");
+    mixed.production.secondary=false;
+    CHECK(production_issue_line(objects[809],mixed,wares,economy.economy_rules)==0);
+    CHECK(production_description(objects[809],mixed,wares,economy.economy_rules)=="Waiting for growth");
+    CHECK(!production_has_problem(objects[809],mixed,wares,economy.economy_rules));
+    mixed.production.paused=true;
+    CHECK(production_issue_line(objects[809],mixed,wares,economy.economy_rules)==-1);
+    mixed.id=809;mixed.x=4;mixed.y=5;mixed.production_progress={0.4,0.6};
+    CHECK((production_cycle_percent(economy,0,objects[809],mixed,wares)==std::array<int,2>{40,60}));
+    mixed.production_progress={-2,2};
+    CHECK((production_cycle_percent(economy,0,objects[809],mixed,wares)==std::array<int,2>{0,100}));
+    economy.economy_rules=EconomyRules::Pastures;
+    economy.progress[{0,4,5,809}]={0.2,0.7};
+    CHECK((production_cycle_percent(economy,0,objects[809],mixed,wares)==std::array<int,2>{20,70}));
+    CHECK((production_cycle_percent(economy,1,objects[809],mixed,wares)==std::array<int,2>{0,0}));
+    CHECK((production_cycle_percent(economy,0,objects[2520],mixed,wares)==std::array<int,2>{0,0}));
 }
 
 void test_road_collection() {
@@ -3830,6 +4400,16 @@ void test_inhabitants() {
     cities[0].territory = {TerritoryBlock{0, 0, ~0ull}};
     cities[0].stock = {0, 10, 0};
     World world{islands, cities, players, wares, nullptr, nullptr, &classes};
+    CHECK(city_housing_capacity(world, lookup, 0) == 300 && city_housing_capacity(world, lookup, -1) == 0);
+    {
+        auto foreign = cities[0];
+        foreign.player = 1;
+        cities.push_back(foreign);
+        islands[0].buildings.push_back(islands[0].buildings.front());
+        CHECK(city_housing_capacity(world, lookup, 1) == 300);  // duplicate building entries count once
+        islands[0].buildings.pop_back();
+        cities.pop_back();
+    }
     Economy economy;
     settle(economy, world, lookup);
     islands[0].buildings.push_back(IslandObject{501, 0, 0, 48, 6, 6});  // built later: one inhabitant
@@ -4147,6 +4727,67 @@ void test_ships() {
     CHECK(text2.find("unload 2 33 15\n") != std::string::npos && parse_savegame(text2, scenario).at(0) == l);
 }
 
+void test_island_survey() {
+    // The scenario flags belong to player numbers, irrespective of the players' vector order.
+    std::vector<Island> islands(3);
+    for (auto& island : islands) {
+        island.width = island.height = 8;
+        island.heights.assign(64, 48);
+    }
+    islands[0].x = islands[0].y = 24;
+    islands[0].discover_raw = 0xff000002u;
+    islands[1].x = 24;
+    islands[1].y = 48;
+    islands[1].discover_raw = 1u << 3;
+    islands[2].x = 20;
+    islands[2].y = 24;
+    islands[2].width = 4;
+    islands[2].heights.assign(32, 24);
+    islands[2].gfx.assign(32, 33 << 8);  // the coastal water in front of island 0 is not land
+    std::vector<City> cities;
+    std::vector<Player> players(2);
+    players[0].kind = 8;
+    players[0].number = 3;
+    players[1].number = 1;
+    const std::vector<std::string> wares;
+    std::vector<Unit> units(2);
+    units[0].player = 3;
+    units[0].x = 10.5f;
+    units[0].y = 25.5f;
+    units[1].player = 1;
+    units[1].x = 18.5f;
+    units[1].y = 25.5f;
+    World world{islands, cities, players, wares, nullptr, &units};
+    world.width = world.height = 64;
+    const ObjectLookup lookup = [](std::uint16_t) -> const AnlageInfo* { return nullptr; };
+    const auto original_units = units;
+    Economy economy;
+    settle(economy, world, lookup);
+    CHECK(!islands[0].surveyed_by(3) && islands[0].surveyed_by(1) && islands[1].surveyed_by(3));
+    CHECK(!islands[2].surveyed_by(3) && nearest_survey_island(world, units[0]) == -1);
+
+    Action sail_to;
+    sail_to.kind = Action::Kind::Sail;
+    sail_to.unit = 0;
+    sail_to.x = 18;
+    sail_to.y = 25;
+    Action wait;
+    wait.kind = Action::Kind::Wait;
+    wait.seconds = 4;
+    CHECK(replay(world, lookup, {}, {sail_to, wait}, &economy) == 2);
+    CHECK(nearest_survey_island(world, units[0]) == 0 && islands[0].surveyed_by(3));
+    CHECK(islands[0].discover_raw == 0xff000002u && !islands[2].surveyed_by(3));
+    Action sail_back = sail_to;
+    sail_back.x = 10;
+    CHECK(replay(world, lookup, {}, {sail_back, wait}, &economy) == 2);
+    CHECK(nearest_survey_island(world, units[0]) == -1 && islands[0].surveyed_by(3));
+    islands[0].surveyed_players = 0;
+    units = original_units;
+    Economy restored;
+    CHECK(replay(world, lookup, {}, {sail_to, wait, sail_back, wait}, &restored) == 4);
+    CHECK(nearest_survey_island(world, units[0]) == -1 && islands[0].surveyed_by(3));
+}
+
 void test_savegame_text() {
     std::vector<Action> actions = {{Action::Kind::Build, 809, 0, 84, 66, 1}, {Action::Kind::Demolish, 0, 2, 63, 52, 0}};
     Action wait;
@@ -4295,6 +4936,315 @@ void test_ship_trade_routes() {
     CHECK(stop_trade_route(world, 0) && !ships[0].trade && ships[0].route.empty());
     CHECK(start_trade_route(world, lookup, 0, order) == TradeRouteResult::Started);
     CHECK(order_sail(world, 0, 60.5f, 30.5f) && !ships[0].trade);
+    {
+        for (int holds = 0; holds <= 8; ++holds) {
+            Unit capacity;
+            capacity.holds = holds;
+            CHECK(ship_capacity(capacity) == holds*50);
+        }
+        ships = initial_ships;
+        cities = initial_cities;
+        ships[0].holds = 3;
+        ships[0].cargo.clear();
+        cities[0].stock[1] = 300;
+        Economy expanded;
+        expanded.economy_rules = EconomyRules::ShipCapacity;
+        World capacity_world = world;
+        capacity_world.economy = &expanded;
+        const ShipTradeOrder bulk{0, 1, 1, 120};
+        expanded.economy_rules = EconomyRules::MountainResources;
+        CHECK(start_trade_route(capacity_world, lookup, 0, bulk) == TradeRouteResult::InvalidOrder);
+        expanded.economy_rules = EconomyRules::ShipCapacity;
+        CHECK(start_trade_route(capacity_world, lookup, 0, {0, 1, 1, 151}) == TradeRouteResult::InvalidOrder);
+        CHECK(start_trade_route(capacity_world, lookup, 0, bulk) == TradeRouteResult::Started);
+        step(expanded, capacity_world, lookup);
+        CHECK(ships[0].trade->in_transit == 120 && ships[0].cargo.size() == 3 && cities[0].stock[1] == 180);
+        for (int seconds = 1; seconds < 100; ++seconds) step(expanded, capacity_world, lookup);
+        CHECK(cities[0].stock[1] == 0 && cities[1].stock[1] == 300);
+        const Action bulk_start{.kind = Action::Kind::StartTradeRoute, .trade = bulk};
+        const Action bulk_wait{.kind = Action::Kind::Wait, .seconds = 100};
+        const auto text = format_savegame("ports.sze", {bulk_start, bulk_wait}, EconomyRules::ShipCapacity);
+        EconomyRules parsed_rules;
+        const auto journal = parse_savegame(text, scenario, &parsed_rules);
+        CHECK(parsed_rules == EconomyRules::ShipCapacity && journal[0].trade.tons == 120);
+        ships = initial_ships;
+        cities = initial_cities;
+        ships[0].holds = 3;
+        ships[0].cargo.clear();
+        cities[0].stock[1] = 300;
+        Economy restored_bulk;
+        restored_bulk.economy_rules = parsed_rules;
+        CHECK(replay(world, lookup, {1302}, journal, &restored_bulk) == 2);
+        CHECK(cities[0].stock[1] == 0 && cities[1].stock[1] == 300);
+        CHECK(stop_trade_route(world, 0));
+        CHECK(unload(world, lookup, 0, 1, 1000) == 0); // already delivered
+    }
+}
+
+void test_ship_route_diagnostics() {
+    Unit manifest;
+    manifest.holds = 3;
+    manifest.cargo = {{1, 20}, {2, 10}};
+    CHECK(ship_cargo_room(manifest, 1) == 80);
+    CHECK(ship_cargo_room(manifest, 2) == 90);
+    CHECK(ship_cargo_room(manifest, 3) == 50);
+    CHECK(ship_cargo_room(manifest, -1) == 0);
+    manifest.cargo.push_back({2, 1});
+    CHECK(ship_cargo_room(manifest, 3) == 0); // Free tons in unrelated partial holds cannot hold a new ware.
+    CHECK(ship_cargo_room(manifest, 2) == 89);
+    manifest.holds = 0; manifest.cargo.clear();
+    CHECK(ship_cargo_room(manifest, 1) == 0);
+    manifest.holds = 4;
+    CHECK(ship_cargo_room(manifest, 1) == 200);
+    manifest.route = {{3, 0}, {3, 4}};
+    CHECK(ship_travel_seconds(manifest) == 4); // 7 fields, rounded up at 2 fields per second.
+    manifest.x = 1;
+    CHECK(ship_travel_seconds(manifest) == 3);
+    manifest.route = {{1, 0}, {1, 0}};
+    CHECK(ship_travel_seconds(manifest) == 0);
+    manifest.route.clear();
+    CHECK(ship_travel_seconds(manifest) == 0);
+    std::vector<Island> islands(2);
+    std::vector<City> cities(2);
+    for (int i = 0; i < 2; ++i) {
+        auto& island = islands[static_cast<std::size_t>(i)];
+        island.x = 12 + 24*i; island.y = 10;
+        island.width = island.height = 12; island.heights.assign(144, 48);
+        island.buildings = {{1302, 0, 0, 48, 0, 4}};
+        auto& city = cities[static_cast<std::size_t>(i)];
+        city.island = i; city.territory = {{0, 4, ~0ull}}; city.stock = {0, 35, 0};
+    }
+    std::vector<Player> players(1); players[0].kind = 8; players[0].money = 5000;
+    std::vector<Unit> ships(1); ships[0].x = 7.5f; ships[0].y = 15.5f; ships[0].holds = 2;
+    const std::vector<std::string> wares{"UNUSED", "HOLZ", "WERKZEUG"};
+    World world{islands, cities, players, wares, nullptr, &ships, nullptr, nullptr, nullptr, 64, 64};
+    const AnlageInfo warehouse{.id = 1302, .kind = "KONTOR", .size_x = 4, .size_y = 4};
+    const ObjectLookup lookup = [&](std::uint16_t id) { return id == warehouse.id ? &warehouse : nullptr; };
+    const auto status = [&] { return ship_trade_status(world, lookup, 0); };
+    CHECK(!status());
+    CHECK(!ship_trade_status(world, lookup, -1));
+    CHECK(!ship_trade_status(world, lookup, 1));
+    CHECK(start_trade_route(world, lookup, 0, {0, 1, 1, 20}) == TradeRouteResult::Started);
+    CHECK(status() && status()->phase == ShipTradePhase::ToSource && !status()->attention);
+    CHECK(status()->source_stock == 35 && status()->destination_stock == 35 && status()->loadable_now == 20);
+    const auto initial_route = ships[0].route;
+    for (int i = 0; i < 10; ++i) CHECK(status()->cargo_room == 100);
+    CHECK(ships[0].route == initial_route && ships[0].cargo.empty() && cities[0].stock[1] == 35 && players[0].money == 5000);
+    sail(world, 1); CHECK(service_trade_routes(world, lookup));
+    CHECK(status()->phase == ShipTradePhase::Delivering && !status()->attention);
+    CHECK(status()->source_stock == 15 && ships[0].trade->in_transit == 20);
+    const auto moving = ships[0]; const auto original_eta = status()->seconds_left;
+    CHECK(original_eta > 0);
+    sail(world, 1);
+    CHECK(status()->seconds_left == original_eta - 1);
+    const auto warehouse_buildings = islands[0].buildings;
+    islands[0].buildings.clear();
+    CHECK(status()->phase == ShipTradePhase::Delivering && status()->attention && status()->destination_available);
+    ships[0].route.clear(); ships[0].x = ships[0].trade->dropoff.x; ships[0].y = ships[0].trade->dropoff.y;
+    CHECK(status()->phase == ShipTradePhase::ReadyToUnload);
+    CHECK(!service_trade_routes(world, lookup));
+    CHECK(cities[1].stock[1] == 55 && ships[0].trade->in_transit == 0);
+    CHECK(status()->phase == ShipTradePhase::MissingSource);
+    islands[1].buildings.clear();
+    CHECK(status()->phase == ShipTradePhase::MissingBoth);
+    islands[0].buildings = warehouse_buildings;
+    CHECK(status()->phase == ShipTradePhase::MissingDestination);
+    islands[1].buildings = warehouse_buildings;
+    CHECK(status()->phase == ShipTradePhase::Returning);
+    CHECK(service_trade_routes(world, lookup));
+    CHECK(status()->phase == ShipTradePhase::ToSource);
+    ships[0] = moving; ships[0].route.clear(); ships[0].trade->in_transit = 0;
+    ships[0].x = ships[0].trade->pickup.x; ships[0].y = ships[0].trade->pickup.y;
+    cities[0].stock[1] = 0; ships[0].cargo.clear();
+    CHECK(status()->phase == ShipTradePhase::WaitingForGoods && status()->attention);
+    CHECK(!service_trade_routes(world, lookup));
+    cities[0].stock[1] = 8;
+    CHECK(status()->phase == ShipTradePhase::ReadyToLoad && !status()->attention && status()->loadable_now == 8);
+    ships[0].cargo = {{2, 10}, {2, 10}};
+    CHECK(status()->phase == ShipTradePhase::NoCargoRoom && status()->attention && status()->cargo_room == 0);
+    CHECK(!service_trade_routes(world, lookup));
+    ships[0].cargo = {{1, 45}, {2, 10}};
+    CHECK(status()->loadable_now == 5 && status()->cargo_room == 5);
+    CHECK(service_trade_routes(world, lookup));
+    CHECK(ships[0].trade->in_transit == 5 && cities[0].stock[1] == 3);
+    ships[0].trade->order.source = -1;
+    CHECK(status()->phase == ShipTradePhase::InvalidOrder && status()->attention);
+    ships[0].trade->order.source = 0; ships[0].trade->order.ware = 99;
+    CHECK(status()->phase == ShipTradePhase::InvalidOrder);
+    ships[0].trade->order.ware = 0;
+    CHECK(status()->phase == ShipTradePhase::InvalidOrder);
+    ships[0].player = 1;
+    CHECK(!status());
+    ships[0].player = 0; ships[0].kind = UnitKind::Soldier;
+    CHECK(!status());
+    ships[0].kind = UnitKind::Ship; players[0].kind = 0;
+    CHECK(!status());
+    players[0].kind = 8; world.units = nullptr;
+    CHECK(!status());
+    CHECK(std::string(ship_trade_phase_name(ShipTradePhase::MissingSource)) != ship_trade_phase_name(ShipTradePhase::MissingDestination));
+}
+
+void test_ship_route_continuity() {
+    std::vector<Island> islands(2);
+    std::vector<City> cities(2);
+    for (int i = 0; i < 2; ++i) {
+        auto& island = islands[static_cast<std::size_t>(i)];
+        island.x = 12 + 24*i; island.y = 10;
+        island.width = island.height = 12; island.heights.assign(144, 48);
+        island.buildings = {{1302, 0, 0, 48, 0, 4}};
+        auto& city = cities[static_cast<std::size_t>(i)];
+        city.island = i; city.territory = {{0, 4, ~0ull}}; city.stock = {0, 0, 0};
+    }
+    std::vector<Player> players(1); players[0].kind = 8; players[0].money = 5000;
+    std::vector<Unit> ships(1); ships[0].x = 7.5f; ships[0].y = 15.5f; ships[0].holds = 2;
+    ships[0].cargo = {{2, 50}};
+    const std::vector<std::string> wares{"UNUSED", "HOLZ", "WERKZEUG"};
+    const AnlageInfo warehouse{.id = 1302, .kind = "KONTOR", .size_x = 4, .size_y = 4};
+    const ObjectLookup lookup = [&](std::uint16_t id) { return id == warehouse.id ? &warehouse : nullptr; };
+    Economy economy; economy.economy_rules = EconomyRules::CropSuitability;
+    World world{islands, cities, players, wares, nullptr, &ships, nullptr, nullptr, &economy, 64, 64};
+    const ShipTradeOrder order{0, 1, 1, 20};
+    const auto initial_ships = ships;
+    const auto initial_cities = cities;
+    CHECK(start_trade_route(world, lookup, 0, order) == TradeRouteResult::Started);
+    step(economy, world, lookup);
+    CHECK(ships[0].route.empty() && ships[0].trade->failed_pickups == 0);
+    CHECK(!pause_trade_route(world, 0) && !resume_trade_route(world, 0));
+    const auto legacy_position = Waypoint{ships[0].x, ships[0].y};
+    for (int i = 0; i < 100; ++i) step(economy, world, lookup);
+    CHECK((Waypoint{ships[0].x, ships[0].y} == legacy_position && ships[0].route.empty()));
+    ships = initial_ships; economy = {}; economy.economy_rules = EconomyRules::TradeContinuity;
+    CHECK(start_trade_route(world, lookup, 0, order) == TradeRouteResult::Started);
+    auto report = step(economy, world, lookup);
+    CHECK(report.trade_departed && !ships[0].route.empty() && ships[0].trade->failed_pickups == 1);
+    CHECK(ship_trade_status(world, lookup, 0)->phase == ShipTradePhase::EmptyToDestination);
+    CHECK(!ship_trade_status(world, lookup, 0)->attention);
+    CHECK(ships[0].trade->in_transit == 0 && ships[0].cargo.size() == 1 && ships[0].cargo[0].tons == 50);
+    int warnings = 0, seconds = 0;
+    while (ships[0].trade->failed_pickups < 3 && seconds++ < 500) warnings += step(economy, world, lookup).trade_route_warnings;
+    CHECK(ships[0].trade->failed_pickups == 3 && warnings == 1);
+    CHECK(ship_trade_status(world, lookup, 0)->attention);
+    while (ships[0].trade->failed_pickups < 4 && seconds++ < 500) warnings += step(economy, world, lookup).trade_route_warnings;
+    CHECK(ships[0].trade->failed_pickups == 4 && warnings == 1);
+    CHECK(cities[0].stock[1] == 0 && cities[1].stock[1] == 0 && ships[0].cargo[0].tons == 50);
+    const auto source_dock = islands[0].buildings;
+    islands[0].buildings.clear();
+    for (int i = 0; i < 100 && !ships[0].route.empty(); ++i) step(economy, world, lookup);
+    CHECK(ships[0].route.empty() && ships[0].trade->blocked && ships[0].trade->failed_pickups == 4);
+    for (int i = 0; i < 5; ++i) CHECK(step(economy, world, lookup).trade_route_warnings == 0);
+    CHECK(ships[0].trade->failed_pickups == 4); // A missing berth is not a new attempted pickup every second.
+    islands[0].buildings = source_dock;
+    cities[0].stock[1] = 17;
+    while (ships[0].trade->in_transit == 0 && seconds++ < 700) step(economy, world, lookup);
+    CHECK(ships[0].trade->in_transit == 17 && ships[0].trade->last_loaded == 17);
+    CHECK(ships[0].trade->failed_pickups == 0 && !ship_trade_status(world, lookup, 0)->attention);
+    CHECK(cities[0].stock[1] == 0 && ships[0].cargo.size() == 2 && ships[0].cargo[0].ware == 2);
+    CHECK(unload(world, lookup, 0, 1, 50) == 0); // Assigned cargo remains protected.
+    const auto saved_route = ships[0].route;
+    const auto first = saved_route.front();
+    CHECK(pause_trade_route(world, 0));
+    CHECK(ships[0].trade->pause_requested && !ships[0].trade->paused && ships[0].route.size() == 1);
+    CHECK(ships[0].trade->resume_route == saved_route);
+    CHECK(ship_trade_status(world, lookup, 0)->phase == ShipTradePhase::Pausing);
+    CHECK(ship_trade_status(world, lookup, 0)->seconds_left >= ship_travel_seconds(ships[0]));
+    CHECK(!pause_trade_route(world, 0));
+    CHECK(resume_trade_route(world, 0)); // Cancel an uncompleted pause request.
+    CHECK(ships[0].route == saved_route && ships[0].trade->resume_route.empty());
+    CHECK(!resume_trade_route(world, 0));
+    CHECK(pause_trade_route(world, 0));
+    for (int i = 0; i < 100 && !ships[0].trade->paused; ++i) step(economy, world, lookup);
+    CHECK(ships[0].trade->paused && ships[0].route.empty());
+    CHECK((Waypoint{ships[0].x, ships[0].y} == first));
+    CHECK(ships[0].trade->in_transit == 17 && cities[1].stock[1] == 0);
+    CHECK(ship_trade_status(world, lookup, 0)->phase == ShipTradePhase::Paused);
+    CHECK(unload(world, lookup, 0, 1, 50) == 0 && load(world, lookup, 0, 1, 50) == 0);
+    for (int i = 0; i < 20; ++i) step(economy, world, lookup);
+    CHECK((ships[0].trade->in_transit == 17 && Waypoint{ships[0].x, ships[0].y} == first && cities[1].stock[1] == 0));
+    CHECK(resume_trade_route(world, 0));
+    CHECK(!ships[0].trade->paused && ships[0].route == saved_route);
+    for (int i = 0; i < 100 && ships[0].trade->in_transit > 0; ++i) step(economy, world, lookup);
+    CHECK(cities[1].stock[1] == 17 && ships[0].trade->last_unloaded == 17);
+    CHECK(ships[0].cargo.size() == 1 && ships[0].cargo[0].ware == 2 && ships[0].cargo[0].tons == 50);
+    CHECK(players[0].money == 5000);
+    CHECK(pause_trade_route(world, 0));
+    const auto kept = ships[0].cargo;
+    CHECK(stop_trade_route(world, 0));
+    CHECK(!ships[0].trade && ships[0].route.empty() && ships[0].cargo.size() == kept.size());
+    CHECK(!pause_trade_route(world, 0) && !resume_trade_route(world, 0));
+    CHECK(!pause_trade_route(world, -1) && !resume_trade_route(world, 1));
+    ships = initial_ships;
+    CHECK(start_trade_route(world, lookup, 0, order) == TradeRouteResult::Started);
+    ships[0].player = 1;
+    CHECK(!pause_trade_route(world, 0) && !resume_trade_route(world, 0));
+    ships[0].player = 0;
+    // A ship with every hold occupied by unrelated wares skips loading too.
+    ships[0].cargo = {{2, 25}, {2, 25}}; cities[0].stock[1] = 20;
+    step(economy, world, lookup);
+    CHECK(ships[0].trade->failed_pickups == 1 && cities[0].stock[1] == 20 && !ships[0].route.empty());
+    CHECK(pause_trade_route(world, 0));
+    CHECK(order_sail(world, 0, 60.5f, 30.5f));
+    CHECK(!ships[0].trade); // Manual orders cancel paused or pausing routes.
+    ships = initial_ships; cities = initial_cities;
+    CHECK(start_trade_route(world, lookup, 0, order) == TradeRouteResult::Started);
+    ships[0].route.clear();
+    CHECK(pause_trade_route(world, 0) && ships[0].trade->paused && !ships[0].trade->pause_requested);
+    CHECK(resume_trade_route(world, 0));
+    CHECK(service_trade_routes(world, lookup) && ships[0].trade->failed_pickups == 1);
+
+    const Action begin{.kind = Action::Kind::StartTradeRoute, .trade = order};
+    const Action wait{.kind = Action::Kind::Wait, .seconds = 2};
+    const Action pause{.kind = Action::Kind::PauseTradeRoute};
+    const Action resume{.kind = Action::Kind::ResumeTradeRoute};
+    const Action stop{.kind = Action::Kind::StopTradeRoute};
+    const std::vector<Action> history{begin, wait, pause, wait, resume, wait, stop};
+    std::string scenario; EconomyRules parsed;
+    const auto text = format_savegame("routes.sze", history, EconomyRules::TradeContinuity);
+    CHECK(text.starts_with("a1503-save 24\n"));
+    CHECK(text.find("pause_ship_trade 0\n") != std::string::npos && text.find("resume_ship_trade 0\n") != std::string::npos);
+    CHECK(parse_savegame(text, scenario, &parsed) == history && parsed == EconomyRules::TradeContinuity);
+    CHECK(throws<FormatError>([&] { parse_savegame("a1503-save 23\nscenario routes.sze\npause_ship_trade 0\n", scenario); }));
+    CHECK(throws<FormatError>([&] { parse_savegame("a1503-save 23\nscenario routes.sze\nresume_ship_trade 0\n", scenario); }));
+    CHECK(throws<FormatError>([&] { parse_savegame("a1503-save 24\nscenario routes.sze\npause_ship_trade -1\n", scenario); }));
+    CHECK(throws<FormatError>([&] { parse_savegame("a1503-save 24\nscenario routes.sze\nresume_ship_trade 0 extra\n", scenario); }));
+    ships = initial_ships; cities = initial_cities;
+    economy = {}; economy.economy_rules = parsed;
+    CHECK(replay(world, lookup, {1302}, history, &economy) == history.size());
+    const auto replay_ship = ships[0]; const auto replay_stock = cities[0].stock;
+    ships = initial_ships; cities = initial_cities;
+    economy = {}; economy.economy_rules = parsed;
+    CHECK(replay(world, lookup, {1302}, history, &economy) == history.size());
+    CHECK(ships[0].x == replay_ship.x && ships[0].y == replay_ship.y && ships[0].route == replay_ship.route && cities[0].stock == replay_stock);
+    // Partial journals retain the paused route and reserved cargo, rather than deleting the order.
+    ships = initial_ships; cities = initial_cities; cities[0].stock[1] = 20;
+    economy = {}; economy.economy_rules = parsed;
+    const std::vector<Action> partial{begin, wait, pause, Action{.kind=Action::Kind::Wait, .seconds=100}};
+    CHECK(replay(world, lookup, {1302}, partial, &economy) == partial.size());
+    CHECK(ships[0].trade && ships[0].trade->paused && ships[0].trade->in_transit == 20 && cities[1].stock[1] == 0);
+    const auto paused_position = Waypoint{ships[0].x, ships[0].y};
+    auto copy_ships = initial_ships; auto copy_cities = initial_cities; copy_cities[0].stock[1] = 20;
+    World copy_world{islands, copy_cities, players, wares, nullptr, &copy_ships, nullptr, nullptr, nullptr, 64, 64};
+    Economy copy; copy.economy_rules = parsed;
+    const auto partial_text = format_savegame("routes.sze", partial, parsed);
+    CHECK(replay(copy_world, lookup, {1302}, parse_savegame(partial_text, scenario), &copy) == partial.size());
+    CHECK((Waypoint{copy_ships[0].x, copy_ships[0].y} == paused_position && copy_ships[0].trade->resume_route == ships[0].trade->resume_route));
+    CHECK(copy_ships[0].trade->in_transit == 20 && copy_ships[0].cargo.size() == ships[0].cargo.size());
+    CHECK(resume_trade_route(world, 0));
+    for (int i = 0; i < 100 && ships[0].trade->in_transit > 0; ++i) step(economy, world, lookup);
+    CHECK(cities[1].stock[1] == 20);
+    ships = initial_ships; cities = initial_cities;
+    economy = {}; economy.economy_rules = EconomyRules::TradeContinuity;
+    const std::vector<Action> failures{begin, Action{.kind=Action::Kind::Wait, .seconds=500}, pause,
+        Action{.kind=Action::Kind::Wait, .seconds=100}};
+    CHECK(replay(world, lookup, {1302}, failures, &economy) == failures.size());
+    CHECK(ships[0].trade->failed_pickups >= 3 && ships[0].trade->paused);
+    const int missed = ships[0].trade->failed_pickups;
+    const auto stopped = Waypoint{ships[0].x, ships[0].y};
+    ships = initial_ships; cities = initial_cities;
+    economy = {};
+    const auto persisted = parse_savegame(format_savegame("routes.sze", failures, EconomyRules::TradeContinuity), scenario, &economy.economy_rules);
+    CHECK(replay(world, lookup, {1302}, persisted, &economy) == failures.size());
+    CHECK((ships[0].trade->paused && ships[0].trade->failed_pickups == missed && Waypoint{ships[0].x, ships[0].y} == stopped));
+    CHECK(ship_trade_status(world, lookup, 0)->attention);
 }
 
 void test_original_delta(const fs::path& game) {
@@ -4797,6 +5747,29 @@ void test_original_data() {
               << " names in Texte.dat; ware 1 is \"" << (names.size() > 1 ? names[1] : "") << "\"), " << stocked_tons
               << " tons in the cities' stocks\n";
     CHECK(bad_ware_types == 0 && ware_types.size() == 56 && used == translated && stocked_tons > 10000);
+    // Quarries extract natural material; the finishing workshops consume a distinct ware.
+    {
+        const auto ware_index = [&](std::string_view name) {
+            const auto found = std::ranges::find(ware_types, name);
+            return found == ware_types.end() ? -1 : static_cast<int>(found - ware_types.begin());
+        };
+        for (const int id : {1201, 1208, 1218, 1220, 1203, 1205, 1206, 1210, 1212, 1214, 1216, 1217}) {
+            const auto* object = anlagen.find(static_cast<std::uint16_t>(id));
+            CHECK(object != nullptr);
+            if (!object) continue;
+            const auto lines = production_lines(*object, ware_types, EconomyRules::CropSuitability);
+            CHECK(lines[0].product >= 0 && lines[0].input == -1);
+        }
+        for (const auto& [id, input, output] : {
+                 std::tuple<int, std::string_view, std::string_view>{803, "MAMORSTEIN", "MAMOR"},
+                 {804, "STEINE", "ZIEGEL"}}) {
+            const auto* object = anlagen.find(static_cast<std::uint16_t>(id));
+            CHECK(object != nullptr);
+            if (!object) continue;
+            const auto line = production_lines(*object, ware_types, EconomyRules::CropSuitability)[0];
+            CHECK(line.input == ware_index(input) && line.product == ware_index(output) && line.input != line.product);
+        }
+    }
     std::cout << "original data: " << city_list_buildings << " buildings in the cities' lists, " << listed_on_island
               << " of them where a building of the island starts, " << repeated_warehouses << " repeated warehouse numbers\n";
     CHECK(city_list_buildings > 8000 && listed_on_island * 1000 >= city_list_buildings * 995 && repeated_warehouses == 0);
@@ -5413,6 +6386,7 @@ int main() {
         {"chunks", test_chunks}, {"gfx", test_gfx},   {"inc", test_inc}, {"piers", test_piers}, {"bridges", test_bridges},
         {"stone bridge research", test_stone_bridge_research},
         {"civic research", test_civic_research},
+        {"research access", test_research_access},
         {"city fires", test_city_fires},
         {"building entrance routing", test_building_entrance_routing},
         {"island mining and whale data", test_mining_data},
@@ -5429,9 +6403,13 @@ int main() {
         {"planting area", test_planting_area},
         {"crop growth", test_crop_growth},
         {"harvest cycles", test_harvest_cycles},
+        {"resource growth status", test_resource_growth_status},
         {"irrigation", test_irrigation},
+        {"crop suitability production", test_crop_suitability_production},
+        {"crop site survey", test_crop_site_survey},
         {"pastures and small farm", test_pastures_and_small_farm},
         {"production controls", test_production_controls},
+        {"production diagnostics", test_production_diagnostics},
         {"road collection", test_road_collection},
         {"collection carts", test_collection_carts},
         {"tavern supply", test_tavern_supply},
@@ -5440,6 +6418,9 @@ int main() {
         {"resident services", test_resident_services},
         {"resident sales", test_resident_sales},
         {"ship trade routes", test_ship_trade_routes},
+        {"ship route diagnostics", test_ship_route_diagnostics},
+        {"ship route continuity", test_ship_route_continuity},
+        {"island survey", test_island_survey},
         {"sprite overlap", test_sprite_overlap},
         {"text", test_text},     {"island", test_island}, {"camera", test_camera}, {"anlagen", test_anlagen}, {"scenario", test_scenario}, {"units", test_units}, {"construction", test_construction}, {"roads_and_costs", test_roads_and_costs}, {"savegame_text", test_savegame_text}, {"founding", test_founding}, {"market territory", test_market_territory}, {"economy", test_economy}, {"cities", test_cities}, {"fonts", test_fonts}, {"bgruppen", test_bgruppen}, {"inhabitants", test_inhabitants}, {"rising", test_rising}, {"service area", test_service_area}, {"ships", test_ships}, {"island_objects", test_island_objects}, {"relief", test_relief}, {"game_folder", test_game_folder}, {"original_data", test_original_data},
     };

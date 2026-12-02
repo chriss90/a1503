@@ -51,6 +51,22 @@ struct ProductionPolicy {
 };
 
 enum class ProductionState { Unknown, Working, Waiting };
+// Observations from the most recent economy step, reconstructed by replay.
+enum class ProductionIssue { None, MissingInput, StockOutOfReach, NoResources, InfertileFields, NoPasture, DepletedOre, ResourcesGrowing, ResourcesDormant };
+enum class CollectionState { Unknown, NoStock, NoMarket, NoRoad, AwaitingCollection, CartEnRoute };
+
+// Unique matching sources after the last harvest step; coordinates are local to the island.
+struct NaturalInputStatus {
+    int ready = 0;
+    int growing = 0;
+    int infertile = 0;
+    int dormant = 0;
+    int required = 0; // full-yield equivalent of 100% fertile fields; one tree for forestry
+    int next_ready_seconds = -1;
+    int next_x = -1;
+    int next_y = -1;
+    friend bool operator==(const NaturalInputStatus&, const NaturalInputStatus&) = default;
+};
 
 struct IslandObject {
     std::uint16_t id = 0;    // object in Anlagen.dat
@@ -71,6 +87,9 @@ struct IslandObject {
     std::array<double, 2> production_progress{};  // per product; retained while this building is paused
     std::array<ProductionState, 2> production_state{};
     int illness_seconds = 0;  // remaining illness in a house
+    std::array<ProductionIssue, 2> production_issue{};
+    std::array<CollectionState, 2> collection_state{};
+    std::array<NaturalInputStatus, 2> natural_inputs{};
 };
 
 // A bridge built during play. Rotation points from its first end toward the other end.
@@ -169,6 +188,7 @@ struct Island {
     std::vector<std::string> crop_records; // ANBAU, decoded from CP1252
     bool has_crop_records = false;
     std::optional<std::uint32_t> discover_raw;
+    std::uint16_t surveyed_players = 0;  // additional discoveries recreated from the action log
     std::optional<std::uint16_t> warehouse_id_raw;
     std::vector<IslandObject> buildings; // PROD2 (roads, houses, ...), in file order
     std::vector<BridgeSpan> built_bridges;  // reconstructed from the action log
@@ -190,6 +210,9 @@ struct Island {
     bool discovered_by(int player) const {
         return discover_raw && player >= 0 && player < 16 && (*discover_raw & (1u << player));
     }
+    bool surveyed_by(int player) const {
+        return discovered_by(player) || (player >= 0 && player < 16 && (surveyed_players & (1u << player)));
+    }
     int fertility_at(int fx, int fy) const {
         if (fx < 0 || fy < 0 || fx >= width || fy >= height) return 100;
         const auto index = static_cast<std::size_t>(fy * width + fx);
@@ -207,8 +230,11 @@ struct SpecialCrop {
     unsigned climates;              // bit by INFO climate
 };
 std::span<const SpecialCrop> special_crops();
+const SpecialCrop* special_crop(std::string_view record);
 // Maximum yield on this island. 0 also covers an unknown climate or missing ANBAU data.
 int crop_suitability(const Island& island, const SpecialCrop& crop);
+// Soil plus irrigation, limited by this crop's island suitability. Missing metadata keeps soil yield.
+int effective_crop_fertility(const Island& island, std::string_view crop, int x, int y, int irrigation_bonus = 0);
 
 enum class WaterwayKind { River, Surf, Unknown };
 WaterwayKind waterway_kind(std::uint16_t id);

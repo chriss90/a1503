@@ -78,6 +78,8 @@ std::vector<TerritoryBlock> warehouse_territory(const World& world, int island, 
 
 // The human player (HEAD kind 8), as an index into `players`; -1 if none.
 int human_player(const std::vector<Player>& players);
+// Human-owned city covering the entire footprint, or -1.
+int owning_city(const World& world, int island, const Footprint& area);
 
 // A building requiring a [BAUSTUFEN] level unlocks across the player's territory once any of their
 // cities has enough inhabitants of that class or higher. The city where it is built pays materials.
@@ -164,7 +166,7 @@ struct Economy;
 struct Action {
     enum class Kind { Build, Demolish, Wait, Sell, Buy, Sail, Load, Unload, Found, Market, ResearchStoneBridge, UpgradeWarehouse,
                       ClearArea, SetProduction, StartTradeRoute, StopTradeRoute, ResearchWeavingMill, ResearchLargeOreMine,
-                      ResearchWell, ResearchDeepWell, ResearchFireBrigade, ResearchLibrary, ResearchDoctor, ResearchFasterHealing };
+                      ResearchWell, ResearchDeepWell, ResearchFireBrigade, ResearchLibrary, ResearchDoctor, ResearchFasterHealing, PauseTradeRoute, ResumeTradeRoute };
     Kind kind = Kind::Build;
     std::uint16_t id = 0;  // Build, Found, Market, UpgradeWarehouse
     int island = 0;
@@ -226,7 +228,7 @@ RoadLine build_road_line(const World& world, const ObjectLookup& lookup, const s
 enum class EconomyRules {
     SharedStock = 1, MarketRange = 2, ResidentSales = 3, NaturalResources = 4, RoadCollection = 5, TimedCollection = 6,
     CropGrowthAndTaverns = 7, TavernDeliveries = 8, HarvestCycles = 9, Pastures = 10, ProductionControls = 11, ResearchUnlocks = 12,
-    MiningResearch = 13, MountainMines = 14, CivicResearch = 15, CityFires = 16, BuildingEntrances = 17, ResidentServices = 18, CityHealth = 19, OreReserves = 20, MountainResources = 21
+    MiningResearch = 13, MountainMines = 14, CivicResearch = 15, CityFires = 16, BuildingEntrances = 17, ResidentServices = 18, CityHealth = 19, OreReserves = 20, MountainResources = 21, ShipCapacity = 22, CropSuitability = 23, TradeContinuity = 24
 };
 
 std::string format_savegame(const std::string& scenario, const std::vector<Action>& actions,

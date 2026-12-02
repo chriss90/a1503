@@ -4,6 +4,472 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 
 ## Changelog
 
+- [x] Nowe gry używają wersji reguł 24, TradeContinuity. Nieudany załadunek na szlaku jest pomijany
+  w danym obiegu: statek odwiedza drugi port i wraca, zamiast czekać bez końca przy pustym źródle.
+  Dotyczy też braku pasujących lub pustych ładowni. Instrukcja lokalna opisuje pomijanie akcji
+  w `help/AH_festlegen.htm`. Wersje do 23 zachowują poprzednie oczekiwanie na towar.
+- [x] Pominięcie załadunku zachowuje inne towary na pokładzie. Pusty kurs nie dodaje dostawy
+  do magazynu docelowego. Po uzupełnieniu źródła lub zwolnieniu miejsca automat znów ładuje towar
+  przy kolejnym odwiedzeniu portu.
+- [x] Szlak liczy kolejne nieudane załadunki i zeruje licznik po załadowaniu dodatniej ilości,
+  również części zamówienia. Trzecia porażka tworzy zdarzenie diagnostyczne, a kolejne nie powtarzają
+  tego zdarzenia co sekundę. Postój po utracie kontoru nie nalicza kolejnych prób załadunku.
+- [x] Od trzeciej porażki HUD pokazuje klikalny alert ! z opisem szlaku. Kliknięcie wybiera statek
+  i otwiera jego edytor; kolejne przechodzą po dotkniętych jednostkach. Alert obejmuje własne statki
+  i znika po udanym załadunku lub usunięciu szlaku. Nie przerywa rejsu i nie wydaje polecenia statkowi.
+  Okno zapisu blokuje tę nawigację. Alert jest tekstowy; powiązanie nagrania mowy z komunikatem
+  błędu szlaku pozostaje nieustalone.
+- [x] Attention obejmuje także płynący szlak z trzema pominięciami. Faza Sailing without shipment
+  odróżnia pusty kurs do odbiorcy od powrotu po ładunek. Panel pokazuje ostatni załadunek, ostatni
+  wyładunek i liczbę pominiętych załadunków.
+- [x] Pause route w wersji 24 zachowuje porty, towar, limit ilości oraz zarezerwowaną dostawę.
+  W ruchu statek zatrzymuje się przy następnym punkcie nawigacyjnej łamanej, a na kotwicy od razu.
+  Nie opróżnia przy tym ładowni ani nie rozpoczyna następnego odcinka. Lokalna pomoc opisuje
+  zatrzymanie przy następnym punkcie w `help/AH_stoppen.htm`.
+- [x] Resume route odtwarza zachowany dalszy kurs. Można także anulować żądanie pauzy, zanim
+  statek dojdzie do punktu. Powtórne polecenie tego samego stanu jest odrzucane, bez nowej akcji.
+  Po wznowieniu zarezerwowany towar jest dostarczany raz. Ręczne przeładunki pozostają zablokowane,
+  gdy na pokładzie jest dostawa przypisana do automatu, również podczas pauzy.
+- [x] Delete route jest osobnym przyciskiem wersji 24. Usuwa automat oraz zachowany kurs,
+  pozostawiając towary fizycznie na pokładzie i ustawienia w projekcie edytora. Ręczny rozkaz rejsu
+  nadal usuwa automat. W starszych zapisach Stop route nadal działa jak dotychczasowe anulowanie.
+- [x] Filtr Paused pokazuje wstrzymane szlaki i żądania zatrzymania przy następnym punkcie.
+  Enter nie wznawia ani nie zatrzymuje istniejącego szlaku. Nawigacja do zapasów i powrót z edytora
+  także nie zmieniają pauzy. Nowe przyciski pozostają jawnie rozdzielone od edycji projektu.
+- [x] Wstrzymany szlak pozostaje widoczny na mapie, ze złotym kolorem zapamiętanego kursu.
+  Resume ETA opisuje pozostały czas zachowanego odcinka, bez doliczania czasu pauzy.
+  Flota przy oczekiwaniu na zatrzymanie pokazuje czas do najbliższego punktu, a nie do końca odcinka.
+  Panel odczytuje bieżącą fazę zamiast utrzymywać nieaktualny komunikat żądania pauzy.
+- [x] Dziennik wersji 24 obsługuje pause_ship_trade i resume_ship_trade. Odtworzenie zachowuje
+  miejsce postoju, resztę kursu, zarezerwowaną dostawę i historię pominięć. Starsze wersje odrzucają
+  te nowe polecenia; istniejące ship_trade i stop_ship_trade zachowują format i znaczenie.
+- [x] Weryfikacja ciągłości szlaków: build release bez błędów, 25 657 sprawdzeń CTest bez błędów
+  oraz 166 sprawdzeń SDL w 1280×800 i 640×480. Obejrzano render pauzy, wstrzymanej floty i alertu.
+  Regresje obejmują starsze oczekiwanie, pomijanie pustego załadunku, trzecią porażkę,
+  utratę i odbudowę kontoru, ładunek innego rodzaju, anulowanie pauzy, postój i wznowienie,
+  ręczny rozkaz oraz odtworzenie częściowego dziennika z ładunkiem na pokładzie.
+  Testy interfejsu używają portów tworzonych w pamięci, a skrypty i zrzuty pozostają w `/tmp`.
+  Oryginalne assety nie zostały dodane do repozytorium.
+
+- [x] Flota ma dodatkowy filtr Attention. Obejmuje szlaki z brakującym dostępem do portów,
+  pustym magazynem załadunku, brakiem miejsca dla wskazanego towaru lub nieprawidłowym zamówieniem.
+  Jednostki wymagające uwagi mają wyróżnioną nazwę również na pełnej liście.
+- [x] Order we flocie przełącza nazwę, malejący ładunek, czas dopłynięcia i stan.
+  Przy sortowaniu ETA najpierw są płynące jednostki, potem statki na kotwicy;
+  remisy rozstrzyga nazwa i identyfikator. Nazwy porównywane są bez rozróżniania wielkości liter.
+- [x] Zmiana zapasu lub ETA zachowuje zaznaczony statek według identyfikatora,
+  także po przemieszczeniu wiersza w sortowaniu. Dotyczy to również wyboru miasta w sortowanej liście.
+  Kliknięcie korzysta z tożsamości wiersza widocznego w ostatnim renderze, a nie z nowego porządku.
+- [x] Zmiana karty, filtra, porządku lub przewinięcie unieważniają stare cele kliknięć.
+  Render innego panelu także je usuwa. Przed otwarciem statku ponownie sprawdzana jest własność,
+  rodzaj jednostki i dostępność ładowni. Pusta lista nie pozostawia aktywnego starego wyboru.
+- [x] Enter na liście floty otwiera ładunek, a spacja lub prawy przycisk na wierszu otwierają szlak.
+  Otwarcie edytora ani nawigacja po flocie nie wydają polecenia statkowi i nie tworzą wpisu dziennika.
+- [x] Szlak pokazuje bieżącą fazę: dopłynięcie po ładunek, dostawę, gotowość do wyładunku,
+  powrót, gotowość do załadunku, czekanie na towar, brak miejsca lub niedostępność portów.
+  Opisy rozróżniają port źródłowy, docelowy i utratę obu. Kontrola odczytuje aktualne kontory
+  względem zapisanych miejsc postoju, również zanim automat odświeży swój znacznik blokady.
+- [x] Utrata źródła podczas dostawy jest ostrzeżeniem, a nie fałszywym komunikatem zatrzymania rejsu.
+  Dostępny port docelowy nadal może odebrać już załadowany towar według istniejących reguł symulacji.
+  Diagnostyka nie przestawia fazy ani trasy automatu.
+- [x] ETA jest liczone z całej pozostałej łamanej kursu i prędkości istniejącego modelu statków,
+  z zaokrągleniem w górę do sekundy gry. Aktualizuje się po ruchu; pauza nie zmienia czasu gry.
+  Widzą je lista floty, aktywny szlak i panel ładunku podczas własnego rejsu.
+- [x] Panel szlaku pokazuje zapas wskazanego towaru w obu miastach, miejsce w pasujących ładowniach
+  oraz ilość możliwą do załadowania według bieżącego zapasu, limitu rejsu i wolnych ładowni.
+  Częściowo pusta ładownia innego towaru nie jest traktowana jak wolna ładownia.
+  Loadable jest pomiarem aktualnego stanu, bez prognozy produkcji i stanu po przyszłym wyładunku.
+- [x] Source stock i Destination stock otwierają właściwe miasto i towar na karcie Stock.
+  Nie zatrzymują działającego szlaku, nie zmieniają handlu ani nie przenoszą ładunku.
+  Brak uprawnień lub nieprawidłowy towar wyłączają przejście.
+- [x] Swap ports zamienia miasta w niezapisanym projekcie szlaku; zachowuje towar i limit ilości.
+  Działający automat wymaga jawnego zatrzymania przed edycją. Samo przestawienie projektu nie kosztuje
+  i nie tworzy akcji rozgrywki.
+- [x] Przy kursorze nad wierszem edytora lewo/prawo zmieniają port, towar lub ilość.
+  Ilość zachowuje kroki Ctrl 1 t, zwykły 10 t i Shift 50 t oraz limit pojemności.
+  Enter uruchamia poprawny projekt jednokrotnie. Powtarzany Enter nie wydaje kolejnych rozkazów,
+  a Enter na aktywnym szlaku nie działa jak Stop route.
+- [x] Escape zamyka edytor również przy kursorze nad mapą. Przytrzymany klawisz jest przechwytywany
+  do zwolnienia, więc nie przenosi zaraz potem do menu. Utrata fokusu okna porządkuje ten stan.
+  Okna zapisu i opcje zachowują własną obsługę klawiatury.
+- [x] Powiększono wartości i opisy w edytorze szlaków. Długie nazwy portów są skracane funkcją
+  zachowującą pełne znaki UTF-8. Obejrzano render floty, projektu, dostawy i ostrzeżenia o utracie źródła
+  w 1280×800 oraz 640×480.
+- [x] Weryfikacja floty: build release bez błędów, 25 580 sprawdzeń CTest bez błędów,
+  98 sprawdzeń interfejsu w dwóch rozdzielczościach oraz 19 regresji paneli gracza.
+  Kontrolowane porty i statki powstają wyłącznie w pamięci testu. Skrypty i zrzuty pozostają w `/tmp`;
+  oryginalne grafiki nadal są odczytywane z lokalnej instalacji, bez dodawania assetów do repozytorium.
+  Reguły ruchu, format dziennika i gospodarka szlaków pozostają dotychczasowe.
+
+- [x] Badania rozróżniają dostęp wybranej szkoły od obecności uniwersytetu w mieście.
+  Szkoła w zasięgu własnego uniwersytetu tego samego miasta może rozpocząć tematy zaawansowane;
+  poza nim pozostają tematy podstawowe. Regułę opisuje lokalna pomoc `help/Forschung.htm`.
+- [x] Wybrana instytucja musi istnieć w aktualnej mapie, a cały jej obrys musi należeć do gracza.
+  Zasięg uwzględnia rozmiar i obrót obu budynków oraz promień uniwersytetu z danych instalacji.
+  Uniwersytet obcego gracza lub drugiego miasta nie udostępnia badań wybranej szkole.
+- [x] Panel pokazuje, czy szkoła ma dostęp do uniwersytetu. Przycisk University przenosi do
+  wspierającego uniwersytetu, a przy braku zasięgu do najbliższego własnego w tym mieście.
+  Najpierw wybierany jest budynek rzeczywiście udostępniający badania; remisy mają stałą kolejność.
+  Usunięty budynek jest sprawdzany ponownie przed przejściem. Nawigacja nie zapisuje akcji ani kosztu.
+- [x] Blokady tematu rozróżniają badanie wstępne, brak uniwersytetu, uniwersytet poza zasięgiem,
+  trwający projekt, limit wiedzy, brakującą wiedzę i brakujące złoto. Odrzucony start nie pobiera opłaty
+  ani nie tworzy wpisu w dzienniku. Ponowne kliknięcie aktywnego projektu nie pobiera drugiej opłaty.
+- [x] Wiersze badań pokazują pasek postępu. Projekt aktywny, ukończony i wstrzymany mają odrębny stan;
+  wstrzymanie podaje powód: brak instytucji, uniwersytetu, domów, miasta lub danych mieszkańców.
+  Stan trwającej pracy pochodzi z miasta projektu. Oglądanie jej w szkole poza zasięgiem
+  nie oznacza fałszywie wstrzymania pracy prowadzonej przez uniwersytet.
+- [x] Panel zachowuje nazwę miasta prowadzącego projekt przy oglądaniu go w innym mieście.
+  Home/End oraz Page Up/Page Down przewijają strony badań przy kursorze nad panelem.
+  Pierwsza i ostatnia strona ograniczają przewijanie; okna opcji zachowują własną obsługę klawiszy.
+- [x] Weryfikacja badań: pełny build release, 25 520 sprawdzeń CTest bez błędów oraz 50 sprawdzeń
+  interfejsu SDL w 1280×800 i 640×480. Obejrzano render dostępu do badań, pracy i pauzy.
+  Regresje obejmują granice własności, obrót, zasięg, uniwersytety innych miast,
+  stabilny wybór celu, ceny, blokady oraz zgodność stanu postępu z krokiem symulacji.
+  Testy interfejsu i zrzuty pozostają w `/tmp`; tekstury są odczytywane z lokalnej instalacji.
+- [x] Ta zmiana dodaje kontrolę instytucji przy starcie z interfejsu i diagnostykę istniejącego modelu.
+  Pozostaje wspólna pula wiedzy miasta i jeden aktywny projekt gracza. Dziennik nadal zapisuje
+  miasto rozpoczęcia, bez położenia szkoły; historyczne akcje odtwarzają się według dotychczasowych
+  reguł. Czasy badań oraz ten model puli wymagają dalszego porównania z działającą instalacją.
+
+- [x] Stock i Trade mają pole Find oraz Order. Wyszukiwanie sprawdza widoczne nazwy towarów,
+  ignoruje wielkość liter przez funkcje UTF-8 SDL i działa wspólnie z filtrami magazynu.
+  Spacje na końcach zapytania nie blokują wyniku. Nie używa wewnętrznych identyfikatorów jako etykiet.
+- [x] Cztery porządki obejmują oryginalną kolejność gry, nazwy, malejące zapasy i aktywny handel.
+  Remisy rozstrzyga nazwa i identyfikator. Sortowanie zapasów reaguje na bieżący stan miasta,
+  a sortowanie handlu używa własnych polityk lub ofert scenariusza w obcym mieście.
+- [x] Wybrany towar pozostaje rozpoznawany po identyfikatorze, także przy zmianie ilości i sortowania.
+  Zmiana kolejności przewija wybór do widoku. Utrata zapasu w filtrze In stock zachowuje
+  nazwany kontekst wybranego towaru; po uzupełnieniu jego wiersz pojawia się ponownie.
+- [x] Kliknięcie wiersza korzysta z towaru pokazanego w ostatnim renderze tego widoku.
+  Zmiana ilości lub pojawienie się nowego wiersza między renderem a kliknięciem
+  nie podmienia celu kliknięcia. Zmiana karty, miasta lub jawne otwarcie towaru
+  unieważnia stary zestaw wierszy.
+- [x] Kliknięcie Find lub Ctrl/Cmd+F przy kursorze nad panelem uruchamia wprowadzanie tekstu.
+  Litery i skróty podczas edycji należą do wyszukiwarki, więc nie zmieniają ustawień mapy.
+  Aktywny fokus i zaznaczenie całego zapytania są widoczne w polu.
+- [x] Edycja obsługuje dopisywanie, Backspace usuwający pełny znak UTF-8,
+  Ctrl/Cmd+Backspace do wyczyszczenia oraz Ctrl/Cmd+A do zaznaczenia całego zapytania.
+  Kopiowanie, wycinanie i wklejanie obejmują całe zapytanie. Wklejone końce linii zamieniane są na spacje.
+- [x] Zapytanie ma limit 128 bajtów. Zbyt długi pakiet tekstu jest odrzucany w całości,
+  bez ucinania znaku UTF-8 lub niszczenia zaznaczonej wcześniejszej treści.
+  Długi tekst pozostawia widoczną końcówkę i znacznik wpisywania.
+- [x] Enter zatwierdza wyszukiwanie i wybiera pasujący towar, bez przechodzenia od razu do handlu.
+  Kolejny Enter działa jak zwykłe przejście między zapasem a handlem i zachowuje zapytanie.
+  Powtarzany Enter nie przełącza kart wielokrotnie. Strzałki i klawisze stron wybierają wyniki również podczas edycji.
+- [x] Esc czyści zapytanie i kończy edycję, a x czyści filtr nazwy.
+  Przytrzymanie Esc po wyczyszczeniu wyszukiwania nie przenosi gracza do menu.
+  Zwolnienie klawisza oraz utrata fokusu okna porządkują ten stan.
+- [x] Utrata fokusu okna, przejście do innego panelu i zamknięcie widoku zwalniają wejście tekstowe.
+  Zmiana miasta czyści zapytanie. Jawny link do innego towaru usuwa kolidujący filtr,
+  a przejście do pasującego elementu łańcucha zachowuje użyteczne wyszukiwanie.
+- [x] Pusty wynik ma własny komunikat. Zapytanie ukrywające wybrany towar czyści wybór,
+  żeby polecenia łańcucha nie dotyczyły niewidocznej pozycji. Puste wyszukiwanie
+  ani samo zatwierdzenie tekstu nie składają zamówienia.
+- [x] Wyszukiwanie i sortowanie są dostępne także w podglądzie obcego miasta.
+  Przyciskami sterowania nadal zarządza sprawdzenie właściciela. Zapytania i kolejność
+  są stanem interfejsu, bez zmian dziennika rozgrywki, cen, zapasów i polityk handlu.
+- [x] CMake wymaga zainstalowanego SDL co najmniej 3.2, zgodnie z użytymi funkcjami UTF-8.
+  Pozostaje dotychczasowe pobieranie przypiętej wersji SDL, jeśli kompatybilnego pakietu brakuje.
+- [x] Release zbudowano bez nowych ostrzeżeń. CTest przeszedł, a kontrola formatowania diffu jest czysta.
+  Tymczasowy test SDL przeszedł po 173 kontrole przy 1280×800 i 640×480, łącznie 346.
+  Osobna regresja handlu przeszła 22 kontrole. Obejrzano render obu kart w obu rozmiarach.
+  Testy używały przygotowanego stanu w pamięci, renderera programowego i izolowanego katalogu użytkownika.
+  Programy kontrolne, zrzuty i dane gry pozostają poza repozytorium.
+
+- [x] Magazyn i handel mają przyciski Producers oraz Consumers dla wybranego towaru.
+  Producers otwiera zakłady wytwarzające towar, a Consumers zakłady zużywające go jako surowiec.
+  Przejścia zachowują polityki handlu i nie tworzą decyzji w dzienniku.
+- [x] Filtr odbiorców korzysta z rzeczywistych linii produkcji, obejmuje własne miasto
+  i pomija powielone rekordy. Można go łączyć ze stanem zakładu, sortowaniem i Problems.
+  Nagłówek Input z nazwą towaru odróżnia go od filtra Product. [x] czyści również tryb odbiorców.
+- [x] Zbiorcze Pause matching i Run matching obejmują cały wynik filtra odbiorców.
+  Sprawdzono wznowienie jednej logicznej przetwórni zapisanej w kilku rekordach,
+  z pominięciem zakładów z cudzych pól oraz innych produktów.
+- [x] Wybrany towar pozostaje nazwany nad listą magazynu, również po przewinięciu poza jego wiersz.
+  Zmiana filtra magazynu czyści ukryty wybór, aby przyciski łańcucha nie dotyczyły niewidocznego towaru.
+  Pusty wynik i brak wyboru pozostawiają te przyciski nieaktywne.
+- [x] Góra/dół wybiera kolejne towary, Home/End pierwszy lub ostatni, PageUp/PageDown
+  przesuwa wybór o liczbę widocznych wierszy. Wybrany towar jest przewijany do widoku.
+  Nawigacja respektuje bieżący filtr i pomija nieużywane pozycje.
+- [x] Enter przechodzi między zapasem i handlem wybranego towaru. Powtarzany Enter
+  nie przełącza kart wielokrotnie. Klawisze działają przy kursorze nad panelem
+  i nie zmieniają zoomu, zapasu ani progów handlu.
+- [x] W obcym mieście pozostają dostępne zapasy i oferty scenariusza do oglądania.
+  Przejścia do producentów i odbiorców oraz sterowanie własnymi politykami są chronione
+  sprawdzeniem właściciela. Nawigacja nie udostępnia cudzych zakładów.
+- [x] Wspólne otwieranie towaru obsługuje teraz klawiaturę oraz linki z kart produktów.
+  Układ list pozostawia miejsce na nowe przyciski w magazynie i handlu.
+  Zachowano dotychczasowe skróty na ikonach towarów i precyzyjne progi zakupów oraz sprzedaży.
+- [x] Okna zapisu i dźwięku mają pierwszeństwo przed nawigacją list miasta i gracza.
+  Ukryte listy nie przechwytują ich klawiszy.
+- [x] Lokalna instrukcja `Languages/Eng/help/Amtsgericht.htm` potwierdza powiązanie sądu
+  z ograniczaniem bandytów oraz konieczność wcześniejszego badania. W planie zapisano
+  zależność od systemu bandytyzmu; nie dodano zastępczego wpływu na nastrój czy podatki.
+- [x] Kompilacja release, pełny CTest i `git diff --check` przeszły. Tymczasowy test SDL
+  przeszedł 126 kontroli przy 1280×800 i 126 przy 640×480. Osobna regresja wcześniejszego
+  handlu przeszła 22 kontrole, w tym ustawianie progu i odtworzenie decyzji.
+  Obejrzano render magazynu, handlu i filtra odbiorców. Dane i zrzuty zostały poza repozytorium.
+
+- [x] Rozpoznawanie zasobów obejmuje teraz dojrzałe rośliny, aktywny wzrost, nieprzydatną
+  żyzność i rośliny bez aktywnego cyklu wzrostu. Powielone rekordy są liczone raz.
+  Pomiar stosuje zasięg, własność upraw, nawodnienie i przydatność zgodne z produkcją.
+- [x] Waiting for growth odróżnia zwykłe oczekiwanie od braku zasobów. Ten stan ma spokojny
+  kolor i nie jest problemem wymagającym naprawy. Przy dwóch produktach brak surowca
+  lub pastwiska ma pierwszeństwo przed oczekiwaniem na wzrost drugiej linii.
+- [x] Pomiar jest odczytywany z żywych rekordów po zbiorach. Drugi zakład korzystający
+  z tego samego zasobu widzi rozpoczęte odrastanie. Wzrost trwa także przy pauzie produkcji.
+  Test replay porównuje odtworzone pomiary z bieżącym stanem.
+- [x] Resources otwiera kartę pól lub drzew zakładu. Pokazuje przydatne dojrzałe i rosnące
+  zasoby, zerową żyzność, brak aktywnego wzrostu, modelowy wymóg pełnej wydajności
+  oraz czas do najbliższego przydatnego dojrzewania. Liczba pól dla pełnej wydajności
+  odpowiada glebie o żyzności 100%; nie jest obietnicą wydajności dla dowolnych pól.
+- [x] Z karty można pokazać następny rosnący zasób lub wrócić kamerą do zakładu.
+  Wskazanie zasobu zachowuje zoom. Przed przesunięciem kamery sprawdza aktualny typ,
+  cykl wzrostu i własność pola. Usunięcie lub podmiana rośliny unieważnia wskazanie
+  także przed następnym krokiem gospodarki.
+- [x] Plant w karcie zasobów wybiera pasujące narzędzie z lokalnego menu budowy.
+  Zachowuje blokady badań i poziomu rozwoju. Nie stawia pola ani nie pobiera opłaty
+  podczas wyboru narzędzia. Dalsze sadzenie korzysta z istniejącego kliknięcia i przeciągnięcia.
+  Esc anuluje narzędzie i pozwala wrócić do karty zasobów.
+- [x] Back i Esc wracają z Resources do produktów, a potem do listy. Z poziomu Resources
+  można również wstrzymać cały zakład. Starsze reguły bez pomiaru nie udostępniają fikcyjnych danych.
+- [x] Pomiar współdzieli przejście po obiektach z istniejącą oceną surowców. Zbiór duplikatów
+  obejmuje wyłącznie pasujące zasoby używane w zasięgu, bez indeksowania całego tła wyspy.
+  Nie zmieniono ilości produkcji, kosztów ani wersji reguł zapisu.
+- [x] Porównano lokalne instrukcje kamieniołomu i zakładów kamieniarskich z `Anlagen.dat`.
+  Wydobycie nie potrzebuje towaru magazynowego. Zakłady obróbki zużywają odpowiednio
+  kamień na cegły oraz surowy marmur na marmur. Test oryginalnych danych sprawdza
+  12 obiektów wydobywczych i dwa zakłady obróbki. Karty wydobycia opisują surowiec jako złoże górskie.
+- [x] Show route w karcie produktu pokazuje aktualną trasę wysłanego wozu, jej końce
+  i pozostały czas. Podgląd korzysta z zapisanej drogi, w tym wysokości odcinków,
+  i centruje widok bez zmiany zoomu. Hide route wyłącza podgląd.
+- [x] Dopasowanie wozu rozróżnia wyspę, współrzędne, identyfikator zakładu i produkt.
+  Nieaktualna dostawa ani wóz drugiego produktu nie otwierają trasy. Wybór nowego
+  zakładu czyści inspekcję. Nawigacja nie zmienia decyzji ani czasu gry.
+- [x] Poprawiono opisy stanu dla starszych reguł: nieobsługiwane przełączniki produkcji
+  nie przedstawiają pracującego zakładu jako zatrzymanego.
+- [x] Release zbudowano bez nowych ostrzeżeń. CTest przeszedł 25 471 sprawdzeń.
+  Regresje obejmują wzrost, wspólny zbiór, żyzność, własność, duplikaty, brak zasobów,
+  stare reguły, kolejność diagnoz, receptury wydobycia i replay.
+- [x] Tymczasowy test SDL przeszedł po 98 kontroli przy 1280×800 i 640×480.
+  Sprawdzono pomiary na przygotowanych polach z lokalnych danych, narzędzie sadzenia,
+  blokadę ziół bez badań, powrót klawiaturą, usuwanie i podmianę zasobu oraz inspekcję
+  przygotowanego zlecenia wozu. Obejrzano render kart zasobów i trasy w obu rozmiarach.
+  Programy kontrolne, zrzuty i dane pomocnicze pozostały poza repozytorium.
+
+- [x] Suppliers w szczegółach produktu otwiera zakłady wytwarzające jego surowiec w tym mieście.
+  Lista uwzględnia oba produkty, zakłady zatrzymane i powielone rekordy, a brak dostawcy
+  daje pusty wynik. Surowce naturalne nie otwierają fikcyjnej listy dostawców magazynowych.
+- [x] Aktywny filtr produktu ma własny wiersz z nazwą i przyciskiem wyczyszczenia.
+  Można go łączyć z sortowaniem i filtrami stanów. Zbiorcze polecenia nadal dotyczą całego
+  wybranego wyniku. Zmiana miasta czyści ograniczenie produktu.
+- [x] Lista i karta produktu pokazują czas do zaplanowanego odbioru przez wóz.
+  Obliczenie rozróżnia wyspę, położenie zakładu, identyfikator i linię produktu.
+  Wygasła dostawa nie pokazuje ujemnego odliczania. Bez zgodnego aktywnego zlecenia
+  pozostaje ogólny stan odbioru. Czas pochodzi z bieżącego planu symulacji.
+- [x] Końcowy test SDL przeszedł 70 kontroli przy 1280×800 i 70 przy 640×480.
+  Rozszerzenie sprawdza filtr dostawcy i jego wyczyszczenie, drugi produkt, pusty wynik,
+  brak nowych decyzji podczas nawigacji oraz izolację czasu odbioru między wyspami i produktami.
+  Obejrzano render filtra i podzielonych przycisków. Kompilacja release i pełny CTest przeszły.
+
+- [x] Symulacja zapisuje osobno dla obu produktów przyczynę przestoju z ostatniego kroku.
+  Rozróżnia brak surowca magazynowego, zapas miejski poza zasięgiem i brak użytecznych zasobów.
+- [x] Gospodarstwa rozróżniają dojrzałe pola o zerowej żyzności i brak użytecznego pastwiska.
+  Kopalnia sygnalizuje wyczerpanie rozpoznanego płytkiego złoża. Są to faktyczne warunki
+  istniejącej symulacji, bez zmiany tempa produkcji ani kosztów.
+- [x] Odbiór towaru ma osobny stan: brak kontoru lub rynku w zasięgu, brak połączenia drogowego,
+  oczekiwanie na odbiór i wóz w drodze. Pusty zapas i brak oceny przed pierwszym krokiem
+  mają odrębne komunikaty. Stan jest ustalany po odbiorze i lokalnym zużyciu produktów.
+- [x] Pauza zachowuje informację o odbiorze istniejącego zapasu. Towar nadal może odebrać wóz.
+  Brak drogi nie jest przedstawiany jako zatrzymanie samej produkcji.
+- [x] Filtr Problems obejmuje faktyczne problemy produkcji oraz nieosiągalny odbiór towaru.
+  Można go łączyć z filtrami Working, Waiting i Stopped. Nieaktywna linia nie zgłasza
+  przestoju produkcji, ale jej istniejący zapas może nadal wymagać drogi lub kontoru.
+- [x] Przy częściowej pracy zakładu dwuproduktowego opis wskazuje problem drugiej linii.
+  Brakujący surowiec magazynowy jest nazwany także w opisie zakładu.
+- [x] Lista zakładów ma cztery porządki: nazwa, problemy na początku, malejący zapas lokalny
+  i malejący postęp cyklu. Przy remisie używa nazwy i położenia. Sortowanie nie zmienia polityk.
+- [x] Zaznaczenie zakładu jest przechowywane jako położenie i identyfikator obiektu.
+  Zmiana kolejności nie przenosi go na inny budynek. Przewijanie stroną lub kółkiem
+  przenosi wybór do widocznego zakresu, gdy poprzedni zakład pozostaje poza nim.
+- [x] Góra/dół, Home/End i PageUp/PageDown wybierają zakład przy kursorze nad panelem.
+  Enter centruje kamerę i otwiera istniejący panel budynku. Powtarzany Enter nie otwiera go ponownie.
+- [x] Przycisk Details, spacja i prawy przycisk na wierszu otwierają szczegóły produkcji.
+  Back wraca do listy, a Esc działa także przy kursorze nad mapą. Kółko nie przewija
+  ukrytej listy podczas oglądania szczegółów.
+- [x] Szczegóły pokazują oddzielne karty produktów z ikoną, stanem, surowcem, zapasem lokalnym
+  i miejskim, postępem cyklu oraz stanem odbioru. Nagłówek identyfikuje zakład.
+  Naturalne surowce mają czytelne nazwy zamiast identyfikatorów z pliku danych.
+- [x] Każda linia ma osobny przełącznik. Górna pauza dotyczy całego zakładu.
+  Zmiany korzystają ze wspólnej ścieżki decyzji i zachowują ustawienia drugiego produktu.
+- [x] Kliknięcie zapasu produktu otwiera magazyn miasta z wybranym towarem przewiniętym do widoku.
+  Link Trade input otwiera handel właściwym surowcem. Nawigacja nie składa zamówień,
+  nie zmienia progów zakupu ani sprzedaży i nie dopisuje akcji do dziennika.
+- [x] Powrót do karty Production zachowuje oglądany zakład. Zmiana miasta czyści szczegóły.
+  Usunięcie zakładu zamyka nieaktualną kartę. Obce miasta nie udostępniają kontroli.
+- [x] Starsze reguły bez przełączników pozostają tylko do odczytu. Wspólne obliczenie procentu
+  cyklu pobiera postęp z właściwego miejsca dla wersji zapisu, zachowuje wartości przy pauzie,
+  ogranicza widok do 0–100% i jest używane w liście, szczegółach oraz sortowaniu.
+- [x] Diagnozy są danymi przejściowymi. Replay odtwarza je z tych samych warunków gospodarki.
+  Test porównuje wynik odtworzonego dziennika z bieżącym stanem obu linii i transportu.
+- [x] Kompilacja release i pełny CTest przeszły. Nowe regresje obejmują brak surowca i zasięgu,
+  dostawę bezpośrednio od producenta, ciągłość drogi, wysłany wóz, pauzę, brak pastwiska,
+  zerową żyzność, wyczerpane złoże, częściową produkcję i odczyt starszego postępu.
+- [x] Tymczasowy test interfejsu przeszedł 59 kontroli przy 1280×800 i 59 przy 640×480.
+  Zweryfikowano sortowanie, wybór, klawiaturę, szczegóły obu produktów, przełączniki,
+  przejścia do magazynu i handlu, zapis decyzji i ochronę obcych miast.
+  Obejrzano render listy, dwóch produktów i przetwórcy. Testy SDL używały renderera programowego.
+
+- [x] Karta Production ma polecenia Pause matching i Run matching dla całego wyniku
+  aktywnego filtra, również poza widoczną stroną. Zestaw zakładów jest ustalany przed zmianą,
+  więc znikanie wierszy z filtra nie pomija kolejnych budynków.
+- [x] Polecenia zbiorcze zachowują przełączniki obu produktów i postęp cyklu. Powielone rekordy
+  są aktualizowane wspólnie. Nie zmieniają obcych miast ani starszych reguł bez kontroli produkcji.
+  Przyciski są nieaktywne, gdy żaden pasujący zakład nie wymaga danej zmiany.
+- [x] Dziennik otrzymuje osobną decyzję dla każdego zmienionego zakładu. Powtórzenie tej samej
+  pauzy nie dopisuje akcji. Przy jawnej ścieżce zapisu plik jest publikowany raz po całej serii.
+- [x] Wiersze produkcji pokazują procent ukończenia cyklu, osobno dla obu produktów,
+  oraz zapas lokalny. Starsze reguły pobierają postęp ze swojej tabeli gospodarki.
+  Wiersze są wyższe, a opis postępu ma większą czcionkę dla czytelności przy 640×480.
+- [x] W tymczasowym teście interfejsu przeszło 29 kontroli przy 1280×800 i 29 przy 640×480.
+  Sprawdzono serię decyzji w zapisanym pliku, replay, zmieniający się filtr, powtórzenie polecenia,
+  duplikaty, dwa produkty, obce miasta i starsze reguły. Obejrzano render obu rozmiarów.
+  Kompilacja release i pełny CTest przeszły. Dane testowe były przygotowane w pamięci,
+  a zrzuty i program kontrolny pozostały w katalogu tymczasowym.
+- [x] Miasto ma kartę Production z listą zakładów, nazwą, stanem i łącznym zapasem lokalnym.
+  Powielone rekordy budynków są liczone raz. Filtry obejmują całość, pracujące, oczekujące
+  oraz zatrzymane zakłady. Nieaktywna linia produktu nie oznacza pracującego zakładu.
+- [x] Przycisk Pause/Run zmienia politykę z poziomu listy. Zapis decyzji korzysta z tego samego
+  mechanizmu co panel budynku i zachowuje ustawienia pozostałych linii produkcji.
+  Kliknięcie nazwy zakładu centruje kamerę i otwiera jego panel.
+- [x] Ocena stanu produkcji jest wspólna dla listy i panelu pojedynczego budynku.
+  W starszych regułach bez sterowania produkcją lista pozostaje dostępna do oglądania.
+  Obce miasta nie udostępniają kontroli zakładów.
+- [x] Home, End oraz PageUp/PageDown przewijają magazyn, handel i produkcję,
+  gdy kursor znajduje się nad panelem miasta. Kółko i przyciski stron nadal obsługują listy.
+- [x] Sprawdzono filtrowanie, powielone rekordy, pauzę i wznowienie, zapis decyzji i jej replay,
+  otwarcie budynku z listy oraz ochronę obcych miast przy 1280×800 i 640×480.
+  Render nowej karty produkcji został obejrzany.
+- [x] Panel gracza ma karty Balance, Cities i Fleet. Ikona statystyk w Opcjach otwiera listę
+  miast, a ikona bilansu prowadzi do finansów. Bilans zachowuje skarbiec, ludność, utrzymanie,
+  sprzedaż mieszkańcom, handel i przepływ gotówki.
+- [x] Lista własnych miast pokazuje ludność i sumę zapasów. Sortowanie jest dostępne według
+  nazwy, liczby mieszkańców i tonażu zapasów. Pozycje UNUSED są wyłączone z sumowania.
+- [x] Lista floty pokazuje wyłącznie własne statki z ładowniami. Wiersz zawiera nazwę, ładunek,
+  pojemność i stan rejsu. Filtry obejmują całą flotę, statki bezczynne i statki obsługujące trasy.
+  Zablokowana trasa i oczekiwanie mają osobne opisy.
+- [x] Kliknięcie miasta lub statku centruje kamerę i otwiera jego panel. Listy obsługują kółko,
+  strzałki stron oraz klawiaturę, gdy kursor jest nad panelem: góra/dół, PageUp/PageDown,
+  Home/End i Enter. Pusty wynik filtra ma własny komunikat.
+- [x] Sprawdzono pomijanie obcych właścicieli, sortowanie, filtry, bezpośrednią nawigację,
+  dłuższą przygotowaną flotę, przewijanie i wybór klawiaturą przy 1280×800 oraz 640×480.
+  Render kart bilansu, miast, floty i pustej listy został obejrzany.
+- [x] Sadzenie pojedynczych pól pokazuje żyzność właściwą dla rośliny, gleby, studni i reguł zapisu.
+  Obliczenie rozpoznaje zarówno fazę wzrostu, jak i dojrzałą uprawę. Lasy zachowują zwykły podgląd.
+- [x] Przeciągany obszar upraw ma ocenę każdego pola. Kolor przechodzi od czerwonego dla 0%
+  do zielonego dla 100%. Pasek pokazuje średnią, a panel zakres minimum–maksimum i liczbę
+  pól z wynikiem 0%. Podsumowanie obejmuje pola zakwalifikowane do opłacenia i posadzenia.
+- [x] Ocena obszaru jest odświeżana razem z planem sadzenia. Wyjście poza wyspę czyści dane,
+  a anulowanie pozostawia teren i zasoby. Podgląd nie zmienia produkcji ani kosztu sadzenia.
+- [x] Sprawdzono fazy wzrostu, klimat, glebę, studnie, cudzy teren, wodę i starsze reguły.
+  W przygotowanym obszarze przejście od pola 0% do przeciągnięcia z polami 0% i 50%
+  zweryfikowano przez zdarzenia myszy, render oraz anulowanie klawiszem Esc.
+- [x] Nad podglądem planowanego gospodarstwa pojawia się pasek żyzności z wartością procentową.
+  Obliczenie obejmuje średnią gleby własnego lądu w zasięgu poza miejscem pod budynek,
+  studnie i reguły przydatności wyspy właściwe dla wersji zapisu.
+- [x] Podgląd wyklucza wodę i cudze terytorium. Gleba pod istniejącymi przeszkodami
+  pozostaje w próbce. Wskaźnik ocenia żyzność terenu, a liczba postawionych pól i dostępność
+  miejsca nadal wpływają na rzeczywistą produkcję.
+- [x] Wskaźnik reaguje na położenie i obrót. Znika przy drogach, kopalniach, dekoracjach,
+  burzeniu i przeciąganiu obszaru. Reset podglądu usuwa poprzedni pomiar.
+  Granice miasta i obiekty są rysowane pod wskaźnikiem.
+- [x] Sprawdzono cztery obroty, wodę, brak własnych pól, studnie bez sumowania bonusów,
+  przydatność 50% i 100%, niezgodny klimat, brak metadanych i wcześniejsze reguły zapisu.
+  Przez ruch myszy zweryfikowano pasek 50% na przygotowanej wyspie w scenariuszu `single34.sze`.
+- [x] Nowe rozgrywki używają reguł upraw w wersji 23. Wydajność specjalnych upraw uwzględnia
+  klimat i `ANBAU`, tak jak informacje na dolnym pasku. Brak uprawy w zgodnym klimacie
+  daje mnożnik 50%, obecność 100%, a niezgodny klimat 0%.
+- [x] Nawodnienie poprawia żyzność gleby przed zastosowaniem mnożnika przydatności wyspy.
+  Studnia nie podnosi limitu 50% do 100%. Zboże, len, ziemniaki i pozostałe zwykłe zasoby
+  zachowują obliczenie gleby. Przy braku metadanych upraw albo klimatu stosowana jest żyzność gleby.
+- [x] Poprawiono dopasowanie identyfikatora ziół w CP1252 do odczytanego `ANBAU` w UTF-8.
+  Panel gospodarstwa podaje osobno maksymalną przydatność uprawy na wyspie.
+- [x] Starsze dzienniki do wersji 22 odtwarzają wcześniejszą produkcję.
+  Testy obejmują 972 kombinacje upraw, klimatu, wpisów, gleby i studni oraz rzeczywiste
+  obliczenie postępu produkcji, zatrzymanie w niezgodnym klimacie i odtworzenie wersji 23.
+- [x] Panel ustawień rozgrywki udostępnia przewijanie przy krawędzi, trzy prędkości przewijania,
+  nazwy miast, granice, cienie i efekty wodne. Przełączniki używają lokalnych kamiennych
+  wierszy i znaczników. Odpowiadające im skróty N, B, H i Y zapisują ten sam wybór.
+- [x] Ustawienia mapy, aktywnej pomocy i dźwięku trafiają do `preferences.cfg`.
+  Jeśli nowego pliku jeszcze nie ma, gra odczytuje wcześniejszy `audio.cfg`. Kolejna zmiana
+  publikuje wspólny plik. Parametr startowego zoomu nadal ma pierwszeństwo.
+- [x] Wyłączone przewijanie przy krawędzi zatrzymuje ruch kamery. Prędkości wynoszą 360,
+  720 i 1080 jednostek ekranu na sekundę, skalowanych tak jak interfejs.
+  Przytrzymanie klawisza przełącznika nie powoduje wielokrotnej zmiany.
+- [x] Sprawdzono migrację dźwięku, ponowne uruchomienie, wszystkie opcje mapy, trzykrotną różnicę
+  między skrajnymi prędkościami, pierwszeństwo nowego pliku oraz odczyt błędnych wartości.
+- [x] F9 i przycisk szybkiego wczytania wybierają najnowszy poprawny szybki lub automatyczny
+  zapis bieżącego scenariusza. Uszkodzone kopie są pomijane. Jawna ścieżka `--save` lub `--load`
+  ma pierwszeństwo. Nazwa scenariusza wewnątrz pliku musi zgadzać się z bieżącą.
+- [x] Ręczny zapis pod istniejącą nazwą wymaga drugiego Enter lub kliknięcia Save.
+  Esc anuluje potwierdzenie i zachowuje pole nazwy. Zmiana tekstu albo zewnętrzna modyfikacja
+  pliku wymaga nowego potwierdzenia. Zapis korzysta z publikowania kompletnego pliku.
+- [x] Lista zapisów obsługuje Home, End, F6 do odświeżania i dwuklik do wczytania poprawnej pozycji.
+  Odświeżenie zachowuje zaznaczony plik. Komunikaty zawijają się w panelu.
+  Pliki bez dostępnej daty modyfikacji są pomijane podczas odczytu listy.
+- [x] Sprawdzono pomijanie uszkodzonej kopii, odtworzenie 1200 sekund z automatycznego zapisu,
+  pierwszeństwo jawnej ścieżki, anulowanie i ponowne potwierdzenie nadpisania, zmianę pliku
+  zewnętrznie, nawigację listy, odświeżanie i dwuklik. Render potwierdzenia został obejrzany.
+- [x] Handel miasta ma osobne kontrolki kupna i sprzedaży. Strzałki oraz kółko myszy zmieniają
+  próg o 10 t, Ctrl o 1 t, Shift o 50 t, w zakresie 0–10 000 t. Środkowy przycisk włącza
+  albo wyłącza wybraną politykę. Kupno i sprzedaż tego samego towaru pozostają wzajemnie wykluczające.
+- [x] Dokładne progi handlu trafiają do dziennika. Powtórzenie niezmienionej wartości pomija
+  dodatkowy wpis. Skróty ikon magazynu korzystają z tego samego mechanizmu zapisu.
+- [x] Magazyn miasta ma filtry wszystkich towarów, niepustych zapasów i aktywnego handlu.
+  W obcych miastach filtr handlu używa ofert ze scenariusza.
+- [x] Ctrl z przecinkiem lub kropką przełącza własne miasta, centruje kamerę i otwiera ich panel.
+  Lista zawija się w obie strony i pomija obcych właścicieli.
+- [x] Sprawdzono dokładne progi 137 t, zmianę trybu kupno/sprzedaż, dolną granicę progu,
+  filtry, nawigację miast i odtworzenie polityki z zapisu. Panel zweryfikowano na renderze.
+- [x] Transport morski w nowych rozgrywkach wykorzystuje wszystkie ładownie. Limit dostawy
+  jest liczony jako liczba ładowni × 50 t. Trasy z wersji 22 zapisują i odtwarzają większe
+  zamówienia. Dzienniki wersji 1–21 zachowują ograniczenie zamówienia do 50 t.
+- [x] Edytor trasy pokazuje zamówioną ilość i pojemność statku. Zwykła regulacja zmienia
+  zamówienie o 10 t, Ctrl o 1 t, Shift o 50 t. Najmniejsza dostawa wynosi 1 t.
+  Kliknięcie nazwy portu centruje na nim kamerę. Komunikaty rozróżniają brak towaru i miejsca.
+- [x] Ręczny przeładunek z Ctrl przenosi 1 t, a z Shift wypełnia lub opróżnia dostępne
+  ładownie. Panel pokazuje tonaż i całkowitą pojemność statku oraz opis sterowania.
+- [x] Przecinek i kropka przełączają własne statki w obu kierunkach z zawijaniem listy.
+  Wybór centruje kamerę, otwiera ładunek i usuwa wcześniejszy podgląd trasy oraz budynku.
+  Klawisz odwrotnego ukośnika centruje kamerę na wybranym własnym statku.
+- [x] Test dostawy 120 t obejmuje trzy ładownie, pełny cykl transportu i odtworzenie z zapisu.
+  Zweryfikowano limity statków od 0 do 8 ładowni, odrzucanie przekroczonej pojemności,
+  zgodność starszych dzienników i sterowanie flotą w scenariuszu `single39.sze`.
+  W przygotowanym porcie testowym panel przeniósł 1 t z Ctrl, zapełnił cztery ładownie
+  z Shift i wyładował całe 200 t z zachowaniem sumy zapasów.
+- [x] Rozgrywka automatycznie zapisuje dziennik co 600 sekund czasu gry. Trzy kopie na scenariusz
+  rotują w katalogu użytkownika `saves/auto` i są dostępne w karcie Wczytaj.
+  Zapis korzysta z istniejącego mechanizmu publikowania kompletnego pliku.
+- [x] Wczytanie synchronizuje termin następnego automatycznego zapisu. Otwarta lista zachowuje
+  zaznaczoną pozycję podczas odświeżenia, a wpisywana nazwa zapisu pozostaje dostępna.
+  Błąd zapisu zgłasza komunikat. Kolejna próba przypada na następny dziesięciominutowy okres.
+- [x] Sprawdzono rotację, wczytanie dziennika z 600 sekundami rozgrywki, obecność trzech kopii
+  na liście, zachowanie pola nazwy i wyłączenie automatycznych zapisów w przeglądarce scenariuszy.
+- [x] Głośność muzyki i mowy, wyciszone kategorie oraz wyłączone utwory wracają po ponownym
+  uruchomieniu. Preferencje trafiają do `audio.cfg` w katalogu użytkownika. Utwory są
+  identyfikowane nazwą, więc zmiana kolejności playlisty zachowuje wybór.
+- [x] Zapis preferencji następuje po zakończeniu regulacji z opóźnieniem 0,5 s i przy zamykaniu.
+  Gotowy plik zastępuje poprzedni. Uszkodzone wartości są pomijane, pozostałe ustawienia
+  nadal są odczytywane. Sprawdzono ponowne uruchomienie, ponowne włączenie utworu i kategorii
+  oraz błędną zawartość pliku w osobnym profilu testowym.
+- [x] Informacje o uprawach uwzględniają zapisane flagi `DISCOVER` i nowe odkrycia własnych statków.
+  Odkrycie pozostaje po odpłynięciu i odtwarza się podczas odczytu dziennika zapisu.
+  Płytka woda w prostokącie wyspy nie jest traktowana jak odkryty ląd.
+- [x] Dolny pasek reaguje na obce miasto pod kursorem. Pokazuje pojemność domów z oznaczeniem
+  `Max`, ponieważ symulacja prowadzi mieszkańców własnych miast. Kontekst miasta pozostaje
+  dostępny po przejściu kursorem na licznik. Zmiany zabudowy odświeżają zapamiętaną wartość.
+- [x] Testy odkrywania uwzględniają numery graczy, obce statki, przybrzeżną wodę i odtworzenie
+  trasy z zapisu. Sprawdzono też pasek na rzeczywistej wyspie i obcym mieście w `single39.sze`.
 - [x] Maksymalne zbliżenie w rozgrywce wzrosło z 40 do 52,9 w dwóch krokach kółka (40, 46, 52,9).
   Największe pole izometryczne ma około 106 pikseli szerokości. Na scenariuszu `single39.sze`
   potwierdzono działanie kółka, klawiatury, lupy i ustawienia startowego oraz teksturę
@@ -328,14 +794,73 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
    Ustalić jak używać głębi pikseli (`Z`) przy nakładaniu sprite’ów, w tym w warstwie wodnej.
 4. Ustalić prawdziwą skalę wysokości, teksturę morza, znaczenie bajtów krycia i orientację świata.
    Porównać prędkość nurtu, wygląd wodospadów oraz połysk i krycie morza z działającą instalacją.
-5. Zbadać działanie sądu i pozostałych badań oraz opracować zapis bieżącego stanu świata.
+5. Sąd: wdrożyć system bandytyzmu i badanie przed dodaniem działania budynku.
+   Lokalna instrukcja wiąże go z ograniczaniem częstotliwości bandytów, a nie z bezpośrednim
+   zwiększaniem podatków czy nastroju. Potwierdzić jego parametry w działającej instalacji.
+   Dostęp szkoły do tematów uniwersyteckich jest sprawdzany według zasięgu; pozostają dalsze
+   tematy, porównanie puli wiedzy i równoległości badań oraz zapis bieżącego stanu świata.
 6. Ustalić, kiedy gra stosuje poszczególne wartości `PreisLevel`, na podstawie porównania cen sprzedaży.
 7. Górnictwo: potwierdzić znaczenie flag, typy i przypisania złóż oraz sposób ich odkrywania
    na zapisach porównawczych.
-8. HUD: ustalić licznik ludności miast innych graczy i dokładny zasięg rozpoznawania wyspy przez statek.
-   Po potwierdzeniu zasięgu użyć flag `DISCOVER` przy ujawnianiu informacji o wyspie. Zastosowanie
-   progów przydatności upraw do symulacji wymaga zachowania reguł starszych zapisów. Przy wdrażaniu
+8. HUD: ustalić rzeczywistą liczbę mieszkańców obcych miast i dokładny zasięg rozpoznawania
+   wyspy przez statek. Obecnie pasek używa pojemności domów obcego miasta i zasięgu 12 pól.
+   Flagi `DISCOVER` i odkrycia odtworzone z tras sterują informacjami o uprawach.
+   Produkcja uwzględnia przydatność od wersji 23. Przy wdrażaniu
    kolejnych zdarzeń rozszerzać zestaw potwierdzonych komunikatów mowy.
+
+9. Produkcja: porównać pełny cykl wzrostu i zbiorów oraz zachowanie sadzonek zapisanych
+   w scenariuszu z działającą instalacją. Obecne pomiary opisują faktyczne reguły silnika.
+   Klasyfikację kamieniołomów i obróbki sprawdzono w lokalnej instrukcji oraz danych.
+   Symulacja nie ma limitu magazynu lokalnego, więc nie zgłasza jego przepełnienia.
+   Diagnozy, zasoby i wzrost, sadzenie, podgląd trasy odbioru, sortowanie, klawiatura
+   oraz nawigacja po dostawcach są już dostępne.
+
+10. Listy towarów: wyszukiwanie, sortowanie, edycja UTF-8 i ochrona kliknięć przy zmianie
+    kolejności są dostępne. Sprawdzić natywne wklejanie i wprowadzanie tekstu na Windows/CrossOver;
+    obecne automatyczne testy interfejsu korzystają z programowego renderera SDL na macOS.
+
+11. Flota: diagnostyka, ETA, filtr Attention i sortowanie są dostępne. Potwierdzić prędkości
+    poszczególnych typów statków w działającej instalacji. W wersji 24 pomijanie nieudanych
+    załadunków, ostrzeżenie po trzech próbach i pauza przy następnym punkcie są dostępne.
+    Pozostają wielopunktowe listy portów, wiele towarów i akcji na przystanku, edycja punktów
+    na mapie oraz handel z innym graczem według umów. Obecny automat nadal obsługuje dwa własne
+    miasta i jeden towar; ETA bazuje na stałej prędkości modelu a1503. Testy interfejsu korzystają
+    z programowego renderera SDL na macOS.
+
+## Przegląd produkcji
+
+Z kart Stock lub Trade wybierz towar i użyj Producers albo Consumers, aby obejrzeć
+własnych producentów lub odbiorców. Input nad listą oznacza filtr surowca zużywanego
+przez zakłady, a Product filtr produktu. Nawigacja nie zmienia zamówień ani progów.
+Strzałki, Home/End i PageUp/PageDown wybierają towar; Enter przełącza jego zapas i handel.
+
+Find lub Ctrl/Cmd+F otwiera wyszukiwanie po nazwie. Order przełącza kolejność gry,
+alfabetyczną, według ilości zapasu i aktywnego handlu. Szukanie łączy się z filtrami magazynu.
+Podczas wpisywania Enter zatwierdza zapytanie; dopiero następny przechodzi do handlu lub zapasu.
+Esc czyści zapytanie i kończy wpisywanie, x czyści filtr, a kliknięcie poza polem pozostawia
+wyniki i zwalnia klawiaturę. Działają Backspace, Ctrl/Cmd+Backspace oraz Ctrl/Cmd+A/C/X/V.
+Limit zapytania wynosi 128 bajtów UTF-8. Sortowanie i wyszukiwanie nie zmieniają decyzji handlowych.
+
+W panelu własnego miasta wybierz Production. Order przełącza kolejność, a Problems zawęża
+wynik do problemów wykrytych w ostatnim kroku gospodarki. Pause matching i Run matching
+obejmują cały wynik filtra, również zakłady poza widoczną stroną. Wiersz rozdziela pracę
+zakładu od możliwości odebrania gotowych towarów.
+
+Przy kursorze nad panelem wybieraj wiersz strzałkami, Home/End i PageUp/PageDown.
+Enter otwiera budynek na mapie. Details, spacja lub prawy przycisk myszy otwierają karty
+jego produktów. W szczegółach można wstrzymać cały zakład lub przełączyć pojedynczy produkt,
+przejść do zapasu produktu i handlu surowcem. Te przejścia pozostawiają decyzje handlowe graczowi.
+Suppliers pokazuje lokalnych producentów surowca. Ograniczenie produktu jest widoczne nad listą
+jako Product z nazwą i [x] do wyczyszczenia. Surowce naturalne nie mają tego przejścia.
+Przy aktywnym wozie czas ETA pochodzi z zaplanowanego terminu dostawy w czasie gry.
+Show route pokazuje tę trasę na mapie, a Hide route wyłącza podgląd.
+
+Resources pokazuje ostatni pomiar pól lub drzew. Odliczanie dotyczy dojrzenia przydatnego zasobu,
+który dopiero potem może zostać zebrany. Show next growing resource wskazuje go na mapie.
+Plant otwiera pasujące narzędzie sadzenia; pola wybiera się i opłaca zwykłym mechanizmem budowy.
+Pomiar odświeża się po kroku gospodarki. Sadzonki scenariusza bez uruchomionego cyklu
+wzrostu są oznaczone jako nierosnące zgodnie z obecnymi regułami silnika.
+Back i Esc wracają kolejno do produktów i listy. Przed pierwszym krokiem symulacji stan pozostaje nieoceniony.
 
 ## Uruchamianie
 
@@ -515,7 +1040,9 @@ grafik, które pasują do ekranu 1024×768.
   ludności, pomocy, upraw oraz alertów. Po wybraniu budynku pasek pokazuje koszt na niebiesko,
   a brakujące zasoby migają na czerwono. Własne miasto pod kursorem ma pierwszeństwo przed zaznaczonym.
   Ikony upraw znad oglądanej wyspy pozostają widoczne po przejściu kursorem na pasek. Wyspę można
-  rozpoznać również z wybranego własnego statku w przyjętym zasięgu 12 pól. Pomoc pod `?` udostępnia
+  rozpoznać również z wybranego własnego statku w przyjętym zasięgu 12 pól. Nowe odkrycia
+  własnych statków są odtwarzane z dziennika rozgrywki. Zapisane flagi `DISCOVER` pozwalają
+  ponownie odczytać uprawy odkrytej wyspy pod kursorem. Pomoc pod `?` udostępnia
   zegar i sterowanie tempem w szerokich oknach. Tempo jest również w opcjach i pod klawiszami 1–4.
 - **Rama** używa `SIDE_BAR_TILEABLE`, `BOTTOM_BAR_TILEABLE` oraz `FUELLER03` z łańcuchem
   pod właściwą zawartością wysokiego panelu. Panel w natywnej skali ma 245 jednostek szerokości.
@@ -631,6 +1158,8 @@ maskę klimatu rośliny i dzieli żyzność przez dwa, gdy dana uprawa nie wyst�
 więc 100% dla uprawy z wpisem i 50% dla pozostałej uprawy zgodnej z klimatem. Regiony polarne i tundra
 nie pokazują upraw specjalnych. Powszechne uprawy takie jak zboże, len i ziemniaki pozostają poza tym
 wskaźnikiem. Diagnostyka z `--records` rozróżnia surowy zapis i wynik dla danego klimatu.
+Od wersji 23 produkcja korzysta z tego samego mnożnika po zastosowaniu bonusu studni do gleby.
+Brak metadanych zachowuje produkcję wynikającą z gleby. Dzienniki wersji 1–22 pomijają nowy mnożnik.
 
 W 1112 blokach `FRUCHTBAR` z plików wysp i scenariuszy rozmiar zgadzał się z liczbą pól, a bajty
 mieściły się w zakresie 0–10. Dla istniejących rekordów upraw (ID 700–759) odczyt wierszami dał
@@ -1209,7 +1738,7 @@ odblokowuje mosty kamienne we wszystkich miastach gracza. Przedłuż brukowaną 
 narzędzie zaproponowało most kamienny, gdy po drugiej stronie jest brzeg w jego zasięgu.
 
 Tkalnia (`1005`) wymaga osobnego badania za 20 punktów wiedzy i 300 złota. W a1503 trwa ono
-60 sekund gry. Szkoła lub uniwersytet prowadzi jedno badanie naraz.
+60 sekund gry. Obecny model a1503 prowadzi jeden projekt naraz dla całego gracza.
 Po ukończeniu tkalnia staje się dostępna w warsztatach we wszystkich miastach gracza, z zachowaniem
 wymagań populacji i budowy. Chaty tkaczy pozostają dostępne według swoich zwykłych zasad.
 Pomoc dołączona do instalacji (`help/Weberei.htm`) opisuje wymóg zbadania tkalni.
@@ -1219,8 +1748,20 @@ trwa 60 sekund gry. Ukończenie odblokowuje oba warianty w menu górnictwa, z za
 umiejscowienia i kosztów budowy. Wymóg badania opisuje pomoc dołączona do instalacji
 (`help/Grosse_Erzmine.htm`). [Koszty badań](https://anno-capsu.netlify.app/1503/research_trees)
 
-Następne strony panelu badań otwierają strzałki pod listą. Cztery dodatkowe tematy kończą się po
-60 sekundach gry.
+Następne strony panelu badań otwierają strzałki pod listą. Przy kursorze nad panelem działają też
+Page Up/Page Down i Home/End. Cztery dodatkowe tematy kończą się po 60 sekundach gry.
+
+Szkoła może rozpocząć temat wymagający uniwersytetu, jeżeli leży w zasięgu własnego uniwersytetu
+tego samego miasta. Samo posiadanie odległego uniwersytetu nie wystarcza do startu w tej szkole.
+Pomoc lokalnej instalacji opisuje ten dostęp w `help/Forschung.htm`. Przycisk University pod listą
+prowadzi do wspierającego lub najbliższego własnego uniwersytetu tego miasta.
+
+Panel pokazuje rzeczywisty stan projektu miasta, pasek postępu, brakujące środki i powód pauzy.
+Oglądanie aktywnego projektu przez szkołę poza zasięgiem nie zatrzymuje go ani nie zmienia opisu
+na pauzę. Obecna symulacja nadal nalicza wiedzę miastu i prowadzi jeden projekt gracza;
+po starcie pracy nie wiąże z konkretną szkołą. To ograniczenie modelu, wymagające porównania
+z działającą instalacją. Dziennik zapisuje miasto, a wcześniejsze zapisy zachowują dotychczasowe
+odtwarzanie kosztów i czasu.
 
 | Badanie | Wiedza | Złoto | Wymagania |
 | --- | ---: | ---: | --- |
@@ -1355,18 +1896,43 @@ Reguły są nasze, bo gra ich w plikach nie opisuje:
   miast gracza handluje z jego magazynem. W zakładce **Cargo** wybierz towar do wyładowania.
   Zakładka **Warehouse** pokazuje towary dostępne do załadunku. Obie listy przewijają się kółkiem
   lub strzałkami pod listą. Wybór towaru lewym przyciskiem przenosi do 10 t, prawym do 50 t.
+  Ctrl przenosi 1 t, Shift przenosi maksymalną ilość mieszczącą się w statku.
   Towar idzie najpierw do ładowni z tym samym towarem, potem
   do pustych. W zapisie gry to linie `load <statek> <towar> <t>` i `unload <statek> <towar> <t>`.
 - **Szlak handlowy.** Wybierz własny statek i otwórz **Trade route**. Ustaw miasto załadunku, miasto
-  rozładunku, towar i limit 10–50 t na rejs. Strzałki i kółko myszy zmieniają wartości.
+  rozładunku, towar i limit od 1 t do pojemności statku. W dziennikach do wersji 21 górny
+  limit wynosi 50 t. Strzałki i kółko zmieniają ilość o 10 t, Ctrl o 1 t, Shift o 50 t.
   **Start route** wyznacza miejsca postoju na wodzie w zasięgu własnych kontorów i sprawdza oba
   odcinki. Statek płynie do miasta załadunku, zabiera tyle, na ile pozwalają zapasy i ładownie,
-  wyładowuje dostawę w drugim mieście i wraca. Przy pustym magazynie albo pełnych ładowniach czeka
-  u źródła. Jeśli kontor stanie się niedostępny, statek czeka przy wyznaczonym miejscu postoju.
-  **Stop route** i ręczne polecenie rejsu kończą automat, a towar pozostaje na pokładzie.
+  wyładowuje dostawę w drugim mieście i wraca. Od wersji 24 pusty magazyn lub brak miejsca
+  powodują pominięcie załadunku i dalszy obieg. Po trzech kolejnych pominięciach pojawia się alert !;
+  dodatni załadunek zeruje licznik. W zapisach do wersji 23 statek nadal czeka u źródła.
+  Niedostępny kontor wstrzymuje automat przy wyznaczonym miejscu postoju.
+  **Pause route** zachowuje automat, zatrzymując statek przy następnym punkcie kursu; **Resume route**
+  przywraca pozostały odcinek. **Delete route** i ręczny rozkaz rejsu usuwają automat,
+  pozostawiając towary na pokładzie. Starszy **Stop route** zachowuje swoje działanie anulowania.
 - **Sprawdzone na grze:** w `Single_01` statek Jana płynie do najbliższego wolnego brzegu (106 miejsc
   w promieniu 250 pól), zakłada tam miasto, płacąc z ładowni i wyładowując resztę, a potem ładuje i
   wyładowuje drewno, a w nowym mieście staje dom pionierów (test na oryginalnych danych).
+
+W panelu Player → Fleet filtr Attention pokazuje szlaki wymagające uwagi, w tym trzy nieudane
+załadunki. W starszych zapisach obejmuje też czekanie na zapas towaru. Paused pokazuje szlaki
+wstrzymane i żądania pauzy. Order przełącza nazwę, ilość ładunku, ETA i stan. Zaznaczenie zachowuje
+identyfikator statku przy zmianie kolejności. Enter otwiera ładunek, spacja i prawy przycisk wiersza
+otwierają edytor szlaku. Nawigacja nie zatrzymuje automatu.
+
+W edytorze Source stock i Destination stock prowadzą do wskazanego towaru w odpowiednim mieście.
+Swap ports dotyczy tylko projektu. Lewo/prawo zmienia wiersz pod kursorem, a Enter uruchamia
+projekt jednokrotnie. Przyciski Pause route / Resume route sterują wersją 24;
+Delete route usuwa automat i pozostawia projekt do ponownej edycji. Sama pauza nie otwiera edycji
+ustawień działającego szlaku. W starszych wersjach pozostaje Stop route.
+Escape wraca do ładunku. Wartości Stock, Room i Loadable opisują bieżący stan; Loadable to minimum
+limitu rejsu, aktualnego zapasu źródła i miejsca w pasujących lub pustych ładowniach.
+To nie prognoza zapasów po dopłynięciu. ETA dotyczy pozostałego bieżącego odcinka,
+liczonego z trasy i modelowej prędkości 2 pól/s w sekundach gry, bez czasu oczekiwania na towar.
+
+Przecinek i kropka wybierają poprzedni lub następny własny statek. Odwrotny ukośnik centruje
+kamerę na wybranym własnym statku. Kliknięcie nazwy portu w edytorze trasy pokazuje port.
 
 ### Burzenie i zapis gry
 
@@ -1380,7 +1946,7 @@ otwiera scenariusz od nowa i wykonuje akcje jeszcze raz według tych samych regu
 magazyn i elementy dróg wychodzą takie same. Plik jest tekstowy, jedna akcja na wiersz:
 
 ```text
-a1503-save 21
+a1503-save 24
 scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 build <wyspa> <id obiektu> <x> <y> <obrót>
 found <wyspa> <id kontoru> <x> <y> <obrót>
@@ -1390,6 +1956,8 @@ clear_area <wyspa> <x0> <y0> <x1> <y1>
 production <wyspa> <id obiektu> <x> <y> <pauza 0/1> <pierwszy produkt 0/1> <drugi produkt 0/1>
 ship_trade <statek> <miasto załadunku> <miasto rozładunku> <towar> <maks. t>
 stop_ship_trade <statek>
+pause_ship_trade <statek>
+resume_ship_trade <statek>
 wait <sekundy>
 research_stone_bridge <miasto>
 research_weaving_mill <miasto>
@@ -1422,6 +1990,14 @@ wybierz zapis klawiszami strzałek i PgUp/PgDn. **Load selected** lub Enter wczy
 **New save** zapisuje grę pod własną nazwą w folderze `saves/manual`. Wpisz nazwę i naciśnij Enter
 lub **Save**. Esc anuluje wpisywanie i wraca z listy do Opcji. Pliki z błędami lub brakującym
 scenariuszem są opisane na liście. F5 i F9 nadal obsługują szybki zapis i wczytanie.
+
+Wersja 24 jest domyślna dla nowej gry. Odtwarza pominięte załadunki, liczniki ostrzeżeń,
+żądania pauzy, postoje i wznowienia szlaków. `pause_ship_trade` oraz `resume_ship_trade` wymagają
+wersji 24. Wersje do 23 czekają przy pustym źródle i nie zmieniają znaczenia historycznych akcji.
+Punkty są obecnie punktami łamanej wyznaczonej przez a1503, bez edycji boi opisanej w lokalnej pomocy.
+
+Wersja 23 uwzględnia przydatność klimatyczną upraw, a wersja 22 większe ilości na rejs
+zgodnie z liczbą ładowni. Starsze dzienniki zachowują poprzednie reguły tych mechanizmów.
 
 Wersja 21 odtwarza budowę pozostałych kopalń i kamieniołomów według reguł stanowiska.
 Starsze zapisy zachowują dotychczasowe zasady budowy tych obiektów.

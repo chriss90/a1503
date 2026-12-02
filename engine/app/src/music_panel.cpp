@@ -44,6 +44,7 @@ bool MapView::handle_audio_slider(const SDL_Event& event) {
     const auto set = [&](float volume) {
         if (speech) speech_.set_volume(volume);
         else music_.set_volume(volume);
+        preferences_changed();
     };
     const auto r = audio_slider();
     const float s = layout_.scale;
@@ -205,7 +206,10 @@ bool MapView::handle_music(const SDL_Event& event) {
     } else if (hit(list.area)) {
         const int row = music_first_ + static_cast<int>((point.y - list.area.y)/list.row_height);
         if (row < count) {
-            if (point.x >= list.area.x + list.area.w - 23*layout_.scale) music_.toggle_track(row);
+            if (point.x >= list.area.x + list.area.w - 23*layout_.scale) {
+                music_.toggle_track(row);
+                preferences_changed();
+            }
             else music_selection_ = row;
         }
     }

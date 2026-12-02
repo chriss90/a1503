@@ -11,9 +11,17 @@ add_executable(a1503 WIN32 MACOSX_BUNDLE
     src/ship_route.cpp
     src/ship_cargo.cpp
     src/settlement_panels.cpp
+    src/research_panel.cpp
+    src/ware_navigation.cpp
+    src/ware_search.cpp
+    src/player_panels.cpp
+    src/production_overview.cpp
+    src/production_details.cpp
+    src/production_collection.cpp
     src/hud.cpp
     src/music.cpp
     src/music_panel.cpp
+    src/preferences.cpp
     src/speech.cpp
     src/speech_panel.cpp
     src/object_layer.cpp)

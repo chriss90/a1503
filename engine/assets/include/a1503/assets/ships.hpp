@@ -26,6 +26,32 @@ constexpr float kFoundingDistance = 16.0f;  // fields from the warehouse
 constexpr float kDockDistance = 8.0f;       // fields from a warehouse to trade with its city
 constexpr int kHoldTons = 50;
 
+// Total capacity of the ship's holds, in tons.
+int ship_capacity(const Unit& ship);
+// Space usable by this ware: room in its current holds plus completely empty holds.
+int ship_cargo_room(const Unit& ship, int ware);
+// Remaining current leg, in game seconds (0 at anchor, -1 for invalid coordinates).
+int ship_travel_seconds(const Unit& ship);
+
+enum class ShipTradePhase {
+    ToSource, Delivering, ReadyToUnload, Returning, ReadyToLoad, WaitingForGoods,
+    NoCargoRoom, MissingSource, MissingDestination, MissingBoth, InvalidOrder, EmptyToDestination, Pausing, Paused
+};
+struct ShipTradeStatus {
+    ShipTradePhase phase = ShipTradePhase::InvalidOrder;
+    bool source_available = false;
+    bool destination_available = false;
+    bool attention = true;
+    int source_stock = 0;
+    int destination_stock = 0;
+    int cargo_room = 0;
+    int loadable_now = 0; // Current stock, order limit and current usable holds; not a forecast.
+    int seconds_left = 0;
+};
+// Read-only survey of an owned ship's active route; does not refresh or service the route.
+std::optional<ShipTradeStatus> ship_trade_status(const World& world, const ObjectLookup& lookup, int unit);
+const char* ship_trade_phase_name(ShipTradePhase phase);
+
 // Whether world field (x, y) is water a ship can sail on.
 bool is_water(const World& world, int x, int y);
 
@@ -40,6 +66,11 @@ int ship_direction(float dx, float dy);
 
 // Moves every unit with a route by `seconds` of game time; returns how many arrived.
 int sail(const World& world, float seconds);
+
+// Discover every island near the player's ships. The 12-field range is an a1503 assumption.
+void survey_islands(const World& world, int player);
+// The closest island the ship can currently see, or -1.
+int nearest_survey_island(const World& world, const Unit& ship);
 
 // The distance from a unit to the nearest field of `f` on island `island`, in fields.
 float distance_to(const World& world, const Unit& unit, int island, const Footprint& f);
@@ -58,6 +89,9 @@ std::vector<int> trade_ports(const World& world, const ObjectLookup& lookup);
 enum class TradeRouteResult { Started, InvalidOrder, MissingWarehouse, NoWaterRoute };
 TradeRouteResult start_trade_route(const World& world, const ObjectLookup& lookup, int unit, ShipTradeOrder order);
 bool stop_trade_route(const World& world, int unit);
+// Version 24: retain orders and cargo; stop at the next navigation waypoint.
+bool pause_trade_route(const World& world, int unit);
+bool resume_trade_route(const World& world, int unit);
 // Service anchored ships after movement. Returns whether any ship began a leg.
 bool service_trade_routes(const World& world, const ObjectLookup& lookup);
 

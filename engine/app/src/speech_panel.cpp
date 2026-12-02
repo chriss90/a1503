@@ -54,6 +54,7 @@ bool MapView::handle_speech(const SDL_Event& event) {
         const auto row = speech_row(i);
         if (SDL_PointInRectFloat(&point, &row)) {
             speech_.toggle(static_cast<Speech::Category>(i));
+            preferences_changed();
             break;
         }
     }

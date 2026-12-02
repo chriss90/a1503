@@ -190,6 +190,9 @@ struct ResearchStatus {
     bool can_start = false;
     bool library_bonus = false;
     bool needs_university = false;
+    bool busy = false;
+    int missing_knowledge = 0;
+    std::int64_t missing_gold = 0;
     std::optional<ResearchTopic> missing_prerequisite;
 };
 const char* research_name(ResearchTopic topic);
@@ -201,6 +204,28 @@ std::optional<ResearchTopic> research_topic(std::string_view command);
 ResearchCost research_cost(ResearchTopic topic);
 ResearchStatus research_status(const Economy& economy, const World& world, const ObjectLookup& lookup, int city, ResearchTopic topic);
 bool start_research(Economy& economy, const World& world, const ObjectLookup& lookup, int city, ResearchTopic topic);
+struct ResearchSite {
+    int city = -1;
+    bool is_university = false;
+    bool university_access = false;
+    std::optional<std::tuple<int, int, std::uint16_t>> linked_university;
+};
+// Start access belongs to the selected institution; ongoing projects use the city's existing rules.
+std::optional<ResearchSite> research_site(const World& world, const ObjectLookup& lookup,
+    int island, int x, int y, std::uint16_t id);
+ResearchStatus research_status_at(const Economy& economy, const World& world, const ObjectLookup& lookup,
+    int island, int x, int y, std::uint16_t id, ResearchTopic topic);
+bool start_research_at(Economy& economy, const World& world, const ObjectLookup& lookup,
+    int island, int x, int y, std::uint16_t id, ResearchTopic topic);
+enum class ResearchPhase { NotStarted, Active, Complete, NoSchool, NoUniversity, NoHousing, NoCity, NoData };
+struct ResearchProgress {
+    ResearchPhase phase = ResearchPhase::NotStarted;
+    int city = -1;
+    int seconds_left = 0;
+    int percent = 0;
+};
+ResearchProgress research_progress(const Economy& economy, const World& world, const ObjectLookup& lookup, ResearchTopic topic);
+const char* research_pause_reason(ResearchPhase phase);
 std::optional<ResearchTopic> missing_research(const World& world, std::uint32_t id);
 int irrigation_bonus(std::uint32_t id);
 
@@ -228,6 +253,7 @@ struct StepReport {
     int fallen = 0;    // houses that fell back to the class below (the same)
     int arrived = 0;   // ships that reached the end of their route
     bool trade_departed = false;
+    int trade_route_warnings = 0; // routes reaching their third consecutive skipped pickup
     bool research_finished = false;
     int fires_started = 0;
     int fires_extinguished = 0;
@@ -251,6 +277,40 @@ struct ClassPeople {
     int mood = 0;  // -2..2, as in the last step
 };
 std::vector<ClassPeople> city_people(const Economy& economy, const World& world, const ObjectLookup& lookup, int city);
+// Total capacity of the buildings in a city, including cities without a simulated population.
+int city_housing_capacity(const World& world, const ObjectLookup& lookup, int city);
+
+// Average soil fertility on the city's land in a proposed farm's working area.
+// Buildings and natural obstacles do not change the soil sample.
+// Fertility of one prospective crop field, including the strongest well of its owner.
+std::optional<int> crop_field_fertility(const World& world, const ObjectLookup& lookup,
+    const AnlageInfo& plant, int island, int x, int y);
+
+struct CropSiteSurvey {
+    int fields = 0;
+    int fertility = 0;
+    int minimum = 0;
+    int maximum = 0;
+    int irrigated_fields = 0;
+};
+std::optional<CropSiteSurvey> survey_crop_site(const World& world, const ObjectLookup& lookup,
+    const AnlageInfo& farm, int island, int x, int y, int rotation, int city);
+
+enum class ProductionActivity { Enabled, Working, Waiting, Paused, Disabled };
+ProductionActivity production_activity(const AnlageInfo& object, const IslandObject& site,
+    const std::vector<std::string>& wares, EconomyRules rules);
+const char* production_activity_name(ProductionActivity state);
+const char* production_issue_name(ProductionIssue issue);
+const char* collection_state_name(CollectionState state);
+std::array<int, 2> production_cycle_percent(const Economy& economy, int island,
+    const AnlageInfo& object, const IslandObject& site, const std::vector<std::string>& wares);
+// Ignores disabled products and paused production, but includes blocked collection of existing goods.
+bool production_has_problem(const AnlageInfo& object, const IslandObject& site,
+    const std::vector<std::string>& wares, EconomyRules rules);
+int production_issue_line(const AnlageInfo& object, const IslandObject& site,
+    const std::vector<std::string>& wares, EconomyRules rules);
+std::string production_description(const AnlageInfo& object, const IslandObject& site,
+    const std::vector<std::string>& wares, EconomyRules rules);
 
 enum class ServiceAccess { Missing, OutOfRange, Blocked, Reachable };
 

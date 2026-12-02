@@ -28,10 +28,46 @@ bool scenario_offers(const std::vector<assets::ScenarioTradeEntry>& entries, int
 
 void MapView::select_city(int city) {
     if (selected_city_ == city) return;
+    finish_city_ware_search();
+    city_ware_drawn_stamp_.reset();
+    city_ware_query_.clear();
     selected_city_ = city;
     city_page_ = CityPage::Overview;
     city_ware_first_ = 0;
     city_ware_ = -1;
+    city_ware_filter_ = CityWareFilter::All;
+    production_filter_ = 0;
+    production_problems_only_ = false;
+    production_ware_filter_ = -1;
+    production_consumers_ = false;
+    production_first_ = 0;
+    production_cursor_.reset();
+    production_details_ = false;
+    production_resource_line_ = -1;
+    production_collection_line_ = -1;
+}
+
+void MapView::cycle_owned_city(int direction) {
+    if (!hud_active() || build_ || cities_.empty()) return;
+    std::vector<int> owned;
+    for (std::size_t i = 0; i < cities_.size(); ++i) {
+        if (owns_city(static_cast<int>(i))) owned.push_back(static_cast<int>(i));
+    }
+    if (owned.empty()) return;
+    const auto at = std::ranges::find(owned, selected_city_);
+    const int size = static_cast<int>(owned.size());
+    const int index = at == owned.end() ? (direction < 0 ? size - 1 : 0)
+        : (static_cast<int>(at - owned.begin()) + direction + size) % size;
+    close_save_browser();
+    trade_route_editor_.reset();
+    selected_unit_ = -1;
+    selected_building_.reset();
+    house_details_ = false;
+    select_city(owned[static_cast<std::size_t>(index)]);
+    side_tab_ = SideTab::Info;
+    const auto& city = cities_[static_cast<std::size_t>(selected_city_)];
+    camera_.center = {static_cast<float>(city.x) + 0.5f, static_cast<float>(city.y) + 0.5f};
+    build_message_.clear();
 }
 
 bool MapView::owns_city(int city) const {
@@ -41,13 +77,14 @@ bool MapView::owns_city(int city) const {
 }
 
 bool MapView::city_panel_visible() const {
-    return hud_active() && !build_ && side_tab_ == SideTab::Info && !selected_building_ && selected_unit_ < 0 &&
+    return hud_active() && !build_ && !save_browser_ && audio_page_ == AudioPage::None &&
+           side_tab_ == SideTab::Info && !selected_building_ && selected_unit_ < 0 &&
            selected_city_ >= 0 && static_cast<std::size_t>(selected_city_) < cities_.size();
 }
 
 SDL_FRect MapView::city_page_tab(CityPage page) const {
     const float s = layout_.scale;
-    const float w = (layout_.panel.w - 32 * s) / 3;
+    const float w = (layout_.panel.w - 36 * s) / 4;
     return {layout_.panel.x + 12 * s + static_cast<float>(page) * (w + 4 * s), side_content_top() + 6 * s, w, 26 * s};
 }
 
@@ -63,16 +100,9 @@ MapView::SideList MapView::side_list(float top, float row_height) const {
 
 MapView::SideList MapView::city_ware_list() const {
     const float s = layout_.scale;
-    return side_list(side_content_top() + (city_page_ == CityPage::Trade ? 128 : 76) * s, 32 * s);
+    return side_list(side_content_top() + (city_page_ == CityPage::Trade ? 234 : 162) * s, 32 * s);
 }
 
-std::vector<int> MapView::city_wares() const {
-    std::vector<int> result;
-    for (std::size_t i = 0; i < ware_types_.size(); ++i) {
-        if (ware_types_[i] != "UNUSED") result.push_back(static_cast<int>(i));
-    }
-    return result;
-}
 
 std::string MapView::need_label(const std::string& name) const {
     const auto ware = std::ranges::find(ware_types_, name);
@@ -90,40 +120,86 @@ std::string MapView::need_label(const std::string& name) const {
 bool MapView::change_city_trade(int ware, bool buy) {
     if (!owns_city(selected_city_)) return false;
     const auto& city = cities_[static_cast<std::size_t>(selected_city_)];
+    const auto& policies = buy ? city.buying : city.selling;
+    const auto setting = policies.find(ware);
+    const int amount = buy
+        ? setting == policies.end() ? 20 : setting->second == 20 ? 50 : -1
+        : setting == policies.end() ? 50 : setting->second == 50 ? 20 : setting->second == 20 ? 0 : -1;
+    return set_city_trade(ware, buy, amount);
+}
+
+bool MapView::set_city_trade(int ware, bool buy, int amount) {
+    if (!owns_city(selected_city_) || ware < 0 || static_cast<std::size_t>(ware) >= ware_types_.size() ||
+        ware_types_[static_cast<std::size_t>(ware)] == "UNUSED") return false;
+    const auto& city = cities_[static_cast<std::size_t>(selected_city_)];
+    const auto& policies = buy ? city.buying : city.selling;
+    const auto current = policies.find(ware);
+    if ((current == policies.end() && amount < 0) || (current != policies.end() && current->second == amount)) return true;
+    const bool changed = buy ? assets::set_buying(world(), selected_city_, ware, amount)
+                             : assets::set_selling(world(), selected_city_, ware, amount);
+    if (!changed) return false;
+    log_wait();
     assets::Action action;
     action.kind = buy ? assets::Action::Kind::Buy : assets::Action::Kind::Sell;
     action.city = selected_city_;
     action.ware = ware;
-    if (buy) {
-        const auto setting = city.buying.find(ware);
-        action.keep = setting == city.buying.end() ? 20 : setting->second == 20 ? 50 : -1;
-        if (!assets::set_buying(world(), selected_city_, ware, action.keep)) return false;
-    } else {
-        const auto setting = city.selling.find(ware);
-        action.keep = setting == city.selling.end() ? 50 : setting->second == 50 ? 20 : setting->second == 20 ? 0 : -1;
-        if (!assets::set_selling(world(), selected_city_, ware, action.keep)) return false;
-    }
-    log_wait();
+    action.keep = amount;
     actions_.push_back(action);
     if (save_path_) save_game(*save_path_);
     return true;
 }
 
+bool MapView::adjust_city_trade(bool buy, int direction) {
+    if (!owns_city(selected_city_) || city_ware_ < 0) return false;
+    const auto& city = cities_[static_cast<std::size_t>(selected_city_)];
+    const auto& policies = buy ? city.buying : city.selling;
+    const auto current = policies.find(city_ware_);
+    const int amount = current == policies.end() ? 0 : current->second;
+    const auto modifiers = SDL_GetModState();
+    const int step = modifiers & SDL_KMOD_CTRL ? 1 : modifiers & SDL_KMOD_SHIFT ? 50 : 10;
+    return set_city_trade(city_ware_, buy, static_cast<int>(std::clamp(
+        static_cast<long long>(amount) + direction*step, 0LL, 10000LL)));
+}
+
+SDL_FRect MapView::city_filter_button(int index) const {
+    const float s = layout_.scale, width = (layout_.panel.w - 32*s)/3;
+    return {layout_.panel.x + (12 + index*4)*s + index*width, side_content_top() + 43*s, width, 24*s};
+}
+
 static SDL_FRect trade_button(SDL_FRect panel, float top, float scale, bool buy) {
-    const float width = (panel.w - 28 * scale) / 2;
-    return {panel.x + 12 * scale + (buy ? 0 : width + 4 * scale), top + 65 * scale, width, 26 * scale};
+    return {panel.x + 12*scale, top + (buy ? 65 : 97)*scale, panel.w - 24*scale, 26*scale};
 }
 
 bool MapView::click_city_panel(float x, float y, bool right) {
     if (!city_panel_visible()) return false;
     if (!right) {
-        for (const auto page : {CityPage::Overview, CityPage::Warehouse, CityPage::Trade}) {
+        for (const auto page : {CityPage::Overview, CityPage::Warehouse, CityPage::Trade, CityPage::Production}) {
             if (!hit(city_page_tab(page), x, y)) continue;
+            if (city_page_ != page) city_ware_drawn_stamp_.reset();
             city_page_ = page;
             return true;
         }
     }
+    if (city_page_ == CityPage::Production) return click_city_production(x, y, right);
     if (city_page_ == CityPage::Overview) return false;
+    if (!right && city_page_ == CityPage::Warehouse) {
+        for (int filter = 0; filter < 3; ++filter) {
+            if (hit(city_filter_button(filter), x, y)) {
+                city_ware_filter_ = static_cast<CityWareFilter>(filter);
+                city_ware_first_ = 0;
+                city_ware_ = -1;
+                return true;
+            }
+        }
+    }
+    if (!right) {
+        for (const bool consumers : {false, true}) {
+            if (hit(city_ware_chain_button(consumers), x, y)) {
+                open_production_chain(city_ware_, consumers);
+                return true;
+            }
+        }
+    }
     const auto list = city_ware_list();
     const auto wares = city_wares();
     const int max_first = last_page_start(static_cast<int>(wares.size()), list.rows);
@@ -135,20 +211,58 @@ bool MapView::click_city_panel(float x, float y, bool right) {
     }
     if (!right && city_page_ == CityPage::Trade && city_ware_ >= 0) {
         for (bool buy : {true, false}) {
-            if (hit(trade_button(layout_.panel, side_content_top(), s, buy), x, y)) return change_city_trade(city_ware_, buy);
+            const auto rect = trade_button(layout_.panel, side_content_top(), s, buy);
+            if (!hit(rect, x, y)) continue;
+            if (x < rect.x + 24*s || x >= rect.x + rect.w - 24*s) {
+                return adjust_city_trade(buy, x < rect.x + 24*s ? -1 : 1);
+            }
+            const auto& city = cities_[static_cast<std::size_t>(selected_city_)];
+            const auto& policies = buy ? city.buying : city.selling;
+            return set_city_trade(city_ware_, buy, policies.contains(city_ware_) ? -1 : buy ? 20 : 50);
         }
     }
     if (!hit(list.area, x, y)) return false;
-    const auto index = static_cast<std::size_t>(city_ware_first_ + static_cast<int>((y - list.area.y) / list.row_height));
-    if (index >= wares.size()) return false;
-    city_ware_ = wares[index];
+    const bool rendered = city_ware_drawn_stamp_ && *city_ware_drawn_stamp_ == city_ware_view_stamp();
+    const auto& rows = rendered ? city_ware_drawn_ : wares;
+    const int first = rendered ? city_ware_drawn_first_ : city_ware_first_;
+    const auto index = static_cast<std::size_t>(first + static_cast<int>((y - list.area.y) / list.row_height));
+    if (index >= rows.size()) return false;
+    city_ware_ = rows[index];
     // Keep the warehouse icon shortcuts; the rest of the row only selects the ware.
     if (city_page_ == CityPage::Warehouse && x < list.area.x + 32 * s) change_city_trade(city_ware_, right);
     return true;
 }
 
+bool MapView::handle_city_list_keys(const SDL_Event& event) {
+    if (event.type == SDL_EVENT_KEY_DOWN && city_panel_visible() && city_page_ == CityPage::Production &&
+        production_details_ && event.key.key == SDLK_ESCAPE) {
+        if (production_resource_line_ >= 0) production_resource_line_ = -1;
+        else production_details_ = false;
+        return true;
+    }
+    if (event.type != SDL_EVENT_KEY_DOWN || !city_panel_visible() || city_page_ == CityPage::Overview ||
+        !hit(layout_.panel, mouse_x_, mouse_y_)) return false;
+    if (city_page_ == CityPage::Production) return handle_production_keys(event);
+    return handle_city_ware_keys(event);
+}
+
 bool MapView::scroll_city_panel(float x, float y, int steps) {
     if (!city_panel_visible() || city_page_ == CityPage::Overview || !hit(layout_.panel, x, y)) return false;
+    if (city_page_ == CityPage::Trade && owns_city(selected_city_) && city_ware_ >= 0) {
+        for (const bool buy : {true, false}) {
+            if (hit(trade_button(layout_.panel, side_content_top(), layout_.scale, buy), x, y)) {
+                if (steps) adjust_city_trade(buy, steps > 0 ? 1 : -1);
+                return true;
+            }
+        }
+    }
+    if (city_page_ == CityPage::Production) {
+        if (production_details_) return true;
+        const int maximum = last_page_start(static_cast<int>(city_production_sites().size()), city_production_list().rows);
+        production_first_ = std::clamp(production_first_ - steps, 0, maximum);
+        keep_production_cursor_visible();
+        return true;
+    }
     const int maximum = last_page_start(static_cast<int>(city_wares().size()), city_ware_list().rows);
     city_ware_first_ = std::clamp(city_ware_first_ - steps, 0, maximum);
     return true;
@@ -161,11 +275,14 @@ void MapView::draw_city_side_panel() {
     }
     const auto& city = cities_[static_cast<std::size_t>(selected_city_)];
     const auto& c = assets::kPlayerColours[static_cast<std::size_t>(city_colour(city))];
-    draw_side_page(city.name, {c.r, c.g, c.b, 255});
+    const auto* production = city_page_ == CityPage::Production && production_details_ ? selected_production_site() : nullptr;
+    draw_side_page(production ? production_site_name(*production) : city.name, {c.r, c.g, c.b, 255});
     draw_panel_button(city_page_tab(CityPage::Overview), "Overview", true, city_page_ == CityPage::Overview);
     draw_panel_button(city_page_tab(CityPage::Warehouse), "Stock", true, city_page_ == CityPage::Warehouse);
     draw_panel_button(city_page_tab(CityPage::Trade), "Trade", true, city_page_ == CityPage::Trade);
+    draw_panel_button(city_page_tab(CityPage::Production), "Production", true, city_page_ == CityPage::Production);
     if (city_page_ == CityPage::Overview) draw_city_overview(city);
+    else if (city_page_ == CityPage::Production) draw_city_production();
     else draw_city_wares(city);
 }
 
@@ -230,6 +347,9 @@ void MapView::draw_city_wares(const assets::City& city) {
     const auto wares = city_wares();
     const int count = static_cast<int>(wares.size());
     const auto first = std::clamp(city_ware_first_, 0, last_page_start(count, list.rows));
+    city_ware_drawn_ = wares;
+    city_ware_drawn_first_ = first;
+    city_ware_drawn_stamp_ = city_ware_view_stamp();
     const bool trade = city_page_ == CityPage::Trade;
     const bool own = owns_city(selected_city_);
     const float s = layout_.scale, top = side_content_top();
@@ -242,25 +362,42 @@ void MapView::draw_city_wares(const assets::City& city) {
         if (!own) selected = "Trade offers in this scenario";
         draw_text(renderer_, x, top + 43 * s, s, kGold, fit_text(selected, width, s));
         if (own) {
-            draw_panel_button(trade_button(layout_.panel, top, s, true),
-                              purchase == city.buying.end() ? "Buy off" : "Buy to " + std::to_string(purchase->second) + " t",
-                              city_ware_ >= 0, purchase != city.buying.end());
-            draw_panel_button(trade_button(layout_.panel, top, s, false),
-                              sale == city.selling.end() ? "Sell off" : "Keep " + std::to_string(sale->second) + " t",
-                              city_ware_ >= 0, sale != city.selling.end());
+            for (const bool buy : {true, false}) {
+                const auto rect = trade_button(layout_.panel, top, s, buy);
+                const auto setting = buy ? purchase : sale;
+                const bool enabled = buy ? purchase != city.buying.end() : sale != city.selling.end();
+                const std::string label = !enabled ? (buy ? "Buy off" : "Sell off")
+                    : (buy ? "Buy to " : "Keep ") + std::to_string(setting->second) + " t";
+                draw_panel_button({rect.x, rect.y, 24*s, rect.h}, "-", city_ware_ >= 0);
+                draw_panel_button({rect.x + 28*s, rect.y, rect.w - 56*s, rect.h}, label, city_ware_ >= 0, enabled);
+                draw_panel_button({rect.x + rect.w - 24*s, rect.y, 24*s, rect.h}, "+", city_ware_ >= 0);
+            }
             const auto bought = economy_.last_purchase.find(selected_city_);
             const auto sold = economy_.last_sale.find(selected_city_);
             const int in = bought == economy_.last_purchase.end() ? 0 : bought->second.first;
             const int out = sold == economy_.last_sale.end() ? 0 : sold->second.first;
             const auto text = bought == economy_.last_purchase.end() && sold == economy_.last_sale.end()
                 ? "Trader visits every 5 min" : "Last visit  +" + std::to_string(in) + " t / -" + std::to_string(out) + " t";
-            draw_text(renderer_, x, top + 101 * s, 0.9f * s, kWhite, text);
+            draw_text(renderer_, x, top + 137 * s, 0.9f * s, kWhite, text);
         }
     } else {
-        draw_text(renderer_, x, top + 49 * s, 0.9f * s, kGold, "Ware");
-        draw_text(renderer_, x + width - 40 * s, top + 49 * s, 0.9f * s, kGold, "Stock");
+        constexpr std::array labels{"All", "In stock", "Trading"};
+        for (int i = 0; i < 3; ++i) {
+            draw_panel_button(city_filter_button(i), labels[static_cast<std::size_t>(i)], true,
+                              static_cast<int>(city_ware_filter_) == i);
+        }
     }
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    const bool chain_available = own && city_ware_ >= 0 && static_cast<std::size_t>(city_ware_) < ware_types_.size() &&
+        ware_types_[static_cast<std::size_t>(city_ware_)] != "UNUSED";
+    if (!trade) {
+        const auto selected = city_ware_ >= 0 && static_cast<std::size_t>(city_ware_) < ware_names_.size() ?
+            ware_names_[static_cast<std::size_t>(city_ware_)] : "Select a ware";
+        draw_text(renderer_, x, top + 76*s, 1.1f*s, kGold, fit_text(selected, width, 1.1f*s));
+    }
+    draw_city_ware_search();
+    draw_panel_button(city_ware_chain_button(false), "Producers", chain_available);
+    draw_panel_button(city_ware_chain_button(true), "Consumers", chain_available);
     for (int i = first; i < std::min(first + list.rows, count); ++i) {
         const int ware = wares[static_cast<std::size_t>(i)];
         const auto w = static_cast<std::size_t>(ware);
@@ -299,6 +436,7 @@ void MapView::draw_city_wares(const assets::City& city) {
         if (policy_below) draw_text(renderer_, x + 34 * s, y + 18 * s, 0.8f * s, policy_color, policy);
         draw_text(renderer_, x + width - 5 * s - right_width, y + 9 * s, ts, policy_inline ? policy_color : kWhite, right);
     }
+    if (!count) draw_wrapped(list.area.x, list.area.y, list.area.w, s, kGrey, "No wares match this view.");
     draw_panel_button(list.previous, "<", first > 0);
     draw_panel_button(list.next, ">", first + list.rows < count);
     const auto range = list.rows && count ? std::to_string(first + 1) + "-" + std::to_string(std::min(count, first + list.rows)) +
@@ -427,25 +565,24 @@ void MapView::draw_house_details(const assets::HouseholdStatus& status, const st
     draw_text(renderer_, x + (width - text_width(note, 0.9f * s)) / 2, list.previous.y + 8 * s, 0.9f * s, kWhite, note);
 }
 
-void MapView::draw_player_page() {
+void MapView::draw_player_balance() {
     const auto human = human_player();
     const auto* player = human >= 0 ? &players_[static_cast<std::size_t>(human)] : nullptr;
-    const std::string name = player ? (player->name.empty() ? player->alias : player->name) : "";
-    draw_side_page(name.empty() ? "Balance" : name, kWhite);
     if (!player) return;
     const float s = layout_.scale, x = layout_.panel.x + 14 * s, width = layout_.panel.w - 28 * s;
-    float y = side_content_top() + 9 * s;
+    const float text_scale = s < 0.78f ? std::min(1.45f*s, 0.98f) : s;
+    float y = side_content_top() + 46 * s;
     const auto row = [&](const std::string& label, std::int64_t amount, SDL_Color color = kWhite) {
         const auto value = std::to_string(amount);
-        draw_text(renderer_, x, y, s, kWhite, label);
-        draw_text(renderer_, x + width - text_width(value, s), y, s, color, value);
+        draw_text(renderer_, x, y, text_scale, kWhite, label);
+        draw_text(renderer_, x + width - text_width(value, text_scale), y, text_scale, color, value);
         y += 21 * s;
     };
     row("Treasury", player->money, kGold);
     row("Inhabitants", std::llround(last_step_.inhabitants));
     row("Upkeep rate / min", std::llround(last_step_.upkeep_per_minute));
     y += 7 * s;
-    draw_text(renderer_, x, y, s, kGold, "Last " + std::to_string(std::min<std::int64_t>(60, economy_.seconds)) + " game seconds");
+    draw_text(renderer_, x, y, text_scale, kGold, "Last " + std::to_string(std::min<std::int64_t>(60, economy_.seconds)) + " game seconds");
     y += 20 * s;
     const auto flow = assets::recent_cash_flow(economy_);
     const bool retail = economy_.economy_rules >= assets::EconomyRules::ResidentSales;

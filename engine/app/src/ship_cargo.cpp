@@ -74,7 +74,10 @@ bool MapView::click_ship_trade(float x, float y, bool right) {
     if (dock < 0 || dock != cargo.dock) return false;
     for (const auto& [rect, ware] : cargo.transfer_rows) {
         if (!contains(rect, x, y)) continue;
-        const int limit = right ? assets::kHoldTons : 10;
+        const auto modifiers = SDL_GetModState();
+        const auto& ship = units_[static_cast<std::size_t>(selected_unit_)];
+        const int limit = modifiers & SDL_KMOD_CTRL ? 1 : modifiers & SDL_KMOD_SHIFT
+            ? assets::ship_capacity(ship) : right ? assets::kHoldTons : 10;
         const int moved = cargo.warehouse ? assets::load(world(), object_lookup(), selected_unit_, ware, limit)
                                           : assets::unload(world(), object_lookup(), selected_unit_, ware, limit);
         if (!moved) {
@@ -140,12 +143,17 @@ void MapView::draw_ship_page() {
     const int holds = std::max(unit.holds, static_cast<int>(unit.cargo.size()));
     const int tons = std::accumulate(unit.cargo.begin(), unit.cargo.end(), 0, [](int total, const auto& hold) { return total + hold.tons; });
     heading(52, std::to_string(unit.cargo.size()) + " / " + std::to_string(holds) + " holds   " +
-            std::to_string(tons) + " t", kWhite);
+            std::to_string(tons) + " / " + std::to_string(assets::ship_capacity(unit)) + " t", kWhite);
     if (dock >= 0) heading(70, cargo.warehouse ? "Load: left 10 t, right 50 t" : "Unload: left 10 t, right 50 t", kWhite);
     else if (unit.trade && unit.trade->in_transit > 0 && unit.route.empty()) heading(70, "Cargo assigned to trade route", kWhite);
     else if (owns_selected_ship() && unit.route.empty()) heading(70, "Right-click water to sail", kWhite);
     else if (!owns_selected_ship() && owner != players_.end()) {
         heading(70, owner->name.empty() ? owner->alias : owner->name, kWhite);
+    }
+    if (dock >= 0) heading(100, "Ctrl: 1 t | Shift: all", kGrey);
+    else if (owns_selected_ship() && !unit.route.empty()) {
+        const int seconds = assets::ship_travel_seconds(unit);
+        if (seconds >= 0) heading(100, "ETA " + std::to_string(seconds) + " game s", kGrey);
     }
     if (!build_message_.empty()) {
         heading(86, build_message_, kGold);

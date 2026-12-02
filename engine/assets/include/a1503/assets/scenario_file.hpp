@@ -98,6 +98,13 @@ struct ShipTradeRun {
     std::vector<Waypoint> outbound, inbound;
     int in_transit = 0;
     bool blocked = false;
+    bool outbound_leg = false;
+    bool pause_requested = false;
+    bool paused = false;
+    std::vector<Waypoint> resume_route{};
+    int failed_pickups = 0;
+    int last_loaded = 0;
+    int last_unloaded = 0;
 };
 
 struct Unit {
