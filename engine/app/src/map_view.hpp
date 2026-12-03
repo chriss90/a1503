@@ -313,13 +313,37 @@ private:
     SDL_FRect research_university_button() const;
     bool show_research_university();
     int research_page_ = 0;
-    int research_page_count() const;
+    int research_page_count();
+    int research_filter_ = 0;
+    std::optional<assets::ResearchTopic> research_cursor_;
+    std::vector<assets::ResearchTopic> research_drawn_topics_;
+    std::optional<std::tuple<int, int, int, std::uint16_t, int, int>> research_drawn_stamp_;
+    bool research_escape_held_ = false;
+    std::vector<assets::ResearchTopic> research_topics();
+    void sync_research_selection(const std::vector<assets::ResearchTopic>& topics);
+    void reveal_research_topic(assets::ResearchTopic topic);
+    SDL_FRect research_control(int index) const;
+    SDL_FRect research_row_link(int row) const;
+    bool show_active_research();
+    void leave_research();
     SDL_FRect research_button(int row) const;
     SDL_FRect research_arrow(int direction) const;
     void draw_research(int city);
     bool click_research(float x, float y);
     std::optional<assets::Shipyard> selected_shipyard();
     SDL_FRect shipyard_button(int row) const;
+    SDL_FRect shipyard_type_button(int index, int count) const;
+    SDL_FRect shipyard_cost_row(int row) const;
+    std::optional<std::tuple<int, int, int>> shipyard_view_key_;
+    std::uint32_t shipyard_figure_ = 0;
+    std::optional<std::tuple<int, int, int, std::uint32_t, bool>> shipyard_drawn_;
+    bool shipyard_escape_held_ = false;
+    void sync_shipyard_choice(const assets::Shipyard& yard);
+    bool handle_shipyard_keys(const SDL_Event& event);
+    bool building_frame_visible();
+    void leave_shipyard();
+    std::optional<SelectedBuilding> shipyard_research_site();
+
     void draw_shipyard(const assets::Shipyard& yard);
     bool click_shipyard(float x, float y);
     struct ShipNameEdit {

@@ -80,15 +80,23 @@ Pozostałe działania na statku:
 
 ## B. Okno a1503
 
-Interfejs sprawdzają automatyczne testy z programowym rendererem SDL na macOS. W zwykłym oknie trzeba
-obejrzeć i przeklikać:
+Interfejs sprawdzają automatyczne testy z programowym rendererem SDL na macOS. Panel stoczni
+sprawdzono także w rzeczywistych oknach SDL z Cocoa/Metal w 1280×800 i 640×480: po 63 sprawdzenia,
+bez ręcznego sterowania oknem. Badania mają po 64 sprawdzenia w każdej z czterech kombinacji
+rozdzielczości i renderera, w tym zlecenie obu badań statków. Rendery przejrzano.
+Do ręcznego obejrzenia i przeklikania pozostają:
 
 - [ ] Edytor szlaku z wieloma przystankami, także w oknie 640×480.
 - [ ] Linię „ETA | speed” w panelu ładunku płynącego statku.
 - [ ] Panel stoczni: wybór typu, braki, postęp, anulowanie i pojawienie się statku na mapie.
 - [ ] Kliknięcie stoczni w zwykłym scenariuszu, np. w `S01_07_01`, gdzie miasto ma towary na mały statek.
-- [ ] Czytelność panelu stoczni w oknie 640×480. Na renderze testowym tekst jest bardzo drobny.
-- [ ] Dwa nowe badania statków w panelu szkoły.
+- [x] Czytelność renderu panelu stoczni w 640×480: osobny pełny widok, większy tekst oraz tabela
+      kosztów i zapasów. Obejrzano rendery programowe i natywnego okna Metal; kwoty nie są ucinane
+      przy sprawdzonych kosztach i budżecie. Ręczna obsługa całego okna pozostaje w punkcie powyżej.
+- [x] Czytelność i nawigacja renderu badań w 640×480: filtry, wymagania wstępne, koszty,
+      aktywny projekt i przejście do jego miasta. Sprawdzono programowe oraz natywne okno Metal.
+- [ ] Dwa nowe badania statków w panelu szkoły — ręczna próba; automatyczny test SDL potwierdza
+      zlecenie obu, ich koszty i wymagane wcześniejsze badanie.
 - [ ] Wybór portu szlaku kliknięciem własnego kontoru na mapie i wiersz „Stock | room | load”.
 - [ ] Wyrzucenie ładunku za burtę i zmianę nazwy statku. Polskie litery spoza CP1252 wyświetlają się
       jako „?”, choć zapis zachowuje pełną nazwę.

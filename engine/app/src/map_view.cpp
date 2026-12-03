@@ -370,6 +370,15 @@ void MapView::open_current() {
     overboard_confirm_ = -1;
     ship_types_ = objects_.ship_types();
     research_page_ = 0;
+    research_filter_ = 0;
+    research_cursor_.reset();
+    research_drawn_stamp_.reset();
+    research_drawn_topics_.clear();
+    research_escape_held_ = false;
+    shipyard_escape_held_ = false;
+    shipyard_view_key_.reset();
+    shipyard_drawn_.reset();
+    shipyard_figure_ = 0;
     ship_route_escape_held_ = false;
     player_drawn_stamp_.reset();
     player_drawn_rows_.clear();
@@ -1152,7 +1161,7 @@ void MapView::build_impostor(Mesh& mesh, const std::string& key) {
 Screen MapView::handle(const SDL_Event& event) {
     const Screen self = source_ == MapSource::Islands ? Screen::Island : Screen::Scenario;
     if (handle_city_ware_search(event)) return self;
-    if (handle_ship_orders(event)) return self;
+    if (handle_ship_orders(event) || handle_shipyard_keys(event)) return self;
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
         click_status_bar(event.button.x, event.button.y)) return self;
     if (!dragging_ && !road_drag_ && !area_drag_ && !minimap_drag_window_) {
@@ -1180,7 +1189,7 @@ Screen MapView::handle(const SDL_Event& event) {
         // The minimap's left corner can lie inside the main viewport.
         if ((event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT) &&
             !minimap_drag_window_ && !dragging_ && hud_active() &&
-            hud_.button_at(layout_, mouse_x_, mouse_y_, selected_building_ && !house_details_) == Hud::Button::None) {
+            hud_.button_at(layout_, mouse_x_, mouse_y_, building_frame_visible()) == Hud::Button::None) {
             if (const auto point = from_world_map(mouse_x_, mouse_y_)) {
                 if (event.button.button == SDL_BUTTON_LEFT) minimap_drag_window_ = minimap_window();
                 camera_.center = *point;
@@ -1259,7 +1268,7 @@ Screen MapView::handle(const SDL_Event& event) {
             if ((event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT) &&
                 click_ship_trade(event.button.x, event.button.y, event.button.button == SDL_BUTTON_RIGHT)) break;
             if (hud_active()) {
-                const auto button = hud_.button_at(layout_, event.button.x, event.button.y, selected_building_ && !house_details_);
+                const auto button = hud_.button_at(layout_, event.button.x, event.button.y, building_frame_visible());
                 const bool left = event.button.button == SDL_BUTTON_LEFT;
                 const bool right = event.button.button == SDL_BUTTON_RIGHT;
                 if ((!left && !right) || !click_city_panel(event.button.x, event.button.y, right)) {
@@ -1639,6 +1648,9 @@ void MapView::draw_city_names(float ui, float lift) {
 }
 
 void MapView::draw() {
+    research_drawn_stamp_.reset();
+    research_drawn_topics_.clear();
+    shipyard_drawn_.reset();
     player_drawn_stamp_.reset();
     player_drawn_rows_.clear();
     const Uint64 t0 = SDL_GetTicksNS();
@@ -2499,6 +2511,16 @@ void MapView::draw_building_side_panel() {
         }
         house_details_ = false;
     }
+    if (const auto yard = selected_shipyard()) {
+        draw_side_page(name, kGold);
+        draw_shipyard(*yard);
+        return;
+    }
+    if (const int city = selected_research_city(); city >= 0) {
+        draw_side_page(name, kGold);
+        draw_research(city);
+        return;
+    }
     hud_.draw_building_panel(layout_);
     const SDL_FRect name_box = hud_.on_building_panel(layout_, Hud::kNameBox);
     draw_text(renderer_, name_box.x + (name_box.w - text_width(name, s)) / 2, name_box.y + 6 * s, s, kGold, name);
@@ -2508,14 +2530,6 @@ void MapView::draw_building_side_panel() {
         const SDL_FRect dst{box.x + (box.w - building_picture_w_ * fit) / 2, box.y + (box.h - building_picture_h_ * fit) / 2,
                             building_picture_w_ * fit, building_picture_h_ * fit};
         SDL_RenderTexture(renderer_, building_picture_.get(), nullptr, &dst);
-    }
-    if (const int city = selected_research_city(); city >= 0) {
-        draw_research(city);
-        return;
-    }
-    if (const auto yard = selected_shipyard()) {
-        draw_shipyard(*yard);
-        return;
     }
     // Costs: tools, wood, bricks, marble beside their icons, gold in the long box.
     const auto value_in = [&](SDL_FRect box_in_panel, const std::string& text) {

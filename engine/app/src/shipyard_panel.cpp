@@ -27,97 +27,278 @@ std::optional<assets::Shipyard> MapView::selected_shipyard() {
     if (!selected_building_ || economy_.economy_rules < assets::EconomyRules::Shipyards) return std::nullopt;
     const auto& sel = *selected_building_;
     const auto yard = assets::shipyard_at(world(), object_lookup(), sel.island, sel.x, sel.y);
-    return yard ? std::optional(yard) : std::nullopt;
+    return yard && yard.id == sel.id ? std::optional(yard) : std::nullopt;
 }
 
-SDL_FRect MapView::shipyard_button(int row) const {
-    return hud_.on_building_panel(layout_, {16, 212.0f + 70.0f * static_cast<float>(row), 188, 23});
-}
+bool MapView::building_frame_visible() { return selected_building_ && !house_details_ && !selected_shipyard() && selected_research_city() < 0; }
 
-void MapView::draw_shipyard(const assets::Shipyard& yard) {
-    const float s = layout_.scale, small = .95f*s;
-    const auto background = hud_.on_building_panel(layout_, {12, 203, 196, 221});
-    SDL_SetRenderDrawColor(renderer_, 31, 26, 21, 255);
-    SDL_RenderFillRect(renderer_, &background);
+void MapView::sync_shipyard_choice(const assets::Shipyard& yard) {
     const auto& sel = *selected_building_;
-    const auto order = economy_.ship_orders.find({sel.island, sel.x, sel.y});
-    if (order != economy_.ship_orders.end()) {
-        const auto& work = order->second;
-        const auto* type = assets::find_ship_type(world(), work.figure);
-        const auto bar = shipyard_button(0);
-        draw_panel_button(bar, type ? ship_type_name(type->size) : "Ship", true, true);
-        const float part = work.seconds > 0 ? static_cast<float>(work.seconds - work.seconds_left)/static_cast<float>(work.seconds) : 1;
-        const SDL_FRect done{bar.x + 2*s, bar.y + bar.h - 4*s, (bar.w - 4*s)*std::clamp(part, 0.0f, 1.0f), 3*s};
-        SDL_SetRenderDrawColor(renderer_, kGold.r, kGold.g, kGold.b, 255);
-        SDL_RenderFillRect(renderer_, &done);
-        draw_wrapped(bar.x, bar.y + bar.h + 5*s, bar.w, s, kWhite, work.seconds_left > 0
-            ? "Under construction, " + std::to_string(work.seconds_left) + " s left" : "Finished, waiting for free water");
-        draw_panel_button(shipyard_button(1), "Cancel (full refund)");
-        if (!build_message_.empty()) draw_wrapped(bar.x, shipyard_button(1).y + bar.h + 5*s, bar.w, s, kGold, build_message_);
+    const auto key = std::tuple{sel.island, sel.x, sel.y};
+    if (shipyard_view_key_ != key) {
+        shipyard_view_key_ = key;
+        shipyard_figure_ = 0;
+        shipyard_drawn_.reset();
+    }
+    if (const auto order = economy_.ship_orders.find(key); order != economy_.ship_orders.end()) {
+        shipyard_figure_ = order->second.figure;
         return;
     }
     const auto types = assets::shipyard_types(world(), yard.id);
-    if (types.empty()) draw_wrapped(shipyard_button(0).x, shipyard_button(0).y, shipyard_button(0).w, s, kGrey, "No ship data in this installation");
-    const auto ware_name = [&](const std::string& ware) {
-        const auto found = std::ranges::find(ware_types_, ware);
-        const auto index = static_cast<std::size_t>(found - ware_types_.begin());
-        return index < ware_names_.size() ? ware_names_[index] : ware;
+    if (std::ranges::none_of(types, [&](const auto* type) { return type->figure == shipyard_figure_; }))
+        shipyard_figure_ = types.empty() ? 0 : types.front()->figure;
+}
+
+SDL_FRect MapView::shipyard_button(int row) const {
+    const float s = layout_.scale, x = layout_.panel.x + 12*s, w = layout_.panel.w - 24*s;
+    const float footer = layout_.panel.y + layout_.panel.h - 45*s;
+    if (row == 2 || row == 3) return {x + (row == 3 ? (w+4*s)/2 : 0), side_content_top()+6*s, (w-4*s)/2, 26*s};
+    return {x, footer - (row == 1 ? 33 : row == 4 ? 76 : 0)*s, w, 26*s};
+}
+
+SDL_FRect MapView::shipyard_type_button(int index, int count) const {
+    const float s = layout_.scale, w = layout_.panel.w - 24*s;
+    const float width = (w - static_cast<float>(std::max(0, count-1))*4*s)/static_cast<float>(std::max(1, count));
+    return {layout_.panel.x+12*s + static_cast<float>(index)*(width+4*s), side_content_top()+42*s, width, 27*s};
+}
+
+SDL_FRect MapView::shipyard_cost_row(int row) const {
+    const float s = layout_.scale;
+    return {layout_.panel.x+12*s, side_content_top()+(154+row*24)*s, layout_.panel.w-24*s, 22*s};
+}
+
+void MapView::draw_shipyard(const assets::Shipyard& yard) {
+    sync_shipyard_choice(yard);
+    const auto& sel = *selected_building_;
+    const auto key = std::tuple{sel.island, sel.x, sel.y};
+    const auto order = economy_.ship_orders.find(key);
+    const bool working = order != economy_.ship_orders.end();
+    shipyard_drawn_ = std::tuple{sel.island, sel.x, sel.y, shipyard_figure_, working};
+    const float s = layout_.scale;
+    const float body = s < .78f ? .98f : 1.45f*s;
+    draw_panel_button(shipyard_button(2), "Back to city");
+    draw_panel_button(shipyard_button(3), "Locate yard");
+    const auto types = assets::shipyard_types(world(), yard.id);
+    const auto* type = assets::find_ship_type(world(), shipyard_figure_);
+    if (!type) {
+        const auto box = shipyard_type_button(0, 1);
+        draw_wrapped(box.x, box.y, box.w, body, kGrey, "No ship data in this installation");
+        draw_panel_button(shipyard_button(0), "Build ship", false);
+        return;
+    }
+    constexpr std::array labels{"Small", "Medium", "Large"};
+    for (std::size_t i = 0; i < types.size(); ++i) {
+        const auto* choice = types[i];
+        const auto name = choice->size >= 1 && choice->size <= 3 ? labels[static_cast<std::size_t>(choice->size-1)] : "Ship";
+        draw_panel_button(shipyard_type_button(static_cast<int>(i), static_cast<int>(types.size())), name,
+                          !working, choice->figure == shipyard_figure_);
+    }
+    const auto box = shipyard_type_button(0, 1);
+    const auto line = [&](float offset, const std::string& value, SDL_Color colour) {
+        draw_text(renderer_, box.x, side_content_top()+offset*s, body, colour, fit_text(value, box.w, body));
     };
-    for (std::size_t i = 0; i < types.size() && i < 3; ++i) {
-        const auto& type = *types[i];
-        const auto check = assets::check_ship_order(economy_, world(), object_lookup(), sel.island, sel.x, sel.y, type.figure);
-        const auto box = shipyard_button(static_cast<int>(i));
-        draw_panel_button(box, ship_type_name(type.size), check.ok());
-        std::string costs = std::to_string(type.gold) + " gold";
-        for (const auto& [ware, tons] : type.materials) costs += ", " + std::to_string(tons) + " " + ware_name(ware);
-        float y = draw_wrapped(box.x, box.y + box.h + 3*s, box.w, small, kWhite, costs);
-        std::string note = std::to_string(type.holds) + " holds, " + std::to_string(assets::ship_build_seconds(type)) + " s, upkeep " +
-            std::to_string(type.upkeep);
+    if (working) {
+        const auto& work = order->second;
+        const int percent = work.seconds > 0 ? static_cast<int>(100*std::clamp(1.0-static_cast<double>(work.seconds_left)/work.seconds, 0.0, 1.0)) : 100;
+        line(80, work.seconds_left > 0 ? "Building: " + std::to_string(work.seconds_left) + " game s" : "Ready: waiting for free water", kGold);
+        const SDL_FRect bar{box.x, side_content_top()+104*s, box.w, 12*s};
+        SDL_SetRenderDrawColor(renderer_, 31, 26, 21, 255); SDL_RenderFillRect(renderer_, &bar);
+        const SDL_FRect fill{bar.x, bar.y, bar.w*static_cast<float>(percent)/100, bar.h};
+        SDL_SetRenderDrawColor(renderer_, kGold.r, kGold.g, kGold.b, 255); SDL_RenderFillRect(renderer_, &fill);
+        line(120, std::to_string(percent) + "% | Cancel: full refund", kWhite);
+        draw_panel_button(shipyard_button(1), "Cancel order (full refund)");
+        draw_panel_button(shipyard_button(0), work.seconds_left > 0 ? "Under construction" : "Waiting to launch", false);
+    } else {
+        line(80, std::to_string(type->holds) + " holds / " + std::to_string(type->holds*assets::kHoldTons) + " t", kGold);
+        line(102, std::to_string(assets::ship_build_seconds(*type)) + " game s | Upkeep " + std::to_string(type->upkeep) + "/min", kWhite);
+        line(122, "Select type, then Build", kGrey);
+        const auto check = assets::check_ship_order(economy_, world(), object_lookup(), sel.island, sel.x, sel.y, type->figure);
+        draw_panel_button(shipyard_button(0), "Build " + std::string(ship_type_name(type->size)), check.ok());
         if (check.state == assets::ShipOrderState::NeedsResearch) {
-            note = "Research " + std::string(assets::research_name(*check.research)) + " first";
-        } else if (check.state == assets::ShipOrderState::MissingCosts) {
-            note = "Missing";
-            const auto& stock = cities_[static_cast<std::size_t>(yard.city)].stock;
-            const auto gold = type.gold - players_[static_cast<std::size_t>(human_player())].money;
-            if (gold > 0) note += " " + std::to_string(gold) + " gold";
-            for (const auto& [ware, tons] : type.materials) {
-                const auto index = static_cast<std::size_t>(std::ranges::find(ware_types_, ware) - ware_types_.begin());
-                const int lacking = tons - (index < stock.size() ? stock[index] : 0);
-                if (lacking > 0) note += (note == "Missing" ? " " : ", ") + std::to_string(lacking) + " " + ware_name(ware);
+            const bool institution = shipyard_research_site().has_value();
+            draw_panel_button(shipyard_button(4), "Research " + std::string(assets::research_name(*check.research)), institution);
+            if (!institution) {
+                const auto button = shipyard_button(4);
+                draw_wrapped(button.x, button.y+button.h+5*s, button.w, body, kGrey, "Build a school in this city");
             }
+        } else {
+            const auto note = check.ok() ? "All costs available" : check.state == assets::ShipOrderState::MissingCosts ?
+                "Missing costs shown in red" : "Ship unavailable";
+            const auto r = shipyard_button(4);
+            draw_wrapped(r.x, r.y, r.w, body, check.ok() ? kGold : kRed, note);
         }
-        draw_wrapped(box.x, y, box.w, small, check.ok() ? kGold : kGrey, note);
+    }
+    const auto first = shipyard_cost_row(0);
+    const float cost_x = first.x + first.w - 128*s, stock_x = first.x + first.w - 78*s;
+    draw_text(renderer_, cost_x, first.y-16*s, .95f*body, kGrey, working ? "Paid" : "Need");
+    draw_text(renderer_, stock_x, first.y-16*s, .95f*body, kGrey, "Stock");
+    const auto& stock = cities_[static_cast<std::size_t>(yard.city)].stock;
+    const auto cost_row = [&](int row, const std::string& name, long long need, long long held, int ware) {
+        const auto rect = shipyard_cost_row(row);
+        if (auto* tile = hud_.texture("DIPLISTE_UNTERGRUND#0")) SDL_RenderTexture(renderer_, tile, nullptr, &rect);
+        if (ware >= 0 && static_cast<std::size_t>(ware) < ware_icon_.size() && ware_icon_[static_cast<std::size_t>(ware)] >= 0)
+            hud_.draw_ware_icon(static_cast<std::size_t>(ware_icon_[static_cast<std::size_t>(ware)]), {rect.x, rect.y, 22*s, 22*s});
+        const float name_x = rect.x + (ware >= 0 ? 25*s : 3*s);
+        draw_text(renderer_, name_x, rect.y+5*s, body, ware >= 0 ? kGold : kWhite, fit_text(name, cost_x-name_x-4*s, body));
+        draw_text(renderer_, cost_x, rect.y+5*s, body, kWhite, fit_text(std::to_string(need), 48*s, body));
+        draw_text(renderer_, stock_x, rect.y+5*s, body, !working && held < need ? kRed : kWhite,
+                  fit_text(std::to_string(held), 75*s, body));
+    };
+    cost_row(0, "Gold", type->gold, players_[static_cast<std::size_t>(human_player())].money, -1);
+    int row = 1;
+    for (const auto& [name, tons] : type->materials) {
+        if (tons <= 0) continue;
+        const auto found = std::ranges::find(ware_types_, name);
+        const int ware = found == ware_types_.end() ? -1 : static_cast<int>(found-ware_types_.begin());
+        const auto display = ware >= 0 && static_cast<std::size_t>(ware) < ware_names_.size() ? ware_names_[static_cast<std::size_t>(ware)] : name;
+        const int held = ware >= 0 && static_cast<std::size_t>(ware) < stock.size() ? stock[static_cast<std::size_t>(ware)] : 0;
+        cost_row(row++, display, tons, held, ware);
+    }
+    if (!build_message_.empty()) {
+        const auto r = shipyard_button(4);
+        if (working) draw_wrapped(r.x, r.y, r.w, body, kGold, build_message_);
     }
 }
 
-bool MapView::click_shipyard(float x, float y) {
-    if (build_ || side_tab_ != SideTab::Info || selected_unit_ >= 0 || house_details_) return false;
+void MapView::leave_shipyard() {
     const auto yard = selected_shipyard();
-    if (!yard) return false;
-    const auto& sel = *selected_building_;
-    assets::Action action;
-    action.island = sel.island;
-    action.x = sel.x;
-    action.y = sel.y;
-    if (economy_.ship_orders.contains({sel.island, sel.x, sel.y})) {
-        if (!contains(shipyard_button(1), x, y)) return false;
-        if (!assets::cancel_ship(economy_, world(), object_lookup(), sel.island, sel.x, sel.y)) return true;
+    if (!yard) return;
+    selected_building_.reset(); building_picture_.reset(); house_details_ = false;
+    shipyard_drawn_.reset();
+    select_city(yard->city);
+}
+
+std::optional<MapView::SelectedBuilding> MapView::shipyard_research_site() {
+    const auto yard = selected_shipyard();
+    if (!yard) return std::nullopt;
+    const auto& selection = *selected_building_;
+    const auto check = assets::check_ship_order(economy_, world(), object_lookup(), selection.island, selection.x, selection.y, shipyard_figure_);
+    if (!check.research) return std::nullopt;
+    std::optional<SelectedBuilding> best;
+    bool best_access = false;
+    for (const auto& building : islands_[static_cast<std::size_t>(selection.island)].buildings) {
+        const auto site = assets::research_site(world(), object_lookup(), selection.island, building.x, building.y, building.id);
+        if (!site || site->city != yard->city) continue;
+        const bool access = !assets::research_status_at(economy_, world(), object_lookup(), selection.island, building.x, building.y, building.id, *check.research).needs_university;
+        if (!best || (access && !best_access) || (access == best_access && std::tuple{building.x, building.y, building.id} < std::tuple{best->x,best->y,best->id})) {
+            best = SelectedBuilding{selection.island, building.id, building.x, building.y, building.rotation};
+            best_access = access;
+        }
+    }
+    return best;
+}
+
+bool MapView::click_shipyard(float x, float y) {
+    if (build_ || side_tab_ != SideTab::Info || selected_unit_ >= 0 || house_details_ || save_browser_ || audio_page_ != AudioPage::None) return false;
+    const auto yard = selected_shipyard();
+    if (!yard || !contains(layout_.panel, x, y) || y < side_content_top()) return false;
+    if (contains(shipyard_button(2), x, y)) { leave_shipyard(); return true; }
+    if (contains(shipyard_button(3), x, y)) {
+        const auto sel = *selected_building_;
+        const auto& land = islands_[static_cast<std::size_t>(sel.island)];
+        for (const auto& building : land.buildings) if (building.x == sel.x && building.y == sel.y && building.id == sel.id) {
+            focus_building(land, building); break;
+        }
+        return true;
+    }
+    const auto selection = *selected_building_;
+    sync_shipyard_choice(*yard);
+    const auto key = std::tuple{selection.island, selection.x, selection.y};
+    const bool working = economy_.ship_orders.contains(key);
+    const auto stamp = std::tuple{selection.island, selection.x, selection.y, shipyard_figure_, working};
+    if (shipyard_drawn_ != stamp) return true;
+    const auto types = assets::shipyard_types(world(), yard->id);
+    if (!working) for (std::size_t i = 0; i < types.size(); ++i) {
+        if (!contains(shipyard_type_button(static_cast<int>(i), static_cast<int>(types.size())), x, y)) continue;
+        shipyard_figure_ = types[i]->figure; shipyard_drawn_.reset(); return true;
+    }
+    if (!working && contains(shipyard_button(4), x, y)) {
+        if (const auto school = shipyard_research_site()) {
+            const auto check = assets::check_ship_order(economy_, world(), object_lookup(), selection.island, selection.x, selection.y, shipyard_figure_);
+            if (check.state == assets::ShipOrderState::NeedsResearch && check.research) {
+                select_city(yard->city);
+                selected_building_ = *school;
+                reveal_research_topic(*check.research);
+                const auto& land = islands_[static_cast<std::size_t>(school->island)];
+                for (const auto& building : land.buildings) if (building.id == school->id && building.x == school->x && building.y == school->y) {
+                    focus_building(land, building); break;
+                }
+                make_building_picture(); shipyard_drawn_.reset();
+            }
+        }
+        return true;
+    }
+    if (const auto* type = assets::find_ship_type(world(), shipyard_figure_)) {
+        int row = 1;
+        for (const auto& [ware, tons] : type->materials) {
+            if (tons <= 0) continue;
+            if (!contains(shipyard_cost_row(row++), x, y)) continue;
+            const auto found = std::ranges::find(ware_types_, ware);
+            if (found != ware_types_.end()) {
+                selected_building_.reset(); building_picture_.reset(); house_details_ = false;
+                select_city(yard->city); open_city_ware(static_cast<int>(found-ware_types_.begin()), false);
+                shipyard_drawn_.reset();
+            }
+            return true;
+        }
+    }
+    assets::Action action; action.island=selection.island; action.x=selection.x; action.y=selection.y;
+    if (working) {
+        if (!contains(shipyard_button(1), x, y)) return true;
+        if (!assets::cancel_ship(economy_, world(), object_lookup(), selection.island, selection.x, selection.y)) return true;
         action.kind = assets::Action::Kind::CancelShip;
         build_message_ = "Order cancelled";
     } else {
-        const auto types = assets::shipyard_types(world(), yard->id);
-        std::size_t row = 0;
-        while (row < types.size() && !contains(shipyard_button(static_cast<int>(row)), x, y)) ++row;
-        if (row >= types.size()) return false;
-        if (!assets::order_ship(economy_, world(), object_lookup(), sel.island, sel.x, sel.y, types[row]->figure)) return true;
-        action.kind = assets::Action::Kind::BuildShip;
-        action.figure = types[row]->figure;
+        if (!contains(shipyard_button(0), x, y)) return true;
+        if (!assets::order_ship(economy_, world(), object_lookup(), selection.island, selection.x, selection.y, shipyard_figure_)) return true;
+        action.kind = assets::Action::Kind::BuildShip; action.figure=shipyard_figure_;
         build_message_.clear();
     }
-    log_wait();
-    actions_.push_back(action);
-    summarise_cities();
+    shipyard_drawn_.reset();
+    log_wait(); actions_.push_back(action); summarise_cities();
     if (save_path_) save_game(*save_path_);
+    return true;
+}
+
+bool MapView::handle_shipyard_keys(const SDL_Event& event) {
+    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) shipyard_escape_held_ = false;
+    if (event.type == SDL_EVENT_KEY_UP && event.key.key == SDLK_ESCAPE && shipyard_escape_held_) { shipyard_escape_held_ = false; return true; }
+    if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE && shipyard_escape_held_) return true;
+    if ((event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_MOUSE_WHEEL) || !hud_active() || build_ || side_tab_ != SideTab::Info || selected_unit_ >= 0 ||
+        house_details_ || save_browser_ || audio_page_ != AudioPage::None) return false;
+    const auto yard = selected_shipyard();
+    if (!yard) return false;
+    if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE) { shipyard_escape_held_ = true; leave_shipyard(); return true; }
+    const SDL_FPoint point = event.type == SDL_EVENT_MOUSE_WHEEL ? SDL_FPoint{event.wheel.mouse_x,event.wheel.mouse_y} : SDL_FPoint{mouse_x_,mouse_y_};
+    if (!SDL_PointInRectFloat(&point, &layout_.panel) || point.y < side_content_top()) return false;
+    sync_shipyard_choice(*yard);
+    const auto key = std::tuple{selected_building_->island,selected_building_->x,selected_building_->y};
+    const bool working = economy_.ship_orders.contains(key);
+    if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+        const auto bar = shipyard_type_button(0, 1);
+        const auto types = assets::shipyard_types(world(), yard->id);
+        if (!working && !types.empty() && SDL_PointInRectFloat(&point, &bar) && event.wheel.integer_y != 0) {
+            const auto found = std::ranges::find_if(types, [&](const auto* type) { return type->figure == shipyard_figure_; });
+            const int index = found == types.end() ? 0 : static_cast<int>(found-types.begin());
+            const auto next = std::clamp(static_cast<long long>(index)-event.wheel.integer_y, 0LL, static_cast<long long>(types.size())-1);
+            shipyard_figure_ = types[static_cast<std::size_t>(next)]->figure;
+            shipyard_drawn_.reset();
+        }
+        return true;
+    }
+    if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) {
+        if (!event.key.repeat && !working) { const auto box=shipyard_button(0); click_shipyard(box.x+box.w/2,box.y+box.h/2); }
+        return true;
+    }
+    if (event.key.key != SDLK_LEFT && event.key.key != SDLK_RIGHT && event.key.key != SDLK_HOME && event.key.key != SDLK_END &&
+        event.key.key != SDLK_PAGEUP && event.key.key != SDLK_PAGEDOWN) return false;
+    const auto types = assets::shipyard_types(world(),yard->id);
+    if (working || types.empty()) return true;
+    const auto found=std::ranges::find_if(types,[&](const auto* type){return type->figure==shipyard_figure_;});
+    const int count=static_cast<int>(types.size()), index=found==types.end()?0:static_cast<int>(found-types.begin());
+    const int next=event.key.key==SDLK_HOME?0:event.key.key==SDLK_END?count-1:
+        std::clamp(index+(event.key.key==SDLK_LEFT || event.key.key==SDLK_PAGEUP?-1:1),0,count-1);
+    shipyard_figure_=types[static_cast<std::size_t>(next)]->figure; shipyard_drawn_.reset();
     return true;
 }
 

@@ -4,6 +4,71 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 
 ## Changelog
 
+- [x] Badania mają pełny widok na tle panelu odczytywanym z instalacji, bez dużego obrazka budynku.
+  Większy tekst rozdziela koszty, brakującą wiedzę i złoto, stan projektu oraz jego wymagania.
+  Trzy karty mieszczą się także w 640×480. Dawne przyciski obrazka nie nakładają się na nowy panel.
+- [x] All pokazuje tematy dostępne według wersji zapisu, Ready możliwe do rozpoczęcia w wybranej
+  instytucji, Locked niewykonane i nieaktywne tematy z blokadą, Done ukończone.
+  Puste filtry mają własny opis i bezpieczne stronicowanie. Wybór jest rozpoznawany po temacie,
+  także po zmianie liczby wyników; nie zależy od dawnego numeru wiersza.
+- [x] Góra/dół wybiera temat, Home/End skrajny, lewo/prawo oraz Page Up/Page Down zmieniają stronę.
+  Kółko przewija badania bez przybliżania mapy pod panelem. Enter zleca wybrany widoczny temat;
+  powtórzenie nie składa kolejnego zlecenia. Zmiana filtra, strony, zaznaczenia, instytucji
+  lub widoku unieważnia stary podgląd akcji, a opłata jest ponownie sprawdzana w aktualnym modelu.
+- [x] Show prerequisite przechodzi do wymaganego tematu, bez kupowania go. Ukrywający go filtr
+  jest usuwany. Ten sam mechanizm obsługuje przejście Research ze stoczni, także przy Done.
+  Show university wybiera rzeczywisty własny uniwersytet wskazany przez zasięg szkoły.
+- [x] Show active research i link przy projekcie innego miasta pokazują właściwe miasto oraz
+  istniejącą instytucję prowadzącą dany temat. Wybór preferuje instytucję z dostępem do tego badania.
+  Gdy instytucji nie ma, przejście prowadzi do własnego miasta, gdzie można ją odbudować.
+  Utrata własności lub błędne miasto blokują przejście. Nawigacja nie wydaje złota ani wiedzy.
+- [x] Karta aktywnego projektu pokazuje procent, sekundy gry, faktyczną przyczynę pauzy i nazwę
+  drugiego miasta. Nie myli braku dostępu oglądanej szkoły ze stanem pracy w mieście projektu.
+  Brak danych mieszkańców jest nazwany wprost, zamiast przedstawiać nieznaną wiedzę jako zero.
+- [x] Back to city i Escape wracają do miasta, Locate school centruje instytucję. Przytrzymany
+  Escape nie przenosi potem do menu. Kliknięcia i kółko na mapie pozostają obsługiwane przez mapę;
+  karty główne, okna zapisu i audio zachowują własne sterowanie.
+- [x] Filtry są wyliczane raz dla renderowanego zestawu kart, bez ponownego pomiaru dla licznika stron.
+  All i Done nie wyliczają gotowości każdego tematu; korzystają z wersji reguł i stanu projektów.
+- [x] Weryfikacja badań: build release bez błędów i 26 008 sprawdzeń CTest bez błędów.
+  Panel przeszedł po 64 sprawdzenia w 1280×800 i 640×480 na rendererze programowym i Cocoa/Metal
+  (256), a stocznie po 63 regresje w dwóch rozdzielczościach (126): łącznie 382 sprawdzenia UI.
+  Obejrzano rendery tematów statków, aktywnego i wstrzymanego projektu, braków oraz innego miasta.
+  Medium trader pobrał 25 punktów wiedzy i 400 złota, a Large trader 50 punktów i 800 złota
+  po wymaganym badaniu. Przypadki obejmują zmianę wyników między renderem a kliknięciem,
+  utratę instytucji i miasta, brak danych oraz dawne reguły z jednym tematem.
+  Testy są automatyczne; nie zastępują ręcznego porównania z oryginałem ani próby Windows/CrossOver.
+  Skrypty, preferencje i zrzuty pozostają w `/tmp`. Do repozytorium nie dodano oryginalnych assetów.
+
+- [x] Po aktualizacji repozytorium do `775250c` uwzględniono szlaki wieloportowe, prędkości statków
+  i stocznie. Kontynuacja poprawia panel stoczni wskazany na liście sprawdzeń jako zbyt drobny.
+- [x] Stocznia ma własny widok na tle odczytywanym z instalacji. Wybór Small / Medium / Large
+  jest oddzielony od Build ship. Większy tekst pokazuje ładownie, pojemność, czas i utrzymanie;
+  tabela Need / Stock zawiera koszt złota i materiałów oraz bieżące zapasy miasta. Braki są wyróżnione.
+  Podczas budowy kolumna Paid pokazuje kwoty podlegające pełnemu zwrotowi według modelu wersji 27.
+- [x] Postęp budowy ma pasek, procent i pozostałe sekundy gry. Gotowy statek oczekujący na wodowanie
+  ma osobny stan. Anulowanie leży w innym miejscu niż zlecenie, więc podwójne kliknięcie Build
+  nie anuluje świeżej budowy. Powtórne Cancel nie zamawia statku ani nie zwraca kosztów drugi raz.
+- [x] Sterowanie stocznią sprawdza aktualny budynek, właściciela, typ i stan zlecenia oraz zgodność
+  z widokiem pokazanym w ostatnim renderze. Zmiana typu, zlecenie, anulowanie, uruchomienie innego
+  panelu i zmiana scenariusza unieważniają stare cele akcji. Przed zapłatą nadal działa bieżąca
+  kontrola kosztów i badań modelu. Dawne obszary przycisków obrazka budynku nie nakładają się na panel.
+- [x] Kliknięcie materiału otwiera ten towar w magazynie miasta stoczni. Research prowadzi do
+  własnej szkoły lub uniwersytetu tego miasta na stronę wymaganego badania; nie kupuje badania.
+  Gdy instytucji brakuje, panel wyjaśnia konieczność jej budowy. Back to city i Locate yard
+  nawigują bez składania zlecenia. Wybór typu jest pamiętany przy powrocie do tej samej stoczni.
+- [x] Lewo/prawo i Page Up/Page Down zmieniają typ, Home/End wybierają skrajny, Enter zleca
+  pokazany statek. Zlecenia trwające są chronione przed Enter i zmianą typu. Kółko nad wyborem typu
+  go przełącza, a nad resztą panelu nie przybliża mapy. Escape wraca do miasta także przy kursorze
+  nad mapą; przytrzymanie nie wyrzuca potem do menu. Okna zapisu i audio zachowują własną klawiaturę.
+- [x] Weryfikacja nowego panelu: build release bez błędów, 26 008 sprawdzeń CTest bez błędów
+  oraz 252 sprawdzenia interfejsu — po 63 w 1280×800 i 640×480 na rendererze programowym
+  oraz Cocoa/Metal. Test Metal otwierał rzeczywiste okno SDL i prezentował klatki; przejrzano jego
+  rendery kosztów i budowy. To test automatyczny, bez ręcznego sterowania oknem.
+  Obejmuje kliknięcie stoczni w `S01_07_01`, zlecenie i wodowanie oraz zapis i wczytanie
+  z tym samym statkiem, pozycją i złotem. Skrypt testowy, preferencje, zapisy i zrzuty pozostają
+  w `/tmp`. Do repozytorium trafiają kod i dokumentacja; oryginalne assety pozostają w instalacji.
+
 - [x] Pytania do sprawdzenia w działającej grze i w oknie a1503 są zebrane w jednym miejscu:
   [lista do sprawdzenia](DO_SPRAWDZENIA.md).
 - [x] Nowe gry używają wersji reguł 27, Shipyards. Własna stocznia buduje statki handlowe. Cena, towary,
@@ -859,6 +924,8 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 ## Następne kroki
 
 Pytania wymagające działającej gry lub ręcznego sprawdzenia okna są na [liście do sprawdzenia](DO_SPRAWDZENIA.md).
+Czytelność stoczni i badań w 640×480 poprawiono i sprawdzono na renderach programowych oraz Metal.
+Pozostaje ręczne przeklikanie całego okna i porównanie zachowania z działającą instalacją.
 
 1. Miasta: potwierdzić funkcję punktu `SLICE` i znaczenie parametrów `VK`/`EK` na zapisach
    porównawczych oraz sprawdzić bajt koloru w działającej instalacji oryginalnej gry.
@@ -1830,8 +1897,16 @@ Od wersji 27 dochodzą Medium trader (25 punktów wiedzy, 400 złota) i Large tr
 800 złota, po średnim). Odblokowują średni i duży statek handlowy w dużej stoczni. Oba trwają 60 sekund.
 [Koszty badań](https://anno-capsu.netlify.app/1503/research_trees)
 
-Następne strony panelu badań otwierają strzałki pod listą. Przy kursorze nad panelem działają też
-Page Up/Page Down i Home/End. Cztery dodatkowe tematy kończą się po 60 sekundach gry.
+Panel badań ma filtry All, Ready, Locked i Done. Ready uwzględnia wybraną instytucję,
+wiedzę, złoto, wymagania wstępne i zajęcie projektu. Locked pomija temat już trwający oraz ukończone.
+Góra/dół wybiera temat, Home/End pierwszy lub ostatni. Strzałki pod kartami, lewo/prawo,
+Page Up/Page Down i kółko zmieniają stronę przy kursorze nad panelem. Enter rozpoczyna wybrany
+widoczny temat po sprawdzeniu warunków. Cztery dodatkowe tematy kończą się po 60 sekundach gry.
+
+Show prerequisite przechodzi do badania wymaganego wcześniej. Show active research wybiera
+miasto i instytucję rzeczywiście prowadzącą aktywny projekt; przy braku instytucji otwiera miasto
+potrzebujące odbudowy. Przejścia nie kupują badań. Back to city lub Escape wracają do miasta,
+a Locate school pokazuje wybraną instytucję na mapie. Zmiana filtra lub strony nie zmienia projektu.
 
 Szkoła może rozpocząć temat wymagający uniwersytetu, jeżeli leży w zasięgu własnego uniwersytetu
 tego samego miasta. Samo posiadanie odległego uniwersytetu nie wystarcza do startu w tej szkole.
@@ -2004,7 +2079,8 @@ Reguły są nasze, bo gra ich w plikach nie opisuje:
   i Loadable poniżej dotyczy gier z reguł do wersji 24.
 - **Stocznia** (wersja 27, `shipyards.hpp`). Postaw stocznię z zakładki budynków nadbrzeżnych i kliknij
   ją w trybie Info. Panel podaje cenę, towary, ładownie, czas i utrzymanie każdego typu albo to,
-  czego brakuje. Kliknięcie typu zleca budowę, a **Cancel (full refund)** ją anuluje. Towary pochodzą
+  czego brakuje. Wybierz typ i naciśnij **Build ship**, aby zlecić budowę. **Cancel order (full refund)**
+  anuluje trwające zlecenie. Towary pochodzą
   z magazynu miasta stoczni; kontor nie musi leżeć w jej zasięgu. Dane obiektu dużej stoczni podają
   tylko poziom mieszkańców, więc sama budowa stoczni nie wymaga u nas badania.
 - **Nazwa i ładunek za burtę** (wersja 27). Kliknij nazwę na panelu własnego statku, wpisz nową
@@ -2013,6 +2089,13 @@ Reguły są nasze, bo gra ich w plikach nie opisuje:
 - **Sprawdzone na grze:** w `Single_01` statek Jana płynie do najbliższego wolnego brzegu (106 miejsc
   w promieniu 250 pól), zakłada tam miasto, płacąc z ładowni i wyładowując resztę, a potem ładuje i
   wyładowuje drewno, a w nowym mieście staje dom pionierów (test na oryginalnych danych).
+
+Panel stoczni rozdziela wybór typu od zlecenia. Lewo/prawo, Page Up/Page Down oraz kółko nad
+przyciskami typów przełączają wybór; Home/End wybierają pierwszy i ostatni. Enter działa jak
+Build ship, a podczas budowy nie anuluje zlecenia. Tabela Need / Stock pokazuje wymagane i posiadane
+ilości, a podczas budowy Paid / Stock — zapłacone i bieżące. Kliknięcie materiału otwiera magazyn
+miasta. Research otwiera lokalną instytucję na właściwej stronie badań. Back to city lub Escape
+wracają do miasta, Locate yard centruje stocznię. Budowa i anulowanie mają różne przyciski.
 
 W panelu Player → Fleet filtr Attention pokazuje szlaki wymagające uwagi, w tym trzy nieudane
 załadunki. W starszych zapisach obejmuje też czekanie na zapas towaru. Paused pokazuje szlaki
