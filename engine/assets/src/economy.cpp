@@ -2213,13 +2213,14 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
     }
     report.arrived = sail(world, 1.0f);
     survey_islands(world, player.number);
-    std::vector<int> skipped;
-    if (world.units) for (const auto& unit : *world.units) skipped.push_back(unit.trade ? unit.trade->failed_pickups : 0);
+    const auto warnings = [&] {
+        int sum = 0;
+        if (world.units) for (const auto& unit : *world.units) sum += unit.trade ? unit.trade->warnings : 0;
+        return sum;
+    };
+    const int warned = warnings();
     report.trade_departed = service_trade_routes(world, lookup);
-    if (world.units) for (std::size_t u = 0; u < world.units->size(); ++u) {
-        const auto& unit = (*world.units)[u];
-        if (unit.trade && skipped[u] < 3 && unit.trade->failed_pickups >= 3) ++report.trade_route_warnings;
-    }
+    report.trade_route_warnings += warnings() - warned;
     for (auto& [city, sales] : economy.resident_sales) {
         auto& expired = sales.gold_by_second[static_cast<std::size_t>(economy.seconds % 60)];
         sales.last_minute -= expired;

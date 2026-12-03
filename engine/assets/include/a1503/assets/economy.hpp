@@ -253,7 +253,7 @@ struct StepReport {
     int fallen = 0;    // houses that fell back to the class below (the same)
     int arrived = 0;   // ships that reached the end of their route
     bool trade_departed = false;
-    int trade_route_warnings = 0; // routes reaching their third consecutive skipped pickup
+    int trade_route_warnings = 0; // route actions skipped for the third time running
     bool research_finished = false;
     int fires_started = 0;
     int fires_extinguished = 0;

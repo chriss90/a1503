@@ -8,6 +8,7 @@ add_executable(a1503 WIN32 MACOSX_BUNDLE
     src/draw.cpp
     src/map_view.cpp
     src/save_browser.cpp
+    src/ship_plan.cpp
     src/ship_route.cpp
     src/ship_cargo.cpp
     src/settlement_panels.cpp

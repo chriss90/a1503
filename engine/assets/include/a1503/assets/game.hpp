@@ -5,7 +5,7 @@
 // A savegame does not copy the world: it names the scenario and lists the player's actions in order.
 // Loading opens the scenario afresh and does them again with the same rules, so gold, stock and road
 // pieces come out as they were. Text, one action per line:
-//   a1503-save 21         (older versions retain their previous economy)
+//   a1503-save 25         (older versions retain their previous economy)
 //   scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 //   build <island> <object id> <x> <y> <rotation>
 //   found <island> <warehouse id> <x> <y> <rotation>
@@ -19,6 +19,7 @@
 //   research_library <city>
 //   upgrade_warehouse <island> <new warehouse id> <x> <y>
 //   demolish <island> <x> <y>
+//   ship_plan <ship> <stops> then per stop: <city> <goods> and per good: <action 0..3> <ware> <tons>
 //   wait <seconds>          (game time passing before the next action; see economy.hpp)
 //   sell <city> <ware> <keep>  (sell what the city holds above <keep> tons of ware <ware> to the
 //                           trader; -1: stop selling it. City: index in the scenario's cities)
@@ -166,7 +167,7 @@ struct Economy;
 struct Action {
     enum class Kind { Build, Demolish, Wait, Sell, Buy, Sail, Load, Unload, Found, Market, ResearchStoneBridge, UpgradeWarehouse,
                       ClearArea, SetProduction, StartTradeRoute, StopTradeRoute, ResearchWeavingMill, ResearchLargeOreMine,
-                      ResearchWell, ResearchDeepWell, ResearchFireBrigade, ResearchLibrary, ResearchDoctor, ResearchFasterHealing, PauseTradeRoute, ResumeTradeRoute };
+                      ResearchWell, ResearchDeepWell, ResearchFireBrigade, ResearchLibrary, ResearchDoctor, ResearchFasterHealing, PauseTradeRoute, ResumeTradeRoute, StartTradePlan };
     Kind kind = Kind::Build;
     std::uint16_t id = 0;  // Build, Found, Market, UpgradeWarehouse
     int island = 0;
@@ -182,6 +183,7 @@ struct Action {
     int end_x = 0, end_y = 0;  // ClearArea: the other corner, inclusive
     ProductionPolicy production{};  // SetProduction
     ShipTradeOrder trade{};         // StartTradeRoute
+    TradePlan plan{};               // StartTradePlan
     friend bool operator==(const Action&, const Action&) = default;
 };
 
@@ -228,7 +230,7 @@ RoadLine build_road_line(const World& world, const ObjectLookup& lookup, const s
 enum class EconomyRules {
     SharedStock = 1, MarketRange = 2, ResidentSales = 3, NaturalResources = 4, RoadCollection = 5, TimedCollection = 6,
     CropGrowthAndTaverns = 7, TavernDeliveries = 8, HarvestCycles = 9, Pastures = 10, ProductionControls = 11, ResearchUnlocks = 12,
-    MiningResearch = 13, MountainMines = 14, CivicResearch = 15, CityFires = 16, BuildingEntrances = 17, ResidentServices = 18, CityHealth = 19, OreReserves = 20, MountainResources = 21, ShipCapacity = 22, CropSuitability = 23, TradeContinuity = 24
+    MiningResearch = 13, MountainMines = 14, CivicResearch = 15, CityFires = 16, BuildingEntrances = 17, ResidentServices = 18, CityHealth = 19, OreReserves = 20, MountainResources = 21, ShipCapacity = 22, CropSuitability = 23, TradeContinuity = 24, TradePlans = 25
 };
 
 std::string format_savegame(const std::string& scenario, const std::vector<Action>& actions,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "map_view.hpp"
+#include "route_choices.hpp"
 
 #include "a1503/assets/ships.hpp"
 
@@ -10,23 +11,6 @@ namespace a1503::app {
 namespace {
 
 enum TradeRow { Back, Pickup, Dropoff, Ware, Tons, Run };
-
-std::vector<int> trade_wares(const std::vector<std::string>& types) {
-    std::vector<int> result;
-    for (std::size_t i = 0; i < types.size(); ++i) {
-        if (types[i] != "UNUSED") result.push_back(static_cast<int>(i));
-    }
-    return result;
-}
-
-int cycle_choice(const std::vector<int>& choices, int selected, int direction) {
-    if (choices.empty()) return -1;
-    const auto at = std::ranges::find(choices, selected);
-    if (at == choices.end()) return direction < 0 ? choices.back() : choices.front();
-    const auto count = static_cast<int>(choices.size());
-    const int next = (static_cast<int>(at - choices.begin()) + direction + count) % count;
-    return choices[static_cast<std::size_t>(next)];
-}
 
 }  // namespace
 
@@ -69,6 +53,10 @@ SDL_FRect MapView::ship_route_row(int row) const {
 }
 
 void MapView::draw_ship_trade_route(const assets::Unit& unit) {
+    if (plan_editor()) {
+        draw_ship_plan(unit);
+        return;
+    }
     const float s = layout_.scale;
     const float body = s < .78f ? std::min(1.6f*s, .98f) : 1.45f*s;
     const auto& order = unit.trade ? unit.trade->order : trade_route_editor_->draft;
@@ -155,6 +143,7 @@ void MapView::draw_ship_trade_route(const assets::Unit& unit) {
 
 bool MapView::click_ship_trade_route(float x, float y) {
     if (build_ || side_tab_ != SideTab::Info || !owns_selected_ship()) return false;
+    if (plan_editor()) return click_ship_plan(x, y);
     const SDL_FPoint mouse{x, y};
     const auto hit = [&](TradeRow row) {
         const auto rect = ship_route_row(row);
@@ -191,6 +180,7 @@ bool MapView::click_ship_trade_route(float x, float y) {
                 : static_cast<int>(timber - ware_types_.begin());
             const assets::ShipTradeOrder draft{ports.empty() ? -1 : ports.front(), ports.size() < 2 ? -1 : ports[1], ware, 20};
             trade_route_editor_ = TradeRouteEditor{selected_unit_, unit.trade ? unit.trade->order : draft};
+            if (plan_editor()) open_plan_editor();
             build_message_.clear();
         }
         return true;
@@ -227,6 +217,11 @@ bool MapView::click_ship_trade_route(float x, float y) {
 
 bool MapView::scroll_ship_trade_route(float x, float y, int direction) {
     if (!trade_route_editor_ || !hud_active() || build_ || side_tab_ != SideTab::Info) return false;
+    if (plan_editor()) {
+        const int row = ship_plan_row_at(x, y);
+        if (row >= 0 && direction != 0) cycle_ship_plan(row, direction > 0 ? 1 : -1);
+        return row >= 0;
+    }
     const SDL_FPoint mouse{x, y};
     for (const auto row : {Pickup, Dropoff, Ware, Tons}) {
         const auto rect = ship_route_row(row);
@@ -269,7 +264,8 @@ void MapView::apply_ship_trade_route(bool erase) {
     assets::Action action;
     action.unit = selected_unit_;
     if (unit.trade) {
-        trade_route_editor_->draft = unit.trade->order;
+        if (unit.trade->plan) trade_route_editor_->plan = unit.trade->plan->plan;
+        else trade_route_editor_->draft = unit.trade->order;
         if (erase || economy_.economy_rules < assets::EconomyRules::TradeContinuity) {
             if (!assets::stop_trade_route(world(), selected_unit_)) return;
             action.kind = assets::Action::Kind::StopTradeRoute;
@@ -284,21 +280,24 @@ void MapView::apply_ship_trade_route(bool erase) {
             build_message_.clear();
         }
     } else {
-        action.trade = trade_route_editor_->draft;
-        switch (assets::start_trade_route(world(), object_lookup(), selected_unit_, action.trade)) {
+        const bool planned = plan_editor();
+        if (planned) action.plan = trade_route_editor_->plan;
+        else action.trade = trade_route_editor_->draft;
+        switch (planned ? assets::start_trade_plan(world(), object_lookup(), selected_unit_, action.plan)
+                        : assets::start_trade_route(world(), object_lookup(), selected_unit_, action.trade)) {
         case assets::TradeRouteResult::InvalidOrder:
-            build_message_ = "Choose a ware and two different cities.";
+            build_message_ = planned ? "" : "Choose a ware and two different cities.";
             return;
         case assets::TradeRouteResult::MissingWarehouse:
             build_message_ = "Each city needs your warehouse.";
             return;
         case assets::TradeRouteResult::NoWaterRoute:
-            build_message_ = "This ship cannot reach both warehouses by water.";
+            build_message_ = "This ship cannot reach all the warehouses by water.";
             return;
         case assets::TradeRouteResult::Started:
             break;
         }
-        action.kind = assets::Action::Kind::StartTradeRoute;
+        action.kind = planned ? assets::Action::Kind::StartTradePlan : assets::Action::Kind::StartTradeRoute;
         build_message_ = settings_.play ? "" : "Routes run while game time advances.";
     }
     log_wait();
@@ -361,6 +360,11 @@ bool MapView::handle_ship_route_keys(const SDL_Event& event) {
         return true;
     }
     if (event.key.key != SDLK_LEFT && event.key.key != SDLK_RIGHT) return false;
+    if (plan_editor()) {
+        const int row = ship_plan_row_at(mouse_x_, mouse_y_);
+        if (row >= 0) cycle_ship_plan(row, event.key.key == SDLK_LEFT ? -1 : 1);
+        return row >= 0;
+    }
     for (const auto row : {Pickup, Dropoff, Ware, Tons}) {
         const auto box = ship_route_row(row);
         if (!SDL_PointInRectFloat(&point, &box)) continue;

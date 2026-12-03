@@ -477,6 +477,17 @@ std::optional<ShipTradeStatus> ship_trade_status(const World& world, const Objec
     const auto& run = *ship->trade;
     const auto& order = run.order;
     status.seconds_left = travel_seconds(ship->x, ship->y, run.paused || run.pause_requested ? run.resume_route : ship->route);
+    if (run.plan) {
+        const auto& plan = *run.plan;
+        for (std::size_t i = 0; i < plan.plan.size(); ++i) {
+            if (!in_dock_range(world, lookup, plan.plan[i].city, ship->player, plan.berths[i])) ++status.missing_berths;
+        }
+        status.source_available = status.destination_available = status.missing_berths == 0;
+        status.phase = run.paused ? ShipTradePhase::Paused : run.pause_requested ? ShipTradePhase::Pausing :
+            ship->route.empty() ? ShipTradePhase::AtStop : ShipTradePhase::ToStop;
+        status.attention = status.missing_berths > 0 || run.failed_pickups >= 3;
+        return status;
+    }
     if (ship->holds <= 0 || order.source < 0 || order.destination < 0 || order.source == order.destination ||
         static_cast<std::size_t>(order.source) >= world.cities.size() ||
         static_cast<std::size_t>(order.destination) >= world.cities.size() || order.ware < 0 ||
@@ -509,6 +520,14 @@ std::optional<ShipTradeStatus> ship_trade_status(const World& world, const Objec
     return status;
 }
 
+bool ship_trade_berth(const World& world, const ObjectLookup& lookup, int unit, int stop) {
+    const auto* ship = owned_ship(world, unit);
+    if (!ship || !ship->trade || !ship->trade->plan || stop < 0) return false;
+    const auto& plan = *ship->trade->plan;
+    const auto at = static_cast<std::size_t>(stop);
+    return at < plan.plan.size() && in_dock_range(world, lookup, plan.plan[at].city, ship->player, plan.berths[at]);
+}
+
 const char* ship_trade_phase_name(ShipTradePhase phase) {
     switch (phase) {
     case ShipTradePhase::ToSource: return "Sailing to load";
@@ -525,6 +544,8 @@ const char* ship_trade_phase_name(ShipTradePhase phase) {
     case ShipTradePhase::EmptyToDestination: return "Sailing without shipment";
     case ShipTradePhase::Pausing: return "Pausing at next waypoint";
     case ShipTradePhase::Paused: return "Trade route paused";
+    case ShipTradePhase::ToStop: return "Sailing to next port";
+    case ShipTradePhase::AtStop: return "At a port";
     }
     return "Invalid trade order";
 }
@@ -550,6 +571,67 @@ TradeRouteResult start_trade_route(const World& world, const ObjectLookup& looku
     std::vector<Waypoint> inbound(outbound.rbegin() + 1, outbound.rend());
     inbound.push_back(pickup);
     ship->trade = ShipTradeRun{order, pickup, dropoff, std::move(outbound), std::move(inbound)};
+    ship->route = std::move(first_leg);
+    return TradeRouteResult::Started;
+}
+
+bool valid_trade_plan(const World& world, const Unit& ship, const TradePlan& plan) {
+    if (plan.size() < 2 || plan.size() > static_cast<std::size_t>(kTradeStops)) return false;
+    bool any = false;
+    for (std::size_t i = 0; i < plan.size(); ++i) {
+        const auto& stop = plan[i];
+        if (stop.city < 0 || static_cast<std::size_t>(stop.city) >= world.cities.size() ||
+            stop.city == plan[(i + 1) % plan.size()].city) return false;
+        std::vector<int> wares;
+        for (const auto& goods : stop.actions) {
+            if (goods.size() > static_cast<std::size_t>(kTradeGoods)) return false;
+            for (const auto& good : goods) {
+                if (good.ware < 0 || static_cast<std::size_t>(good.ware) >= world.ware_types.size() ||
+                    world.ware_types[static_cast<std::size_t>(good.ware)] == "UNUSED" ||
+                    good.tons < 1 || good.tons > ship_capacity(ship) ||
+                    std::ranges::find(wares, good.ware) != wares.end()) return false;
+                wares.push_back(good.ware);
+                any = true;
+            }
+        }
+    }
+    return any;
+}
+
+TradeRouteResult start_trade_plan(const World& world, const ObjectLookup& lookup, int unit, const TradePlan& plan) {
+    auto* ship = owned_ship(world, unit);
+    if (!world.economy || world.economy->economy_rules < EconomyRules::TradePlans || !ship || ship->trade ||
+        !valid_trade_plan(world, *ship, plan)) return TradeRouteResult::InvalidOrder;
+    std::vector<std::vector<Cell>> fields;
+    for (const auto& stop : plan) {
+        const auto docks = warehouses(world, lookup, stop.city, ship->player);
+        if (docks.empty()) return TradeRouteResult::MissingWarehouse;
+        fields.push_back(berth_fields(world, world.cities[static_cast<std::size_t>(stop.city)].island, docks));
+    }
+    const auto cell = [](Waypoint p) { return Cell{static_cast<int>(std::floor(p.x)), static_cast<int>(std::floor(p.y))}; };
+    TradePlanRun run;
+    run.plan = plan;
+    auto first_leg = route_to(world, ship->x, ship->y, 0, 0, &fields.front());
+    if (first_leg.empty()) return TradeRouteResult::NoWaterRoute;
+    run.berths.push_back(first_leg.back());
+    for (std::size_t i = 1; i < plan.size(); ++i) {
+        // Neighbouring stops never share a berth, so every leg has a length.
+        std::erase(fields[i], cell(run.berths.back()));
+        if (i + 1 == plan.size()) std::erase(fields[i], cell(run.berths.front()));
+        auto leg = route_to(world, run.berths.back().x, run.berths.back().y, 0, 0, &fields[i]);
+        if (leg.empty()) return TradeRouteResult::NoWaterRoute;
+        run.berths.push_back(leg.back());
+        run.legs.push_back(std::move(leg));
+    }
+    const std::vector<Cell> home{cell(run.berths.front())};
+    auto last_leg = route_to(world, run.berths.back().x, run.berths.back().y, 0, 0, &home);
+    if (last_leg.empty()) return TradeRouteResult::NoWaterRoute;
+    last_leg.back() = run.berths.front();
+    run.legs.push_back(std::move(last_leg));
+    run.failures.resize(plan.size());
+    ShipTradeRun trade;
+    trade.plan = std::move(run);
+    ship->trade = std::move(trade);
     ship->route = std::move(first_leg);
     return TradeRouteResult::Started;
 }
@@ -585,6 +667,45 @@ bool resume_trade_route(const World& world, int unit) {
     return true;
 }
 
+namespace {
+
+// The ship lies at its next stop: its actions, then off to the one after it.
+void service_stop(const World& world, const ObjectLookup& lookup, Unit& ship) {
+    auto& run = *ship.trade;
+    auto& plan = *run.plan;
+    const auto at = static_cast<std::size_t>(plan.next);
+    const auto& stop = plan.plan[at];
+    run.blocked = !in_dock_range(world, lookup, stop.city, ship.player, plan.berths[at]);
+    run.last_loaded = run.last_unloaded = 0;
+    const auto act = [&](int action) {
+        const auto& goods = stop.actions[static_cast<std::size_t>(action)];
+        if (goods.empty()) return;
+        const bool loads = action < kTradeLoadActions;
+        int moved = 0;
+        if (!run.blocked) {
+            auto& stock = world.cities[static_cast<std::size_t>(stop.city)].stock;
+            for (const auto& good : goods) {
+                moved += loads ? load_from_stock(ship, stock, good.ware, good.tons)
+                               : unload_to_stock(ship, stock, good.ware, good.tons);
+            }
+        }
+        (loads ? run.last_loaded : run.last_unloaded) += moved;
+        auto& failures = plan.failures[at][static_cast<std::size_t>(action)];
+        if (moved > 0) failures = 0;
+        else if (failures < std::numeric_limits<int>::max() && ++failures == 3) ++run.warnings;
+    };
+    for (int action = kTradeLoadActions; action < kTradeActions; ++action) act(action);
+    for (int action = 0; action < kTradeLoadActions; ++action) act(action);
+    run.failed_pickups = 0;
+    for (const auto& stop_failures : plan.failures) {
+        run.failed_pickups = std::max(run.failed_pickups, *std::ranges::max_element(stop_failures));
+    }
+    ship.route = plan.legs[at];
+    plan.next = static_cast<int>((at + 1) % plan.plan.size());
+}
+
+}  // namespace
+
 bool service_trade_routes(const World& world, const ObjectLookup& lookup) {
     if (!world.units) return false;
     bool departed = false;
@@ -593,6 +714,11 @@ bool service_trade_routes(const World& world, const ObjectLookup& lookup) {
         auto& run = *ship.trade;
         if (run.pause_requested) { run.pause_requested = false; run.paused = true; }
         if (run.paused) continue;
+        if (run.plan) {
+            service_stop(world, lookup, ship);
+            departed = true;
+            continue;
+        }
         const bool continuity = world.economy && world.economy->economy_rules >= EconomyRules::TradeContinuity;
         const auto& order = run.order;
         const bool can_drop_off = in_dock_range(world, lookup, order.destination, ship.player, run.dropoff);
@@ -618,7 +744,7 @@ bool service_trade_routes(const World& world, const ObjectLookup& lookup) {
             run.last_loaded = run.in_transit;
             if (run.in_transit == 0) {
                 if (!continuity) continue;
-                if (run.failed_pickups < std::numeric_limits<int>::max()) ++run.failed_pickups;
+                if (run.failed_pickups < std::numeric_limits<int>::max() && ++run.failed_pickups == 3) ++run.warnings;
             } else run.failed_pickups = 0;
             run.outbound_leg = true;
             ship.route = run.outbound;

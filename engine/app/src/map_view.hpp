@@ -441,8 +441,22 @@ private:
     struct TradeRouteEditor {
         int unit;
         assets::ShipTradeOrder draft;
+        assets::TradePlan plan{};  // rules 25, with the stop, action and goods shown
+        int stop = 0, action = 0, slot = 0;
     };
     std::optional<TradeRouteEditor> trade_route_editor_;
+    bool plan_editor() const;
+    const assets::TradePlan& shown_plan() const;
+    SDL_FRect ship_plan_row(int row) const;
+    SDL_FRect ship_plan_half(int row, bool right) const;
+    int ship_plan_row_at(float x, float y) const;
+    void clamp_plan_cursor();
+    void open_plan_editor();
+    void draw_ship_plan(const assets::Unit& unit);
+    void cycle_ship_plan(int row, int direction);
+    void edit_plan_stops(bool remove);
+    bool click_ship_plan(float x, float y);
+    bool open_plan_stock();
     bool owns_selected_ship() const;
     void cycle_owned_ship(int direction);
     SDL_FRect ship_route_stock_button(bool destination) const;

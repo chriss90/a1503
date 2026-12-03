@@ -35,7 +35,8 @@ int ship_travel_seconds(const Unit& ship);
 
 enum class ShipTradePhase {
     ToSource, Delivering, ReadyToUnload, Returning, ReadyToLoad, WaitingForGoods,
-    NoCargoRoom, MissingSource, MissingDestination, MissingBoth, InvalidOrder, EmptyToDestination, Pausing, Paused
+    NoCargoRoom, MissingSource, MissingDestination, MissingBoth, InvalidOrder, EmptyToDestination, Pausing, Paused,
+    ToStop, AtStop  // routes with a plan
 };
 struct ShipTradeStatus {
     ShipTradePhase phase = ShipTradePhase::InvalidOrder;
@@ -47,9 +48,12 @@ struct ShipTradeStatus {
     int cargo_room = 0;
     int loadable_now = 0; // Current stock, order limit and current usable holds; not a forecast.
     int seconds_left = 0;
+    int missing_berths = 0; // with a plan: stops without a warehouse of the player in reach
 };
 // Read-only survey of an owned ship's active route; does not refresh or service the route.
 std::optional<ShipTradeStatus> ship_trade_status(const World& world, const ObjectLookup& lookup, int unit);
+// Whether stop `stop` of an owned ship's plan still has a warehouse of the player in reach.
+bool ship_trade_berth(const World& world, const ObjectLookup& lookup, int unit, int stop);
 const char* ship_trade_phase_name(ShipTradePhase phase);
 
 // Whether world field (x, y) is water a ship can sail on.
@@ -88,6 +92,12 @@ int unload(const World& world, const ObjectLookup& lookup, int unit, int ware, i
 std::vector<int> trade_ports(const World& world, const ObjectLookup& lookup);
 enum class TradeRouteResult { Started, InvalidOrder, MissingWarehouse, NoWaterRoute };
 TradeRouteResult start_trade_route(const World& world, const ObjectLookup& lookup, int unit, ShipTradeOrder order);
+// Rules 25: a route of 2 to kTradeStops stops; neighbouring stops (also last and first) lie in
+// different cities, a ware occurs once per stop. At a stop the ship unloads first, then loads (our
+// order, so that unloading makes room). Amounts are per visit. An action that moves nothing is
+// skipped this time, as are all actions of a stop whose warehouse is gone.
+bool valid_trade_plan(const World& world, const Unit& ship, const TradePlan& plan);
+TradeRouteResult start_trade_plan(const World& world, const ObjectLookup& lookup, int unit, const TradePlan& plan);
 bool stop_trade_route(const World& world, int unit);
 // Version 24: retain orders and cargo; stop at the next navigation waypoint.
 bool pause_trade_route(const World& world, int unit);

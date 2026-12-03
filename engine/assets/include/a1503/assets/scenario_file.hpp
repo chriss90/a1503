@@ -92,6 +92,33 @@ struct ShipTradeOrder {
     friend bool operator==(const ShipTradeOrder&, const ShipTradeOrder&) = default;
 };
 
+// A route with several ports (rules 25). Each stop has four actions, the first two load and the last
+// two unload, with up to four goods each (help/AH_festlegen.htm).
+struct TradeGood {
+    int ware = -1;
+    int tons = 0;
+    friend bool operator==(const TradeGood&, const TradeGood&) = default;
+};
+inline constexpr int kTradeActions = 4;
+inline constexpr int kTradeLoadActions = 2;  // actions 0 and 1; the others unload
+inline constexpr int kTradeGoods = 4;        // per action
+inline constexpr int kTradeStops = 16;       // our limit; the game's is not known
+struct TradeStop {
+    int city = -1;
+    std::array<std::vector<TradeGood>, kTradeActions> actions{};
+    friend bool operator==(const TradeStop&, const TradeStop&) = default;
+};
+using TradePlan = std::vector<TradeStop>;
+
+// A plan under way. Leg i leads from stop i to the next one, the last leg back to stop 0.
+struct TradePlanRun {
+    TradePlan plan;
+    std::vector<Waypoint> berths;
+    std::vector<std::vector<Waypoint>> legs;
+    int next = 0;  // the stop the ship sails to
+    std::vector<std::array<int, kTradeActions>> failures;  // consecutive skips of each action
+};
+
 struct ShipTradeRun {
     ShipTradeOrder order;
     Waypoint pickup, dropoff;
@@ -105,6 +132,10 @@ struct ShipTradeRun {
     int failed_pickups = 0;
     int last_loaded = 0;
     int last_unloaded = 0;
+    int warnings = 0;  // times a load (with a plan: any action) was skipped for the third time running
+    // With a plan, `order`, the berths and legs above and `in_transit` are unused: unloading takes
+    // the ware from all holds. `failed_pickups` is then the worst of the plan's failures.
+    std::optional<TradePlanRun> plan{};
 };
 
 struct Unit {

@@ -893,6 +893,17 @@ std::string format_savegame(const std::string& scenario, const std::vector<Actio
         } else if (a.kind == Action::Kind::StartTradeRoute) {
             out << "ship_trade " << a.unit << " " << a.trade.source << " " << a.trade.destination << " "
                 << a.trade.ware << " " << a.trade.tons << "\n";
+        } else if (a.kind == Action::Kind::StartTradePlan) {
+            out << "ship_plan " << a.unit << " " << a.plan.size();
+            for (const auto& stop : a.plan) {
+                std::size_t goods = 0;
+                for (const auto& action : stop.actions) goods += action.size();
+                out << "  " << stop.city << " " << goods;
+                for (std::size_t k = 0; k < stop.actions.size(); ++k) {
+                    for (const auto& good : stop.actions[k]) out << " " << k << " " << good.ware << " " << good.tons;
+                }
+            }
+            out << "\n";
         } else if (a.kind == Action::Kind::StopTradeRoute) {
             out << "stop_ship_trade " << a.unit << "\n";
         } else if (a.kind == Action::Kind::PauseTradeRoute || a.kind == Action::Kind::ResumeTradeRoute) {
@@ -903,6 +914,32 @@ std::string format_savegame(const std::string& scenario, const std::vector<Actio
     }
     return out.str();
 }
+
+namespace {
+
+// The rest of a ship_plan line; the world's limits (cities, wares, holds) are checked when it starts.
+bool read_trade_plan(std::istream& words, Action& a) {
+    int stops = 0;
+    if (!(words >> a.unit >> stops) || a.unit < 0 || stops < 2 || stops > kTradeStops) return false;
+    for (int i = 0; i < stops; ++i) {
+        TradeStop stop;
+        int goods = 0;
+        if (!(words >> stop.city >> goods) || stop.city < 0 || goods < 0 || goods > kTradeActions * kTradeGoods) return false;
+        for (int g = 0; g < goods; ++g) {
+            int action = 0;
+            TradeGood good;
+            if (!(words >> action >> good.ware >> good.tons) || action < 0 || action >= kTradeActions ||
+                good.ware < 0 || good.tons <= 0) return false;
+            auto& list = stop.actions[static_cast<std::size_t>(action)];
+            if (list.size() >= static_cast<std::size_t>(kTradeGoods)) return false;
+            list.push_back(good);
+        }
+        a.plan.push_back(std::move(stop));
+    }
+    return true;
+}
+
+}  // namespace
 
 std::vector<Action> parse_savegame(std::string_view text, std::string& scenario, EconomyRules* economy_rules) {
     std::istringstream in{std::string(text)};
@@ -917,7 +954,7 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
     int version = 0;
     const auto [end, error] = std::from_chars(line.data() + prefix.size(), line.data() + line.size(), version);
     if (error != std::errc{} || end != line.data() + line.size()) throw FormatError("invalid a1503 save version");
-    if (version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::TradeContinuity)) {
+    if (version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::TradePlans)) {
         throw FormatError("unsupported a1503 save version " + std::to_string(version));
     }
     const auto rules = static_cast<EconomyRules>(version);
@@ -965,6 +1002,8 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
                    a.unit >= 0 && a.trade.source >= 0 && a.trade.destination >= 0 &&
                    a.trade.source != a.trade.destination && a.trade.ware >= 0 && a.trade.tons > 0 && (rules >= EconomyRules::ShipCapacity || a.trade.tons <= kHoldTons)) {
             a.kind = Action::Kind::StartTradeRoute;
+        } else if (word == "ship_plan" && rules >= EconomyRules::TradePlans && read_trade_plan(words, a)) {
+            a.kind = Action::Kind::StartTradePlan;
         } else if (word == "stop_ship_trade" && (words >> a.unit) && a.unit >= 0) {
             a.kind = Action::Kind::StopTradeRoute;
         } else if ((word == "pause_ship_trade" || word == "resume_ship_trade") && (words >> a.unit) &&
@@ -1241,6 +1280,10 @@ std::size_t replay(const World& scenario, const ObjectLookup& lookup, const std:
                 ? start_trade_route(world, lookup, a.unit, a.trade) == TradeRouteResult::Started
                 : stop_trade_route(world, a.unit);
             if (ok) ++done;
+            continue;
+        }
+        if (a.kind == Action::Kind::StartTradePlan) {
+            if (start_trade_plan(world, lookup, a.unit, a.plan) == TradeRouteResult::Started) ++done;
             continue;
         }
         if (a.kind == Action::Kind::PauseTradeRoute || a.kind == Action::Kind::ResumeTradeRoute) {

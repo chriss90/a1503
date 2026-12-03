@@ -365,7 +365,7 @@ void MapView::open_current() {
     actions_.clear();
     unlocked_.clear();
     economy_ = {};
-    economy_.economy_rules = assets::EconomyRules::TradeContinuity;
+    economy_.economy_rules = assets::EconomyRules::TradePlans;
     research_page_ = 0;
     ship_route_escape_held_ = false;
     player_drawn_stamp_.reset();
@@ -2269,6 +2269,24 @@ void MapView::draw_sailing_ships(float lift) {
             const Point a = camera_.to_screen(at.x, at.y, 0);
             const bool suspended = unit.trade && (unit.trade->paused || unit.trade->pause_requested);
             const auto& route = suspended ? unit.trade->resume_route : unit.route;
+            if (unit.trade && unit.trade->plan) {
+                // The whole round of a planned route, with a mark at every berth.
+                SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+                SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 110);
+                const auto& plan = *unit.trade->plan;
+                for (std::size_t i = 0; i < plan.legs.size(); ++i) {
+                    std::vector<SDL_FPoint> leg;
+                    const Point from = camera_.to_screen(plan.berths[i].x, plan.berths[i].y, 0);
+                    leg.push_back({from.x, from.y});
+                    for (const auto& point : plan.legs[i]) {
+                        const Point screen = camera_.to_screen(point.x, point.y, 0);
+                        leg.push_back({screen.x, screen.y});
+                    }
+                    SDL_RenderLines(renderer_, leg.data(), static_cast<int>(leg.size()));
+                    const SDL_FPoint mark[] = {{from.x, from.y - 4}, {from.x + 6, from.y}, {from.x, from.y + 4}, {from.x - 6, from.y}, {from.x, from.y - 4}};
+                    SDL_RenderLines(renderer_, mark, 5);
+                }
+            }
             if (!route.empty()) {
                 std::vector<SDL_FPoint> course;
                 course.reserve(route.size() + 2);
@@ -3342,7 +3360,7 @@ void MapView::draw_status_bar(std::string title, const std::string& short_title,
         const std::array counts{fires, sick, static_cast<std::size_t>(ore), failed_routes};
         constexpr std::array keys{"F", "J", "K", "!"};
         constexpr std::array icons{"STATUSBAR_FIRE", "STATUSBAR_ILLNESS", "STATUSBAR_ORE", ""};
-        constexpr std::array labels{"Locate a fire", "Locate a sick household", "Locate depleted ore", "Route: 3 failed loads; locate ship"};
+        constexpr std::array labels{"Locate a fire", "Locate a sick household", "Locate depleted ore", "Route: 3 skipped actions; locate ship"};
         float alert_x = bar.x;
         for (std::size_t i = 0; i < counts.size(); ++i) {
             if (!counts[i]) continue;

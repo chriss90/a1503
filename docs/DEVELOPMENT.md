@@ -4,6 +4,30 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 
 ## Changelog
 
+- [x] Nowe gry używają wersji reguł 25, TradePlans. Szlak może mieć od 2 do 16 przystanków,
+  a każdy przystanek cztery akcje: dwie załadunku i dwie wyładunku, po najwyżej cztery towary.
+  Liczbę akcji i towarów podaje `help/AH_festlegen.htm`; limit 16 przystanków jest nasz.
+- [x] Sąsiednie przystanki, także ostatni i pierwszy, leżą w różnych miastach. Towar występuje
+  na przystanku raz, a ilość dotyczy jednej wizyty. Statek najpierw wyładowuje, potem ładuje,
+  żeby zwolnić ładownie. Tę kolejność przyjęliśmy sami; pomoc jej nie podaje.
+- [x] Akcja, która niczego nie przeniosła, jest pomijana w danym obiegu. Dotyczy to też wszystkich
+  akcji przystanku bez kontoru w zasięgu: statek płynie dalej. Każda akcja ma własny licznik,
+  a trzecie pominięcie z rzędu zgłasza zdarzenie. Alert ! otwiera pierwszy
+  przystanek z akcją pominiętą co najmniej trzy razy.
+- [x] Plan nie rezerwuje ładunku: wyładunek bierze wskazany towar ze wszystkich ładowni, także
+  załadowany ręcznie. Pauza, wznowienie, usunięcie i ręczny rozkaz rejsu działają jak w wersji 24.
+- [x] Edytor wersji 25 wybiera przystanek, port, akcję, pozycję towaru, towar i ilość. Ma przyciski
+  Add stop, Remove stop i Port stock. Działający plan można przeglądać bez edycji.
+  Mapa pokazuje cały obieg wybranego statku białą linią i znaczniki postojów.
+  W porównaniu z edytorem dwóch portów brakuje Swap ports oraz wartości Stock, Room i Loadable;
+  zapas pokazuje Port stock dla jednego przystanku.
+- [x] Dziennik zapisuje plan w wierszu `ship_plan`, od wersji 25. Wiersze `ship_trade` zachowują
+  format i dotychczasowe działanie, a gry z reguł do wersji 24 poprzedni edytor dwóch portów.
+- [x] Weryfikacja szlaków wieloportowych: build release bez błędów i 25 720 sprawdzeń bez błędów,
+  w tym 58 nowych (poprzedni stan to 25 662). Interfejs: po 46 sprawdzeń SDL w 1280×800 i 640×480, na portach tworzonych
+  w pamięci. Obejrzano rendery projektu i ostrzeżenia w 640×480 oraz działającego szlaku,
+  ostrzeżenia i edytora wersji 24 w 1280×800. Program i zrzuty pozostają poza repozytorium.
+
 - [x] Nowe gry używają wersji reguł 24, TradeContinuity. Nieudany załadunek na szlaku jest pomijany
   w danym obiegu: statek odwiedza drugi port i wraca, zamiast czekać bez końca przy pustym źródle.
   Dotyczy też braku pasujących lub pustych ładowni. Instrukcja lokalna opisuje pomijanie akcji
@@ -819,13 +843,14 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
     kolejności są dostępne. Sprawdzić natywne wklejanie i wprowadzanie tekstu na Windows/CrossOver;
     obecne automatyczne testy interfejsu korzystają z programowego renderera SDL na macOS.
 
-11. Flota: diagnostyka, ETA, filtr Attention i sortowanie są dostępne. Potwierdzić prędkości
-    poszczególnych typów statków w działającej instalacji. W wersji 24 pomijanie nieudanych
-    załadunków, ostrzeżenie po trzech próbach i pauza przy następnym punkcie są dostępne.
-    Pozostają wielopunktowe listy portów, wiele towarów i akcji na przystanku, edycja punktów
-    na mapie oraz handel z innym graczem według umów. Obecny automat nadal obsługuje dwa własne
-    miasta i jeden towar; ETA bazuje na stałej prędkości modelu a1503. Testy interfejsu korzystają
-    z programowego renderera SDL na macOS.
+11. Flota: diagnostyka, ETA, filtr Attention i sortowanie są dostępne. Od wersji 25 szlak ma wiele
+    portów, towarów i akcji. Potwierdzić w działającej instalacji prędkości poszczególnych typów
+    statków, kolejność wyładunku i załadunku oraz limit przystanków. Lokalna pomoc
+    (`help/Handelsschiffe.htm`) podaje, że prędkość statku handlowego zależy od ilości ładunku;
+    model używa stałej. Pozostają: wartości Stock, Room
+    i Loadable w edytorze wersji 25, wybór portu kliknięciem kontoru na mapie, przesuwanie boi,
+    handel z innym graczem według umów i szlaki lądowe zwiadowców.
+    Testy interfejsu korzystają z programowego renderera SDL na macOS.
 
 ## Przegląd produkcji
 
@@ -1911,6 +1936,12 @@ Reguły są nasze, bo gra ich w plikach nie opisuje:
   **Pause route** zachowuje automat, zatrzymując statek przy następnym punkcie kursu; **Resume route**
   przywraca pozostały odcinek. **Delete route** i ręczny rozkaz rejsu usuwają automat,
   pozostawiając towary na pokładzie. Starszy **Stop route** zachowuje swoje działanie anulowania.
+- **Szlak wieloportowy** (wersja 25). **Trade route** otwiera plan z dwoma przystankami.
+  **Add stop** wstawia przystanek za bieżącym, **Remove stop** go usuwa. Wybierz **Port**, **Action**
+  (Load 1–2, Unload 1–2), pozycję **Goods**, **Ware** (`none` usuwa towar) i **Maximum per visit**.
+  Strzałki, kółko i modyfikatory Ctrl i Shift działają jak w edytorze dwóch portów.
+  Opis dwóch portów powyżej oraz Source stock, Destination stock, Swap ports, Stock, Room
+  i Loadable poniżej dotyczy gier z reguł do wersji 24.
 - **Sprawdzone na grze:** w `Single_01` statek Jana płynie do najbliższego wolnego brzegu (106 miejsc
   w promieniu 250 pól), zakłada tam miasto, płacąc z ładowni i wyładowując resztę, a potem ładuje i
   wyładowuje drewno, a w nowym mieście staje dom pionierów (test na oryginalnych danych).
@@ -1946,7 +1977,7 @@ otwiera scenariusz od nowa i wykonuje akcje jeszcze raz według tych samych regu
 magazyn i elementy dróg wychodzą takie same. Plik jest tekstowy, jedna akcja na wiersz:
 
 ```text
-a1503-save 24
+a1503-save 25
 scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 build <wyspa> <id obiektu> <x> <y> <obrót>
 found <wyspa> <id kontoru> <x> <y> <obrót>
@@ -1955,6 +1986,7 @@ demolish <wyspa> <x> <y>
 clear_area <wyspa> <x0> <y0> <x1> <y1>
 production <wyspa> <id obiektu> <x> <y> <pauza 0/1> <pierwszy produkt 0/1> <drugi produkt 0/1>
 ship_trade <statek> <miasto załadunku> <miasto rozładunku> <towar> <maks. t>
+ship_plan <statek> <przystanki> {<miasto> <towary> {<akcja 0–3> <towar> <t>}}
 stop_ship_trade <statek>
 pause_ship_trade <statek>
 resume_ship_trade <statek>
@@ -1991,7 +2023,11 @@ wybierz zapis klawiszami strzałek i PgUp/PgDn. **Load selected** lub Enter wczy
 lub **Save**. Esc anuluje wpisywanie i wraca z listy do Opcji. Pliki z błędami lub brakującym
 scenariuszem są opisane na liście. F5 i F9 nadal obsługują szybki zapis i wczytanie.
 
-Wersja 24 jest domyślna dla nowej gry. Odtwarza pominięte załadunki, liczniki ostrzeżeń,
+Wersja 25 jest domyślna dla nowej gry. Odtwarza szlaki wieloportowe z wiersza `ship_plan`:
+po liczbie przystanków każdy podaje miasto, liczbę towarów i dla każdego towaru akcję
+(0 i 1 ładują, 2 i 3 wyładowują), numer towaru i ilość. Starsze wersje odrzucają ten wiersz.
+
+Wersja 24 odtwarza pominięte załadunki, liczniki ostrzeżeń,
 żądania pauzy, postoje i wznowienia szlaków. `pause_ship_trade` oraz `resume_ship_trade` wymagają
 wersji 24. Wersje do 23 czekają przy pustym źródle i nie zmieniają znaczenia historycznych akcji.
 Punkty są obecnie punktami łamanej wyznaczonej przez a1503, bez edycji boi opisanej w lokalnej pomocy.

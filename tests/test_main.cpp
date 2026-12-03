@@ -5084,6 +5084,147 @@ void test_ship_route_diagnostics() {
     CHECK(std::string(ship_trade_phase_name(ShipTradePhase::MissingSource)) != ship_trade_phase_name(ShipTradePhase::MissingDestination));
 }
 
+void test_ship_trade_plans() {
+    std::vector<Island> islands(3);
+    std::vector<City> cities(3);
+    for (int i = 0; i < 3; ++i) {
+        auto& island = islands[static_cast<std::size_t>(i)];
+        island.x = 12 + 24*i; island.y = 10;
+        island.width = island.height = 12; island.heights.assign(144, 48);
+        island.buildings = {{1302, 0, 0, 48, 0, 4}};
+        auto& city = cities[static_cast<std::size_t>(i)];
+        city.island = i; city.territory = {{0, 4, ~0ull}}; city.stock = {0, 0, 0, 0};
+    }
+    cities[0].stock = {0, 100, 100, 0};
+    cities[2].stock = {0, 0, 0, 60};
+    std::vector<Player> players(1); players[0].kind = 8; players[0].money = 5000;
+    std::vector<Unit> ships(1); ships[0].x = 7.5f; ships[0].y = 15.5f; ships[0].holds = 2;
+    const std::vector<std::string> wares{"UNUSED", "HOLZ", "WERKZEUG", "TUCH"};
+    const AnlageInfo warehouse{.id = 1302, .kind = "KONTOR", .size_x = 4, .size_y = 4};
+    const ObjectLookup lookup = [&](std::uint16_t id) { return id == warehouse.id ? &warehouse : nullptr; };
+    Economy economy; economy.economy_rules = EconomyRules::TradePlans;
+    World world{islands, cities, players, wares, nullptr, &ships, nullptr, nullptr, &economy, 96, 64};
+    const auto initial_ships = ships;
+    const auto initial_cities = cities;
+
+    // 0: load wood and tools; 1: unload wood; 2: unload tools, load cloth into the freed hold; back
+    // at 0 unload the cloth before loading again.
+    TradePlan plan(3);
+    plan[0].city = 0; plan[0].actions[0] = {{1, 30}, {2, 20}}; plan[0].actions[2] = {{3, 50}};
+    plan[1].city = 1; plan[1].actions[2] = {{1, 50}};
+    plan[2].city = 2; plan[2].actions[3] = {{2, 50}}; plan[2].actions[1] = {{3, 40}};
+    CHECK(valid_trade_plan(world, ships[0], plan));
+    const auto refused = [&](auto change) {
+        auto bad = plan;
+        change(bad);
+        return start_trade_plan(world, lookup, 0, bad) == TradeRouteResult::InvalidOrder && !ships[0].trade;
+    };
+    CHECK(refused([](auto& p) { p.resize(1); }));
+    CHECK(refused([](auto& p) { p[1].city = 0; }));
+    CHECK(refused([](auto& p) { p[2].city = 0; }));  // The last stop leads back to the first.
+    CHECK(refused([](auto& p) { p[1].city = 3; }));
+    CHECK(refused([](auto& p) { p[1].actions[2][0].tons = 101; }));
+    CHECK(refused([](auto& p) { p[1].actions[2][0].ware = 0; }));
+    CHECK(refused([](auto& p) { p[1].actions[0] = {{1, 5}}; }));  // a ware once per stop
+    CHECK(refused([](auto& p) { p[1].actions[2].assign(5, {1, 1}); }));
+    CHECK(refused([](auto& p) { for (auto& stop : p) stop.actions = {}; }));
+    economy.economy_rules = EconomyRules::TradeContinuity;
+    CHECK(refused([](auto&) {}));
+    economy.economy_rules = EconomyRules::TradePlans;
+    cities[1].player = 9;
+    CHECK(start_trade_plan(world, lookup, 0, plan) == TradeRouteResult::MissingWarehouse);
+    cities[1].player = 0;
+
+    CHECK(start_trade_plan(world, lookup, 0, plan) == TradeRouteResult::Started);
+    CHECK(start_trade_plan(world, lookup, 0, plan) == TradeRouteResult::InvalidOrder);
+    const auto run = [&]() -> const TradePlanRun& { return *ships[0].trade->plan; };
+    CHECK(run().legs.size() == 3 && run().berths.size() == 3 && run().legs[2].back() == run().berths[0]);
+    const auto arrive = [&](int stop) {  // steps until the ship has served `stop`
+        for (int i = 0; i < 200; ++i) {
+            const int before = run().next;
+            step(economy, world, lookup);
+            if (before == stop && run().next != stop) return true;
+        }
+        return false;
+    };
+    CHECK(arrive(0));
+    CHECK((cities[0].stock == std::vector<int>{0, 70, 80, 0}) && ships[0].trade->last_loaded == 50);
+    CHECK(run().failures[0] == (std::array{0, 0, 1, 0}) && ships[0].trade->failed_pickups == 1);
+    CHECK(ship_trade_status(world, lookup, 0)->phase == ShipTradePhase::ToStop && !ship_trade_status(world, lookup, 0)->attention);
+    CHECK(arrive(1));
+    CHECK(cities[1].stock[1] == 30 && ships[0].cargo.size() == 1 && ships[0].cargo[0].ware == 2);
+    CHECK(arrive(2));
+    CHECK(cities[2].stock[2] == 20 && cities[2].stock[3] == 20);
+    CHECK(ships[0].cargo.size() == 1 && ships[0].cargo[0].ware == 3 && ships[0].cargo[0].tons == 40);
+    CHECK(arrive(0));
+    CHECK(cities[0].stock[3] == 40 && cities[0].stock[1] == 40 && cities[0].stock[2] == 60);
+    CHECK(run().failures[0] == (std::array{0, 0, 0, 0}) && ships[0].trade->failed_pickups == 0);
+
+    // Pause and resume keep the leg and the cargo.
+    const auto leg = ships[0].route;
+    CHECK(pause_trade_route(world, 0));
+    for (int i = 0; i < 100 && !ships[0].trade->paused; ++i) step(economy, world, lookup);
+    CHECK(ships[0].trade->paused && run().next == 1 && ship_trade_status(world, lookup, 0)->phase == ShipTradePhase::Paused);
+    CHECK(resume_trade_route(world, 0) && ships[0].route == leg);
+    CHECK(arrive(1) && cities[1].stock[1] == 60);
+
+    // Paused at a berth, the cargo is free for manual transfers: a plan reserves none.
+    for (int i = 0; i < 200 && ships[0].route.size() != 1; ++i) step(economy, world, lookup);
+    CHECK(pause_trade_route(world, 0));
+    for (int i = 0; i < 100 && !ships[0].trade->paused; ++i) step(economy, world, lookup);
+    const int berth = docked_city(world, lookup, 0);
+    CHECK(berth >= 0 && !ships[0].cargo.empty());
+    const int carried = ships[0].cargo[0].ware;
+    CHECK(unload(world, lookup, 0, carried, 5) == 5 && load(world, lookup, 0, carried, 5) == 5);
+    CHECK(resume_trade_route(world, 0) && arrive(run().next));
+
+    // A lost warehouse: its actions are skipped, the others go on; one warning per action.
+    const auto dock = islands[1].buildings;
+    islands[1].buildings.clear();
+    CHECK(ship_trade_status(world, lookup, 0)->missing_berths == 1 && ship_trade_status(world, lookup, 0)->attention);
+    int warnings = 0;
+    cities[0].stock[1] = 1000; cities[0].stock[2] = 1000; cities[2].stock[3] = 1000;
+    for (int i = 0; i < 2000 && run().failures[1][2] < 4; ++i) warnings += step(economy, world, lookup).trade_route_warnings;
+    CHECK(run().failures[1][2] == 4 && cities[1].stock[1] == 60);
+    CHECK(ships[0].trade->warnings == warnings && warnings >= 1);
+    islands[1].buildings = dock;
+    CHECK(arrive(1) && run().failures[1][2] == 0 && cities[1].stock[1] > 60);
+    CHECK(players[0].money == 5000);
+    CHECK(order_sail(world, 0, 90.5f, 40.5f) && !ships[0].trade);
+
+    // The journal, and the same course when replayed.
+    const Action begin{.kind = Action::Kind::StartTradePlan, .plan = plan};
+    const std::vector<Action> history{begin, Action{.kind = Action::Kind::Wait, .seconds = 70},
+        Action{.kind = Action::Kind::PauseTradeRoute}, Action{.kind = Action::Kind::Wait, .seconds = 40},
+        Action{.kind = Action::Kind::ResumeTradeRoute}, Action{.kind = Action::Kind::Wait, .seconds = 90}};
+    const auto text = format_savegame("plans.sze", history, EconomyRules::TradePlans);
+    CHECK(text.find("\nship_plan 0 3  0 3 0 1 30 0 2 20 2 3 50  1 1 2 1 50  2 2 1 3 40 3 2 50\n") != std::string::npos);
+    std::string scenario; EconomyRules parsed;
+    const auto restored = parse_savegame(text, scenario, &parsed);
+    CHECK(restored == history && parsed == EconomyRules::TradePlans);
+    std::vector<Unit> first_ships;
+    std::vector<City> first_cities;
+    for (int round = 0; round < 2; ++round) {
+        ships = initial_ships; cities = initial_cities; economy = {}; economy.economy_rules = parsed;
+        CHECK(replay(world, lookup, {1302}, round ? restored : history, &economy) == history.size());
+        if (round == 0) { first_ships = ships; first_cities = cities; continue; }
+        CHECK(ships[0].x == first_ships[0].x && ships[0].y == first_ships[0].y && ships[0].route == first_ships[0].route);
+        CHECK(run().next == first_ships[0].trade->plan->next && run().failures == first_ships[0].trade->plan->failures);
+        for (std::size_t c = 0; c < 3; ++c) CHECK(cities[c].stock == first_cities[c].stock);
+    }
+    const auto rejects = [&](const std::string& body) {
+        return throws<FormatError>([&] { parse_savegame("a1503-save " + body + "\n", scenario); });
+    };
+    CHECK(rejects("24\nscenario a\nship_plan 0 2 0 1 0 1 5 1 0"));
+    CHECK(!rejects("25\nscenario a\nship_plan 0 2 0 1 0 1 5 1 0"));
+    CHECK(rejects("25\nscenario a\nship_plan 0 1 0 0"));
+    CHECK(rejects("25\nscenario a\nship_plan 0 2 0 1 0 1 5 1"));
+    CHECK(rejects("25\nscenario a\nship_plan 0 2 0 1 4 1 5 1 0"));
+    CHECK(rejects("25\nscenario a\nship_plan 0 2 0 1 0 1 0 1 0"));
+    CHECK(rejects("25\nscenario a\nship_plan 0 2 0 1 0 1 5 1 0 7"));
+    CHECK(rejects("26\nscenario a"));
+}
+
 void test_ship_route_continuity() {
     std::vector<Island> islands(2);
     std::vector<City> cities(2);
@@ -6420,6 +6561,7 @@ int main() {
         {"ship trade routes", test_ship_trade_routes},
         {"ship route diagnostics", test_ship_route_diagnostics},
         {"ship route continuity", test_ship_route_continuity},
+        {"ship trade plans", test_ship_trade_plans},
         {"island survey", test_island_survey},
         {"sprite overlap", test_sprite_overlap},
         {"text", test_text},     {"island", test_island}, {"camera", test_camera}, {"anlagen", test_anlagen}, {"scenario", test_scenario}, {"units", test_units}, {"construction", test_construction}, {"roads_and_costs", test_roads_and_costs}, {"savegame_text", test_savegame_text}, {"founding", test_founding}, {"market territory", test_market_territory}, {"economy", test_economy}, {"cities", test_cities}, {"fonts", test_fonts}, {"bgruppen", test_bgruppen}, {"inhabitants", test_inhabitants}, {"rising", test_rising}, {"service area", test_service_area}, {"ships", test_ships}, {"island_objects", test_island_objects}, {"relief", test_relief}, {"game_folder", test_game_folder}, {"original_data", test_original_data},
