@@ -4,7 +4,8 @@
 //     below 48 with a water texture (not a beach's sand). A ship lying on a beach sets out to water
 //     at most 2 fields away. Ships go from field to field, also diagonally but not across a
 //     corner of land, along the shortest such way (A*), straightened where the water allows.
-//   - A ship sails kShipSpeed fields per second of game time; its direction (16, as its sprites)
+//   - A ship sails kShipSpeed fields per second of game time. From rules 26 on its type and cargo
+//     count (ship_speed). Its direction (16, as its sprites)
 //     follows its course. Each economy step (one second) moves the ships with a route.
 //   - A ship founds a city (pays a warehouse's materials) only within kFoundingDistance fields of it.
 //   - Loading (our rules): a ship of the human player within kDockDistance fields of a warehouse
@@ -16,22 +17,35 @@
 
 #include "a1503/assets/game.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
 namespace a1503::assets {
 
 constexpr float kShipSpeed = 2.0f;         // fields per second of game time
+// Rules 26. The types' speeds relative to each other come from Figuren.dat (Unit::speed); our scale
+// lets the small trading ship keep kShipSpeed when empty.
+constexpr std::uint32_t kSmallTrader = 1502;  // its figure
+// What full holds take off the speed. Cargo slows a ship (help/Handelsschiffe.htm); how much, and
+// that it does so evenly, is our assumption.
+constexpr float kFullCargoSlowdown = 1.0f / 3.0f;
 constexpr float kFoundingDistance = 16.0f;  // fields from the warehouse
 constexpr float kDockDistance = 8.0f;       // fields from a warehouse to trade with its city
 constexpr int kHoldTons = 50;
+
+// The part of its empty speed a ship makes with its cargo: 1 empty, 1 - kFullCargoSlowdown full.
+float cargo_speed_factor(const Unit& ship);
+// Fields per second of game time with the cargo on board; kShipSpeed before rules 26.
+float ship_speed(const World& world, const Unit& ship);
 
 // Total capacity of the ship's holds, in tons.
 int ship_capacity(const Unit& ship);
 // Space usable by this ware: room in its current holds plus completely empty holds.
 int ship_cargo_room(const Unit& ship, int ware);
 // Remaining current leg, in game seconds (0 at anchor, -1 for invalid coordinates).
-int ship_travel_seconds(const Unit& ship);
+// `speed` in fields per second: ship_speed for the rules in force.
+int ship_travel_seconds(const Unit& ship, float speed = kShipSpeed);
 
 enum class ShipTradePhase {
     ToSource, Delivering, ReadyToUnload, Returning, ReadyToLoad, WaitingForGoods,

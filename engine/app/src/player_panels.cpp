@@ -82,7 +82,7 @@ std::vector<int> MapView::player_entries() {
                 for (const auto& hold : ship.cargo) cargo += hold.tons;
                 values[index] = -cargo;
             } else if (fleet_sort_ == 2) {
-                const int eta = assets::ship_travel_seconds(ship);
+                const int eta = assets::ship_travel_seconds(ship, assets::ship_speed(world(), ship));
                 values[index] = !ship.route.empty() && eta >= 0 ? eta : std::numeric_limits<long long>::max();
             } else if (fleet_sort_ == 3) {
                 const auto status = assets::ship_trade_status(world(), object_lookup(), index);
@@ -195,7 +195,7 @@ void MapView::draw_player_page() {
                 if (warning) title = "! " + title;
             } else detail += ship.route.empty() ? "At anchor" : "Sailing";
             if (!ship.route.empty()) {
-                const int eta = assets::ship_travel_seconds(ship);
+                const int eta = assets::ship_travel_seconds(ship, assets::ship_speed(world(), ship));
                 if (eta >= 0) detail = std::to_string(cargo) + "/" + std::to_string(assets::ship_capacity(ship)) + " t | " +
                     (ship.trade && ship.trade->pause_requested ? "Stop in " : "ETA ") + std::to_string(eta) + " s";
             }

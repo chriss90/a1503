@@ -35,6 +35,8 @@ public:
     bool load(const std::filesystem::path& anlagen, const std::filesystem::path& fallback = {});
     // Opens Figuren.dat (its index only) for ships and soldiers. False if it cannot be read.
     bool load_figures(const std::filesystem::path& figuren);
+    // FigurenFile::relative_speed, 0 without figures.
+    float relative_speed(std::uint32_t figure, std::uint32_t of) const;
     // The islands of the map, each at its position (island.x, island.y) in the world, and the units
     // standing on it (soldiers take the height of their island's field). Flags take the colour of the
     // player whose city territory they stand in (`cities` refer to `islands` by index), units the

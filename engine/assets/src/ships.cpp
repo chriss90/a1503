@@ -250,11 +250,25 @@ int ship_direction(float dx, float dy) {
     return ((static_cast<int>(std::lround(turns * 16)) + 2) % 16 + 16) % 16;
 }
 
+float cargo_speed_factor(const Unit& ship) {
+    const int capacity = ship_capacity(ship);
+    if (capacity <= 0) return 1;
+    long long tons = 0;
+    for (const auto& hold : ship.cargo) tons += std::max(0, hold.tons);
+    return 1 - kFullCargoSlowdown * std::min(1.0f, static_cast<float>(tons) / static_cast<float>(capacity));
+}
+
+float ship_speed(const World& world, const Unit& ship) {
+    if (!world.economy || world.economy->economy_rules < EconomyRules::ShipSpeeds) return kShipSpeed;
+    const float empty = ship.speed > 0 ? kShipSpeed * ship.speed : kShipSpeed;
+    return empty * cargo_speed_factor(ship);
+}
+
 int sail(const World& world, float seconds) {
     if (!world.units) return 0;
     int arrived = 0;
     for (auto& unit : *world.units) {
-        float left = kShipSpeed * seconds;
+        float left = ship_speed(world, unit) * seconds;
         while (left > 0 && !unit.route.empty()) {
             const Waypoint next = unit.route.front();
             const float dx = next.x - unit.x, dy = next.y - unit.y;
@@ -456,19 +470,19 @@ int ship_cargo_room(const Unit& ship, int ware) {
 }
 
 namespace {
-int travel_seconds(float from_x, float from_y, const std::vector<Waypoint>& route) {
+int travel_seconds(float from_x, float from_y, const std::vector<Waypoint>& route, float speed) {
     double distance = 0, x = from_x, y = from_y;
     for (const auto& point : route) {
         distance += std::hypot(static_cast<double>(point.x) - x, static_cast<double>(point.y) - y);
         x = point.x; y = point.y;
     }
     if (!std::isfinite(distance)) return -1;
-    return static_cast<int>(std::min(std::ceil(distance/kShipSpeed), static_cast<double>(std::numeric_limits<int>::max())));
+    return static_cast<int>(std::min(std::ceil(distance/speed), static_cast<double>(std::numeric_limits<int>::max())));
 }
 
 } // namespace
 
-int ship_travel_seconds(const Unit& ship) { return travel_seconds(ship.x, ship.y, ship.route); }
+int ship_travel_seconds(const Unit& ship, float speed) { return travel_seconds(ship.x, ship.y, ship.route, speed); }
 
 std::optional<ShipTradeStatus> ship_trade_status(const World& world, const ObjectLookup& lookup, int unit) {
     const auto* ship = owned_ship(world, unit);
@@ -476,7 +490,8 @@ std::optional<ShipTradeStatus> ship_trade_status(const World& world, const Objec
     ShipTradeStatus status;
     const auto& run = *ship->trade;
     const auto& order = run.order;
-    status.seconds_left = travel_seconds(ship->x, ship->y, run.paused || run.pause_requested ? run.resume_route : ship->route);
+    status.seconds_left = travel_seconds(ship->x, ship->y, run.paused || run.pause_requested ? run.resume_route : ship->route,
+                                         ship_speed(world, *ship));
     if (run.plan) {
         const auto& plan = *run.plan;
         for (std::size_t i = 0; i < plan.plan.size(); ++i) {

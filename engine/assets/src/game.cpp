@@ -954,7 +954,7 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
     int version = 0;
     const auto [end, error] = std::from_chars(line.data() + prefix.size(), line.data() + line.size(), version);
     if (error != std::errc{} || end != line.data() + line.size()) throw FormatError("invalid a1503 save version");
-    if (version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::TradePlans)) {
+    if (version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::ShipSpeeds)) {
         throw FormatError("unsupported a1503 save version " + std::to_string(version));
     }
     const auto rules = static_cast<EconomyRules>(version);

@@ -5,7 +5,7 @@
 // A savegame does not copy the world: it names the scenario and lists the player's actions in order.
 // Loading opens the scenario afresh and does them again with the same rules, so gold, stock and road
 // pieces come out as they were. Text, one action per line:
-//   a1503-save 25         (older versions retain their previous economy)
+//   a1503-save 26         (older versions retain their previous economy)
 //   scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 //   build <island> <object id> <x> <y> <rotation>
 //   found <island> <warehouse id> <x> <y> <rotation>
@@ -230,7 +230,7 @@ RoadLine build_road_line(const World& world, const ObjectLookup& lookup, const s
 enum class EconomyRules {
     SharedStock = 1, MarketRange = 2, ResidentSales = 3, NaturalResources = 4, RoadCollection = 5, TimedCollection = 6,
     CropGrowthAndTaverns = 7, TavernDeliveries = 8, HarvestCycles = 9, Pastures = 10, ProductionControls = 11, ResearchUnlocks = 12,
-    MiningResearch = 13, MountainMines = 14, CivicResearch = 15, CityFires = 16, BuildingEntrances = 17, ResidentServices = 18, CityHealth = 19, OreReserves = 20, MountainResources = 21, ShipCapacity = 22, CropSuitability = 23, TradeContinuity = 24, TradePlans = 25
+    MiningResearch = 13, MountainMines = 14, CivicResearch = 15, CityFires = 16, BuildingEntrances = 17, ResidentServices = 18, CityHealth = 19, OreReserves = 20, MountainResources = 21, ShipCapacity = 22, CropSuitability = 23, TradeContinuity = 24, TradePlans = 25, ShipSpeeds = 26
 };
 
 std::string format_savegame(const std::string& scenario, const std::vector<Action>& actions,

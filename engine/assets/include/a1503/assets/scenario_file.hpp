@@ -152,6 +152,7 @@ struct Unit {
     };
     std::vector<Hold> cargo;  // ships only: the holds with goods (WAREN)
     int holds = 0;            // ships only: all holds, empty ones too (WAREN's records)
+    float speed = 0;          // ships: their type's speed, the small trading ship's being 1; 0 if not known
     std::vector<Waypoint> route;  // ships sailing: the points still to reach (ships.hpp)
     std::optional<ShipTradeRun> trade{};
 };

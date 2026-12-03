@@ -4,6 +4,25 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 
 ## Changelog
 
+- [x] Nowe gry używają wersji reguł 26, ShipSpeeds. Ładunek zwalnia statek: pełne ładownie odejmują
+  jedną trzecią prędkości, a częściowe proporcjonalnie mniej. Samą zależność opisują
+  `help/Handelsschiffe.htm`, `help/Kriegsschiffe.htm` i `help/Waren_ueberBord.htm`. Wielkość
+  i liniowy przebieg są naszym założeniem (`kFullCargoSlowdown`), bo lokalna instalacja ich nie podaje.
+- [x] Prędkość pustego statku zależy od jego typu. Proporcje między typami są czytane w czasie
+  działania z chunku `HEAD` w `Figuren.dat`. To przypuszczenie: jeździec ma tam więcej niż piechota,
+  a piechota więcej niż katapulta, a wartości statków 1501–1508 są o ok. 20% wyższe niż
+  w `Figuren.classic`. Jednostka jest nieznana. Przyjęliśmy skalę, w której pusty mały statek
+  handlowy zachowuje dotychczasowe 2 pola/s. Bez danych postaci obowiązuje 2 pola/s.
+  Stosunek jest liczony przy wczytaniu, więc działa też z wartościami z innego wydania.
+- [x] Z `LOGIC` odczytujemy liczbę ładowni, zgodną dla wszystkich statków we wszystkich scenariuszach.
+  Bajt 17 ma u nich zawsze 50, więc tony na ładownię to przypuszczenie.
+- [x] Ruch i wszystkie ETA liczą prędkość jedną funkcją `ship_speed`. Panel ładunku płynącego statku
+  podaje procent prędkości pustego statku. ETA dotyczy bieżącego odcinka z ładunkiem na pokładzie.
+  Zapisy do wersji 25 zachowują stałe 2 pola/s bez względu na typ i ładunek.
+- [x] Weryfikacja prędkości: build release bez błędów, 25 748 sprawdzeń bez błędów oraz po 49 sprawdzeń
+  SDL w 1280×800 i 640×480. Obejrzano panel ładunku w obu rozdzielczościach. Nie porównano prędkości z działającą
+  instalacją oryginalnej gry.
+
 - [x] Nowe gry używają wersji reguł 25, TradePlans. Szlak może mieć od 2 do 16 przystanków,
   a każdy przystanek cztery akcje: dwie załadunku i dwie wyładunku, po najwyżej cztery towary.
   Liczbę akcji i towarów podaje `help/AH_festlegen.htm`; limit 16 przystanków jest nasz.
@@ -844,10 +863,11 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
     obecne automatyczne testy interfejsu korzystają z programowego renderera SDL na macOS.
 
 11. Flota: diagnostyka, ETA, filtr Attention i sortowanie są dostępne. Od wersji 25 szlak ma wiele
-    portów, towarów i akcji. Potwierdzić w działającej instalacji prędkości poszczególnych typów
-    statków, kolejność wyładunku i załadunku oraz limit przystanków. Lokalna pomoc
-    (`help/Handelsschiffe.htm`) podaje, że prędkość statku handlowego zależy od ilości ładunku;
-    model używa stałej. Pozostają: wartości Stock, Room
+    portów, towarów i akcji. Od wersji 26 prędkość zależy od typu
+    statku i ładunku. Potwierdzić w działającej instalacji: czas rejsu pustego i pełnego statku
+    każdego typu na tej samej trasie (skala, `kFullCargoSlowdown`, znaczenie `HEAD`; wóz targowy 220 ma tam 0,016 i w a1503
+    jedno pole na sekundę, co dawałoby statkom skalę wyższą o 12,5%), kolejność
+    wyładunku i załadunku oraz limit przystanków. Pozostają: wartości Stock, Room
     i Loadable w edytorze wersji 25, wybór portu kliknięciem kontoru na mapie, przesuwanie boi,
     handel z innym graczem według umów i szlaki lądowe zwiadowców.
     Testy interfejsu korzystają z programowego renderera SDL na macOS.
@@ -1530,6 +1550,8 @@ podaje długość całego pliku).
 | Chunk | Zawartość |
 |---|---|
 | `FIGUREN` | 368 wpisów `ENTRY` (`u32 0, u32 id postaci`) |
+| `HEAD` | 16 albo 20 B: `float ?` (statki 0,1–0,125, żołnierze 0,2), `float` prędkość (przypuszczenie, jednostka nieznana), dalej nieznane |
+| `LOGIC` | 44 B; u statków bajt 19 to liczba ładowni, a bajt 17 (zawsze 50) przypuszczalnie tony na ładownię, reszta nierozpoznana |
 | `PATH` | folder grafik, np. `Schiffe\KleinesSchiff\` albo `SoldatReiter\` |
 | `COLORS` | własne palety postaci (`ENTRY`: `u32 0, u32 numer`, `BODY`, …) |
 | `HAEUSER` | jeden `ENTRY` na animację: `u16 akcja` (0 stanie, 1–3 drobne ruchy w miejscu jak drapanie się albo kołysanie, 4 chodzenie albo płynięcie, 5 bieg albo pchanie, 7 pasienie się, 12–16 walka, 17 śmierć), 14 B, potem `ANIM` (`u16 ?, u16 klatki na kierunek, u16 ms na klatkę`, …), `GFXDATA` (nazwa źródła, np. `Stehen\…`) i `TEXTURES` dla zoomów 0, 1, 2 (rekordy jak w `Anlagen.dat`) |
@@ -1907,7 +1929,8 @@ Reguły są nasze, bo gra ich w plikach nie opisuje:
   wyprostowana tam, gdzie woda pozwala. Cel na lądzie zamienia się na najbliższą wodę (do 12 pól).
   Szukanie obejmuje prostokąt startu i celu poszerzony o 96 pól. Wybrany statek pokazuje pozostałą
   trasę na wodzie i zaznacza cel rombem. Linia przesuwa się razem ze statkiem i zatrzymuje się na pauzie.
-- **Ruch:** 2 pola na sekundę czasu gry, w każdym kroku ekonomii (czyli także przy wczytywaniu
+- **Ruch:** 2 pola na sekundę czasu gry w zapisach do wersji 25, a od wersji 26 prędkość
+  według typu i ładunku (`ship_speed`), w każdym kroku ekonomii (czyli także przy wczytywaniu
   zapisu). Między sekundami statek jest rysowany pośrodku drogi, więc płynie płynnie.
 - **Kierunek:** statki mają 16 obrazków na kierunek. Obejrzałem je: kierunek 2 płynie w prawo
   ekranu, 6 w dół, 10 w lewo, 14 w górę, co 22,5° zgodnie ze wskazówkami zegara. W ruchu używam
@@ -1960,7 +1983,7 @@ ustawień działającego szlaku. W starszych wersjach pozostaje Stop route.
 Escape wraca do ładunku. Wartości Stock, Room i Loadable opisują bieżący stan; Loadable to minimum
 limitu rejsu, aktualnego zapasu źródła i miejsca w pasujących lub pustych ładowniach.
 To nie prognoza zapasów po dopłynięciu. ETA dotyczy pozostałego bieżącego odcinka,
-liczonego z trasy i modelowej prędkości 2 pól/s w sekundach gry, bez czasu oczekiwania na towar.
+liczonego z trasy i prędkości statku z bieżącym ładunkiem (do wersji 25 stałe 2 pola/s) w sekundach gry, bez czasu oczekiwania na towar.
 
 Przecinek i kropka wybierają poprzedni lub następny własny statek. Odwrotny ukośnik centruje
 kamerę na wybranym własnym statku. Kliknięcie nazwy portu w edytorze trasy pokazuje port.
@@ -1977,7 +2000,7 @@ otwiera scenariusz od nowa i wykonuje akcje jeszcze raz według tych samych regu
 magazyn i elementy dróg wychodzą takie same. Plik jest tekstowy, jedna akcja na wiersz:
 
 ```text
-a1503-save 25
+a1503-save 26
 scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 build <wyspa> <id obiektu> <x> <y> <obrót>
 found <wyspa> <id kontoru> <x> <y> <obrót>
@@ -2023,7 +2046,9 @@ wybierz zapis klawiszami strzałek i PgUp/PgDn. **Load selected** lub Enter wczy
 lub **Save**. Esc anuluje wpisywanie i wraca z listy do Opcji. Pliki z błędami lub brakującym
 scenariuszem są opisane na liście. F5 i F9 nadal obsługują szybki zapis i wczytanie.
 
-Wersja 25 jest domyślna dla nowej gry. Odtwarza szlaki wieloportowe z wiersza `ship_plan`:
+Wersja 26 jest domyślna dla nowej gry. Uwzględnia typ i ładunek statku w jego prędkości.
+
+Wersja 25 odtwarza szlaki wieloportowe z wiersza `ship_plan`:
 po liczbie przystanków każdy podaje miasto, liczbę towarów i dla każdego towaru akcję
 (0 i 1 ładują, 2 i 3 wyładowują), numer towaru i ilość. Starsze wersje odrzucają ten wiersz.
 

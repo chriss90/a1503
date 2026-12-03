@@ -1250,6 +1250,8 @@ int cmd_figure(const fs::path& file, std::uint32_t id, const char* out, int acti
         return 1;
     }
     std::printf("%u %s, %zu palettes\n", figure->id, figure->path.c_str(), figure->palettes.size());
+    std::printf("  HEAD speed %.4f, LOGIC bytes 17 and 19: %d %d (ships: tons per hold, holds)\n",
+                static_cast<double>(figure->speed), figure->hold_tons, figure->holds);
     for (const auto& a : figure->animations) {
         std::printf("  action %2d: %3zu sprites = %2d directions x %2d frames, %4d ms  %s\n", a.action, a.sprites[0].size(),
                     a.directions(), a.frames, a.milliseconds, a.source.c_str());

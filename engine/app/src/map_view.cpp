@@ -365,7 +365,7 @@ void MapView::open_current() {
     actions_.clear();
     unlocked_.clear();
     economy_ = {};
-    economy_.economy_rules = assets::EconomyRules::TradePlans;
+    economy_.economy_rules = assets::EconomyRules::ShipSpeeds;
     research_page_ = 0;
     ship_route_escape_held_ = false;
     player_drawn_stamp_.reset();
@@ -419,6 +419,9 @@ void MapView::open_current() {
         } else {
             auto scenario = assets::load_scenario(path);
             units_ = std::move(scenario.units);
+            for (auto& unit : units_) {
+                if (unit.kind == assets::UnitKind::Ship) unit.speed = objects_.relative_speed(unit.figure, assets::kSmallTrader);
+            }
             cities_ = std::move(scenario.cities);
             players_ = std::move(scenario.players);
             ware_names_ = texts_ ? assets::ware_display_names(scenario.ware_types, *texts_) : scenario.ware_types;

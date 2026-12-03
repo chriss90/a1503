@@ -5,6 +5,8 @@
 #include "sprite_store.hpp"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 
 namespace a1503::assets {
 
@@ -46,6 +48,12 @@ void parse_figures(Bytes data, std::map<std::uint32_t, FigureInfo>& figures) {
         for (const auto& chunk : parse_chunks_lenient(entry.data.subspan(8))) {
             if (chunk.name == "PATH") {
                 figure.path = cp1252_to_utf8(zero_terminated(chunk.data));
+            } else if (chunk.name == "HEAD" && chunk.data.size() >= 8) {
+                const auto speed = std::bit_cast<float>(read_u32(chunk.data, 4));
+                if (std::isfinite(speed) && speed > 0) figure.speed = speed;
+            } else if (chunk.name == "LOGIC" && chunk.data.size() >= 20) {
+                figure.hold_tons = chunk.data[17];
+                figure.holds = chunk.data[19];
             } else if (chunk.name == "COLORS") {
                 std::map<std::uint32_t, Palette> palettes;
                 detail::parse_palettes(chunk.data, palettes);
@@ -109,6 +117,12 @@ FigurenFile FigurenFile::open(const std::filesystem::path& path) {
 const FigureInfo* FigurenFile::find(std::uint32_t id) const {
     const auto it = figures_.find(id);
     return it == figures_.end() ? nullptr : &it->second;
+}
+
+float FigurenFile::relative_speed(std::uint32_t id, std::uint32_t of) const {
+    const auto* figure = find(id);
+    const auto* reference = find(of);
+    return figure && reference && reference->speed > 0 ? figure->speed / reference->speed : 0;
 }
 
 std::vector<std::uint8_t> FigurenFile::read_sprite(int zoom, const SpriteInfo& sprite) const {

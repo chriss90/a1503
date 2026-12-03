@@ -5,6 +5,9 @@
 //   ANNO
 //     FIGUREN    368 ENTRY chunks: uint32 0, uint32 figure id, then chunks:
 //       PATH       folder of the graphics, e.g. "Schiffe\KleinesSchiff\" or "SoldatReiter\"
+//       HEAD       float ?, float speed (presumed: riders above foot soldiers above catapults; the
+//                  ships' are about 20% higher than in Figuren.classic; unit not known), ...
+//       LOGIC      44 bytes; ships: byte 17 tons per hold (presumed: 50 for all), byte 19 holds (as in all scenarios)
 //       COLORS     ENTRY chunks with the figure's own palettes (uint32 0, uint32 index, BODY ...)
 //       HAEUSER    one ENTRY per animation: uint16 action (0 standing, 4 walking/sailing, ...),
 //                  14 more bytes, then chunks:
@@ -44,6 +47,9 @@ struct FigureAnimation {
 struct FigureInfo {
     std::uint32_t id = 0;
     std::string path;
+    float speed = 0;    // HEAD, in the file's unit; 0 if none
+    int hold_tons = 0;  // LOGIC, meaningful for ships
+    int holds = 0;
     std::vector<Palette> palettes;
     std::vector<FigureAnimation> animations;
 
@@ -56,6 +62,8 @@ public:
     static FigurenFile open(const std::filesystem::path& path);
 
     const FigureInfo* find(std::uint32_t id) const;
+    // The figure's speed as a multiple of figure `of`'s; 0 if either is not known.
+    float relative_speed(std::uint32_t id, std::uint32_t of) const;
     const std::map<std::uint32_t, FigureInfo>& figures() const { return figures_; }
 
     std::vector<std::uint8_t> read_sprite(int zoom, const SpriteInfo& sprite) const;

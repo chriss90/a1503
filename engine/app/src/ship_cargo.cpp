@@ -152,8 +152,14 @@ void MapView::draw_ship_page() {
     }
     if (dock >= 0) heading(100, "Ctrl: 1 t | Shift: all", kGrey);
     else if (owns_selected_ship() && !unit.route.empty()) {
-        const int seconds = assets::ship_travel_seconds(unit);
-        if (seconds >= 0) heading(100, "ETA " + std::to_string(seconds) + " game s", kGrey);
+        const int seconds = assets::ship_travel_seconds(unit, assets::ship_speed(world(), unit));
+        // The lines between the holds and the list are free while sailing.
+        const float size = s < 0.78f ? std::min(1.6f*s, 0.98f) : 1.45f*s;
+        std::string eta = "ETA " + std::to_string(seconds) + " s";
+        if (economy_.economy_rules >= assets::EconomyRules::ShipSpeeds) {
+            eta += " | speed " + std::to_string(std::lround(100 * assets::cargo_speed_factor(unit))) + "%";
+        }
+        if (seconds >= 0) draw_text(renderer_, x, top + 67*s, size, kWhite, fit_text(eta, width, size));
     }
     if (!build_message_.empty()) {
         heading(86, build_message_, kGold);

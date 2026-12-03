@@ -5222,7 +5222,70 @@ void test_ship_trade_plans() {
     CHECK(rejects("25\nscenario a\nship_plan 0 2 0 1 4 1 5 1 0"));
     CHECK(rejects("25\nscenario a\nship_plan 0 2 0 1 0 1 0 1 0"));
     CHECK(rejects("25\nscenario a\nship_plan 0 2 0 1 0 1 5 1 0 7"));
-    CHECK(rejects("26\nscenario a"));
+    CHECK(rejects("27\nscenario a"));
+}
+
+void test_ship_speeds() {
+    std::vector<Island> islands;
+    std::vector<City> cities;
+    std::vector<Player> players(1); players[0].kind = 8;
+    std::vector<Unit> ships(1);
+    ships[0].x = 2.5f; ships[0].y = 5.5f; ships[0].holds = 2; ships[0].speed = 4.0f / 3;
+    const std::vector<std::string> wares{"UNUSED", "HOLZ"};
+    const ObjectLookup lookup = [](std::uint16_t) -> const AnlageInfo* { return nullptr; };
+    Economy economy; economy.economy_rules = EconomyRules::TradePlans;
+    World world{islands, cities, players, wares, nullptr, &ships, nullptr, nullptr, &economy, 256, 64};
+    const auto near = [](float a, float b) { return std::abs(a - b) < 1e-4f; };
+    auto& ship = ships[0];
+    const auto initial = ship;
+    // Until rules 25 neither type nor cargo counts, with or without an economy.
+    ship.cargo = {{1, 50}, {1, 50}};
+    CHECK(ship_speed(world, ship) == kShipSpeed);
+    world.economy = nullptr;
+    CHECK(ship_speed(world, ship) == kShipSpeed);
+    world.economy = &economy;
+    economy.economy_rules = EconomyRules::ShipSpeeds;
+    CHECK(near(ship_speed(world, ship), 2 * 4.0f / 3 * 2 / 3));
+    ship.cargo = {{1, 50}};
+    CHECK(near(cargo_speed_factor(ship), 5.0f / 6));
+    ship.cargo = {{1, 500}};
+    CHECK(near(cargo_speed_factor(ship), 2.0f / 3));
+    ship.cargo.clear();
+    CHECK(cargo_speed_factor(ship) == 1 && near(ship_speed(world, ship), 8.0f / 3));
+    ship.speed = 0;
+    CHECK(ship_speed(world, ship) == kShipSpeed);
+    ship.holds = 0;
+    CHECK(cargo_speed_factor(ship) == 1);
+
+    // The ETA is the time the ship takes, for any cargo.
+    for (const int tons : {0, 20, 50, 100}) {
+        ship = initial;
+        for (int left = tons; left > 0; left -= 50) ship.cargo.push_back({1, std::min(left, 50)});
+        CHECK(order_sail(world, 0, 150.5f, 40.5f));
+        const int eta = ship_travel_seconds(ship, ship_speed(world, ship));
+        int seconds = 0;
+        while (!ship.route.empty() && seconds < 1000) { step(economy, world, lookup); ++seconds; }
+        CHECK(std::abs(seconds - eta) <= 1);
+    }
+
+    // Journals of rules 25 run as before: the type and the cargo change nothing. Rules 26 differ.
+    const std::vector<Action> history{Action{.kind = Action::Kind::Sail, .x = 150, .y = 40, .unit = 0},
+                                      Action{.kind = Action::Kind::Wait, .seconds = 30}};
+    const auto run = [&](EconomyRules rules, float speed, int tons) {
+        std::string scenario;
+        Economy fresh;
+        const auto actions = parse_savegame(format_savegame("sea.sze", history, rules), scenario, &fresh.economy_rules);
+        ship = initial;
+        ship.speed = speed;
+        if (tons) ship.cargo = {{1, tons}};
+        CHECK(replay(world, lookup, {}, actions, &fresh) == history.size());
+        return std::hypot(ship.x - initial.x, ship.y - initial.y);
+    };
+    const float old = run(EconomyRules::TradePlans, 0, 0);
+    CHECK(std::abs(old - 60) < 0.01f);
+    CHECK(run(EconomyRules::TradePlans, 4.0f / 3, 50) == old && run(EconomyRules::TradeContinuity, 0.8f, 50) == old);
+    CHECK(run(EconomyRules::ShipSpeeds, 4.0f / 3, 0) > old + 15);
+    CHECK(run(EconomyRules::ShipSpeeds, 1, 50) < old - 9);
 }
 
 void test_ship_route_continuity() {
@@ -5937,6 +6000,7 @@ void test_original_data() {
     std::size_t ships = 0;
     std::size_t soldiers = 0;
     std::size_t bad_units = 0;
+    std::size_t odd_ships = 0;
     std::set<std::uint16_t> unit_figures;
     for (const auto& root : roots) {
         for (const auto& entry : fs::recursive_directory_iterator(root)) {
@@ -5948,9 +6012,16 @@ void test_original_data() {
                                     u.y < static_cast<float>(scenario.height);
                 if (!figuren.find(u.figure) || !inside) ++bad_units;
                 unit_figures.insert(u.figure);
+                if (u.kind == UnitKind::Ship) {
+                    const auto* type = figuren.find(u.figure);
+                    if (!type || type->speed <= 0 || type->hold_tons != kHoldTons || type->holds != u.holds) ++odd_ships;
+                }
             }
         }
     }
+    CHECK(odd_ships == 0);
+    CHECK(figuren.relative_speed(kSmallTrader, kSmallTrader) == 1 && figuren.relative_speed(0xffffffff, kSmallTrader) == 0);
+    CHECK(figuren.find(1503)->speed > figuren.find(1505)->speed && figuren.find(1505)->speed > figuren.find(1502)->speed);
     for (const auto id : unit_figures) {
         const auto* figure = figuren.find(id);
         if (!figure) continue;
@@ -6562,6 +6633,7 @@ int main() {
         {"ship route diagnostics", test_ship_route_diagnostics},
         {"ship route continuity", test_ship_route_continuity},
         {"ship trade plans", test_ship_trade_plans},
+        {"ship speeds", test_ship_speeds},
         {"island survey", test_island_survey},
         {"sprite overlap", test_sprite_overlap},
         {"text", test_text},     {"island", test_island}, {"camera", test_camera}, {"anlagen", test_anlagen}, {"scenario", test_scenario}, {"units", test_units}, {"construction", test_construction}, {"roads_and_costs", test_roads_and_costs}, {"savegame_text", test_savegame_text}, {"founding", test_founding}, {"market territory", test_market_territory}, {"economy", test_economy}, {"cities", test_cities}, {"fonts", test_fonts}, {"bgruppen", test_bgruppen}, {"inhabitants", test_inhabitants}, {"rising", test_rising}, {"service area", test_service_area}, {"ships", test_ships}, {"island_objects", test_island_objects}, {"relief", test_relief}, {"game_folder", test_game_folder}, {"original_data", test_original_data},
