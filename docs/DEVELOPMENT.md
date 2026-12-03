@@ -4,12 +4,40 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 
 ## Changelog
 
+- [x] Pytania do sprawdzenia w działającej grze i w oknie a1503 są zebrane w jednym miejscu:
+  [lista do sprawdzenia](DO_SPRAWDZENIA.md).
+- [x] Nowe gry używają wersji reguł 27, Shipyards. Własna stocznia buduje statki handlowe. Cena, towary,
+  ładownie, utrzymanie, prędkość i wymagane badanie są czytane w czasie działania z `Figuren.dat`
+  (`LOGIC`, `BAUWARE`, `FORSCHTYPE`, `WARE`). Mała stocznia buduje małe statki, duża wszystkie;
+  podział i potrzebne towary opisują `help/Kleine_Werft.htm`, `help/Werft.htm`, `help/schiffe.htm`
+  i `help/Schiff_bauen.htm`.
+- [x] Nasze reguły stoczni: jedno zlecenie naraz, zapłata z góry z magazynu miasta, pełny zwrot przy
+  anulowaniu, czas 0,08 s gry na sztukę złota (`kShipBuildSecondsPerGold`), utrata zlecenia razem
+  ze stocznią. Statek pojawia się na wolnym polu wody połączonym z otwartym morzem, w miarę możliwości
+  4 pola od stoczni (najwyżej 12), poza budynkami stojącymi w wodzie. Gdy takiego pola nie ma, gotowy statek czeka.
+- [x] Dwa nowe badania: Medium trader (25 punktów wiedzy, 400 złota) i Large trader (50 punktów,
+  800 złota, po średnim). Koszty pochodzą z [poradnika](https://anno-capsu.netlify.app/1503/research_trees), czas 60 s jest nasz.
+- [x] Wszystkie statki gracza, także otrzymane na starcie, kosztują utrzymanie na minutę (bajt 21 `LOGIC`; okres jest przypuszczeniem).
+  Zapisy do wersji 26 go nie naliczają.
+- [x] Panel statku: **Overboard** wyrzuca cały ładunek po drugim kliknięciu, a kliknięcie nazwy pozwala
+  ją zmienić. Wyrzucone towary znikają. Czcionki gry nie mają polskich liter spoza CP1252, więc
+  w ich miejscu widać „?”, ale nazwa w zapisie pozostaje pełna.
+- [x] Edytor szlaku wersji 25 podaje bieżący zapas portu, a przy załadunku także miejsce w statku
+  i ilość do załadowania. Kliknięcie własnego kontoru na mapie wybiera port bieżącego przystanku.
+- [x] Druga liczba `HEAD` w `Figuren.dat` to prędkość: wartości statków w `Figuren.classic` pomnożone
+  przez 1000 są równe prędkościom z [poradnika](https://anno-capsu.netlify.app/1503/ships). Jednostka w grze pozostaje nieznana.
+- [x] Weryfikacja wersji 27: build release bez błędów, 26 008 sprawdzeń bez błędów. Wszystkie 23 stocznie
+  ze scenariuszy przyjęły zlecenie i zwodowały statek najwyżej 5 pól od siebie. Testy SDL w 1280×800
+  i 640×480: po 51 sprawdzeń edytora szlaku i po 42 stoczni i statku, w tym
+  zlecenie w prawdziwym scenariuszu, zapis i wczytanie z tym samym statkiem i złotem. W 640×480 opisy w panelu stoczni
+  są bardzo drobne, jak w panelu badań. Nie uruchomiono zwykłego okna ani oryginalnej gry.
+
 - [x] Nowe gry używają wersji reguł 26, ShipSpeeds. Ładunek zwalnia statek: pełne ładownie odejmują
   jedną trzecią prędkości, a częściowe proporcjonalnie mniej. Samą zależność opisują
   `help/Handelsschiffe.htm`, `help/Kriegsschiffe.htm` i `help/Waren_ueberBord.htm`. Wielkość
   i liniowy przebieg są naszym założeniem (`kFullCargoSlowdown`), bo lokalna instalacja ich nie podaje.
 - [x] Prędkość pustego statku zależy od jego typu. Proporcje między typami są czytane w czasie
-  działania z chunku `HEAD` w `Figuren.dat`. To przypuszczenie: jeździec ma tam więcej niż piechota,
+  działania z chunku `HEAD` w `Figuren.dat` (potwierdzone później, zob. wersja 27): jeździec ma tam więcej niż piechota,
   a piechota więcej niż katapulta, a wartości statków 1501–1508 są o ok. 20% wyższe niż
   w `Figuren.classic`. Jednostka jest nieznana. Przyjęliśmy skalę, w której pusty mały statek
   handlowy zachowuje dotychczasowe 2 pola/s. Bez danych postaci obowiązuje 2 pola/s.
@@ -830,6 +858,8 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
 
 ## Następne kroki
 
+Pytania wymagające działającej gry lub ręcznego sprawdzenia okna są na [liście do sprawdzenia](DO_SPRAWDZENIA.md).
+
 1. Miasta: potwierdzić funkcję punktu `SLICE` i znaczenie parametrów `VK`/`EK` na zapisach
    porównawczych oraz sprawdzić bajt koloru w działającej instalacji oryginalnej gry.
 2. Postaci w ruchu: ustalić, do czego odnoszą się identyfikatory `WHALE`, oraz zasady pojawiania się zwierząt.
@@ -862,14 +892,12 @@ Tu prowadzimy historię zmian, listę kolejnych prac i notatki techniczne. Instr
     kolejności są dostępne. Sprawdzić natywne wklejanie i wprowadzanie tekstu na Windows/CrossOver;
     obecne automatyczne testy interfejsu korzystają z programowego renderera SDL na macOS.
 
-11. Flota: diagnostyka, ETA, filtr Attention i sortowanie są dostępne. Od wersji 25 szlak ma wiele
-    portów, towarów i akcji. Od wersji 26 prędkość zależy od typu
-    statku i ładunku. Potwierdzić w działającej instalacji: czas rejsu pustego i pełnego statku
-    każdego typu na tej samej trasie (skala, `kFullCargoSlowdown`, znaczenie `HEAD`; wóz targowy 220 ma tam 0,016 i w a1503
-    jedno pole na sekundę, co dawałoby statkom skalę wyższą o 12,5%), kolejność
-    wyładunku i załadunku oraz limit przystanków. Pozostają: wartości Stock, Room
-    i Loadable w edytorze wersji 25, wybór portu kliknięciem kontoru na mapie, przesuwanie boi,
-    handel z innym graczem według umów i szlaki lądowe zwiadowców.
+11. Flota: diagnostyka, ETA, filtr Attention i sortowanie są dostępne. Szlak ma wiele portów, towarów
+    i akcji (wersja 25), prędkość zależy od typu i ładunku (wersja 26), a stocznie budują statki
+    handlowe (wersja 27). Założenia tych wersji wymagają potwierdzenia według listy do sprawdzenia.
+    Pozostają: okręty wojenne i działa (badania, odlewnia, walka), naprawa, sprzedaż i zatapianie
+    statków, towary pływające po wyrzuceniu, limit liczby statków, komunikat głosowy o gotowym statku,
+    przesuwanie boi, handel z innym graczem według umów i szlaki lądowe zwiadowców.
     Testy interfejsu korzystają z programowego renderera SDL na macOS.
 
 ## Przegląd produkcji
@@ -1550,8 +1578,11 @@ podaje długość całego pliku).
 | Chunk | Zawartość |
 |---|---|
 | `FIGUREN` | 368 wpisów `ENTRY` (`u32 0, u32 id postaci`) |
-| `HEAD` | 16 albo 20 B: `float ?` (statki 0,1–0,125, żołnierze 0,2), `float` prędkość (przypuszczenie, jednostka nieznana), dalej nieznane |
-| `LOGIC` | 44 B; u statków bajt 19 to liczba ładowni, a bajt 17 (zawsze 50) przypuszczalnie tony na ładownię, reszta nierozpoznana |
+| `HEAD` | 16 albo 20 B: `float ?` (statki 0,1–0,125, żołnierze 0,2), `float` prędkość (jednostka nieznana; w `Figuren.classic` prędkość z poradnika podzielona przez 1000), dalej nieznane |
+| `LOGIC` | 44 B; u statków bajt 17 (zawsze 50) przypuszczalnie tony na ładownię, 19 liczba ładowni, 21 utrzymanie, `u16` pod 22 złoto, od 32 ilości towarów z `BAUWARE` w ich kolejności, 38 najwięcej dział; `u16` pod 30 przypuszczalnie wytrzymałość, reszta nierozpoznana |
+| `BAUWARE` | nazwy towarów potrzebnych do budowy, każda zakończona zerem |
+| `FORSCHTYPE` | nazwa wymaganego badania, np. `MITTLERES_HANDEL`; brak chunku: bez badania |
+| `WARE` | typ budowanej jednostki, np. `HANDELSCHIFF1`–`3`, `KRIEGSCHIFF1`–`3`. Postaci 391 (bez ceny) i 1509 powtarzają typ innego statku, dlatego bierzemy pierwszą z ceną |
 | `PATH` | folder grafik, np. `Schiffe\KleinesSchiff\` albo `SoldatReiter\` |
 | `COLORS` | własne palety postaci (`ENTRY`: `u32 0, u32 numer`, `BODY`, …) |
 | `HAEUSER` | jeden `ENTRY` na animację: `u16 akcja` (0 stanie, 1–3 drobne ruchy w miejscu jak drapanie się albo kołysanie, 4 chodzenie albo płynięcie, 5 bieg albo pchanie, 7 pasienie się, 12–16 walka, 17 śmierć), 14 B, potem `ANIM` (`u16 ?, u16 klatki na kierunek, u16 ms na klatkę`, …), `GFXDATA` (nazwa źródła, np. `Stehen\…`) i `TEXTURES` dla zoomów 0, 1, 2 (rekordy jak w `Anlagen.dat`) |
@@ -1795,6 +1826,10 @@ trwa 60 sekund gry. Ukończenie odblokowuje oba warianty w menu górnictwa, z za
 umiejscowienia i kosztów budowy. Wymóg badania opisuje pomoc dołączona do instalacji
 (`help/Grosse_Erzmine.htm`). [Koszty badań](https://anno-capsu.netlify.app/1503/research_trees)
 
+Od wersji 27 dochodzą Medium trader (25 punktów wiedzy, 400 złota) i Large trader (50 punktów,
+800 złota, po średnim). Odblokowują średni i duży statek handlowy w dużej stoczni. Oba trwają 60 sekund.
+[Koszty badań](https://anno-capsu.netlify.app/1503/research_trees)
+
 Następne strony panelu badań otwierają strzałki pod listą. Przy kursorze nad panelem działają też
 Page Up/Page Down i Home/End. Cztery dodatkowe tematy kończą się po 60 sekundach gry.
 
@@ -1963,8 +1998,18 @@ Reguły są nasze, bo gra ich w plikach nie opisuje:
   **Add stop** wstawia przystanek za bieżącym, **Remove stop** go usuwa. Wybierz **Port**, **Action**
   (Load 1–2, Unload 1–2), pozycję **Goods**, **Ware** (`none` usuwa towar) i **Maximum per visit**.
   Strzałki, kółko i modyfikatory Ctrl i Shift działają jak w edytorze dwóch portów.
+  Kliknięcie własnego kontoru na mapie wybiera port bieżącego przystanku. Pod przyciskami widać
+  bieżący zapas towaru w porcie, a przy załadunku też miejsce w statku i ilość do załadowania.
   Opis dwóch portów powyżej oraz Source stock, Destination stock, Swap ports, Stock, Room
   i Loadable poniżej dotyczy gier z reguł do wersji 24.
+- **Stocznia** (wersja 27, `shipyards.hpp`). Postaw stocznię z zakładki budynków nadbrzeżnych i kliknij
+  ją w trybie Info. Panel podaje cenę, towary, ładownie, czas i utrzymanie każdego typu albo to,
+  czego brakuje. Kliknięcie typu zleca budowę, a **Cancel (full refund)** ją anuluje. Towary pochodzą
+  z magazynu miasta stoczni; kontor nie musi leżeć w jej zasięgu. Dane obiektu dużej stoczni podają
+  tylko poziom mieszkańców, więc sama budowa stoczni nie wymaga u nas badania.
+- **Nazwa i ładunek za burtę** (wersja 27). Kliknij nazwę na panelu własnego statku, wpisz nową
+  (do 48 bajtów, bez `#`) i naciśnij Enter; Esc lub kliknięcie obok anuluje. **Overboard** działa,
+  gdy statek nie ma szlaku, i wymaga drugiego kliknięcia.
 - **Sprawdzone na grze:** w `Single_01` statek Jana płynie do najbliższego wolnego brzegu (106 miejsc
   w promieniu 250 pól), zakłada tam miasto, płacąc z ładowni i wyładowując resztę, a potem ładuje i
   wyładowuje drewno, a w nowym mieście staje dom pionierów (test na oryginalnych danych).
@@ -2000,7 +2045,7 @@ otwiera scenariusz od nowa i wykonuje akcje jeszcze raz według tych samych regu
 magazyn i elementy dróg wychodzą takie same. Plik jest tekstowy, jedna akcja na wiersz:
 
 ```text
-a1503-save 26
+a1503-save 27
 scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 build <wyspa> <id obiektu> <x> <y> <obrót>
 found <wyspa> <id kontoru> <x> <y> <obrót>
@@ -2013,6 +2058,10 @@ ship_plan <statek> <przystanki> {<miasto> <towary> {<akcja 0–3> <towar> <t>}}
 stop_ship_trade <statek>
 pause_ship_trade <statek>
 resume_ship_trade <statek>
+build_ship <wyspa> <x stoczni> <y stoczni> <id postaci>
+cancel_ship <wyspa> <x stoczni> <y stoczni>
+jettison <statek>
+rename_ship <statek> <nazwa>
 wait <sekundy>
 research_stone_bridge <miasto>
 research_weaving_mill <miasto>
@@ -2023,6 +2072,8 @@ research_fire_brigade <miasto>
 research_library <miasto>
 research_doctor <miasto>
 research_faster_healing <miasto>
+research_medium_trader <miasto>
+research_large_trader <miasto>
 upgrade_warehouse <wyspa> <nowe id kontoru> <x> <y>
 ```
 
@@ -2046,7 +2097,12 @@ wybierz zapis klawiszami strzałek i PgUp/PgDn. **Load selected** lub Enter wczy
 lub **Save**. Esc anuluje wpisywanie i wraca z listy do Opcji. Pliki z błędami lub brakującym
 scenariuszem są opisane na liście. F5 i F9 nadal obsługują szybki zapis i wczytanie.
 
-Wersja 26 jest domyślna dla nowej gry. Uwzględnia typ i ładunek statku w jego prędkości.
+Wersja 27 jest domyślna dla nowej gry. Dodaje stocznie, utrzymanie statków, dwa badania oraz wiersze
+`build_ship`, `cancel_ship`, `jettison` i `rename_ship`; starsze wersje je odrzucają. Nazwa to reszta
+wiersza do znaku `#`. Zbudowany statek dostaje kolejny numer na liście jednostek, więc dalsze akcje
+mogą się do niego odwoływać. Zapisu z `build_ship` nie da się wczytać bez typu statku z `Figuren.dat`.
+
+Wersja 26 uwzględnia typ i ładunek statku w jego prędkości.
 
 Wersja 25 odtwarza szlaki wieloportowe z wiersza `ship_plan`:
 po liczbie przystanków każdy podaje miasto, liczbę towarów i dla każdego towaru akcję

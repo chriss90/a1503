@@ -16,6 +16,7 @@
 #include "object_layer.hpp"
 #include "a1503/assets/island_file.hpp"
 #include "a1503/assets/scenario_file.hpp"
+#include "a1503/assets/shipyards.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -317,6 +318,23 @@ private:
     SDL_FRect research_arrow(int direction) const;
     void draw_research(int city);
     bool click_research(float x, float y);
+    std::optional<assets::Shipyard> selected_shipyard();
+    SDL_FRect shipyard_button(int row) const;
+    void draw_shipyard(const assets::Shipyard& yard);
+    bool click_shipyard(float x, float y);
+    struct ShipNameEdit {
+        int unit = -1;
+        std::string text;
+    };
+    std::optional<ShipNameEdit> ship_name_edit_;
+    bool ship_name_escape_held_ = false;
+    int overboard_confirm_ = -1;  // the ship whose cargo goes overboard with the next click
+    bool ship_orders_available() const;
+    SDL_FRect ship_route_button() const;
+    SDL_FRect ship_overboard_button() const;
+    SDL_FRect ship_name_box() const;
+    void finish_ship_name(bool apply);
+    bool handle_ship_orders(const SDL_Event& event);
     SDL_FRect warehouse_upgrade_button() const;
     void draw_warehouse_upgrade(const assets::WarehouseUpgrade& check);
     bool click_warehouse_upgrade(float x, float y);
@@ -429,13 +447,15 @@ private:
     std::filesystem::path default_save_path() const;
     assets::World world() {
         return assets::World{islands_,  cities_, players_, ware_types_, texts_ ? texts_->section("STAEDTE") : nullptr, &units_,
-                             bgruppen_ ? &*bgruppen_ : nullptr, &object_ids_, &economy_, world_width_, world_height_};
+                             bgruppen_ ? &*bgruppen_ : nullptr, &object_ids_, &economy_, world_width_, world_height_,
+                             &ship_types_, texts_ ? texts_->section("SHIPS") : nullptr};
     }
     assets::DemolishResult demolish_check_;
     // Ships: the one selected (index into units_, -1 none), where the units stood a game second
     // ago (drawn between that and now while sailing).
     int selected_unit_ = -1;
     std::vector<assets::Waypoint> units_before_;
+    std::vector<assets::ShipType> ship_types_;
     int unit_at(float mx, float my) const;
     void draw_ship_page();
     struct TradeRouteEditor {
@@ -446,6 +466,7 @@ private:
     };
     std::optional<TradeRouteEditor> trade_route_editor_;
     bool plan_editor() const;
+    bool pick_plan_port(float mx, float my);
     const assets::TradePlan& shown_plan() const;
     SDL_FRect ship_plan_row(int row) const;
     SDL_FRect ship_plan_half(int row, bool right) const;

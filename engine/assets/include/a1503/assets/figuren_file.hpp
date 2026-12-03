@@ -5,9 +5,13 @@
 //   ANNO
 //     FIGUREN    368 ENTRY chunks: uint32 0, uint32 figure id, then chunks:
 //       PATH       folder of the graphics, e.g. "Schiffe\KleinesSchiff\" or "SoldatReiter\"
-//       HEAD       float ?, float speed (presumed: riders above foot soldiers above catapults; the
-//                  ships' are about 20% higher than in Figuren.classic; unit not known), ...
-//       LOGIC      44 bytes; ships: byte 17 tons per hold (presumed: 50 for all), byte 19 holds (as in all scenarios)
+//       HEAD       float ?, float speed (the ships' in Figuren.classic are the published speeds
+//                  divided by 1000, the expansion's about 20% higher; unit not known), ...
+//       LOGIC      44 bytes; ships: byte 17 tons per hold (presumed: 50 for all), byte 19 holds (as in all scenarios),
+//                  byte 21 upkeep, uint16 at 22 gold, bytes 32.. tons of BAUWARE's wares in order, byte 38 cannons at most
+//       BAUWARE    names of the wares needed to build it, each ending in NUL
+//       FORSCHTYPE name of the research needed (missing: none)
+//       WARE       e.g. HANDELSCHIFF1..3, KRIEGSCHIFF1..3
 //       COLORS     ENTRY chunks with the figure's own palettes (uint32 0, uint32 index, BODY ...)
 //       HAEUSER    one ENTRY per animation: uint16 action (0 standing, 4 walking/sailing, ...),
 //                  14 more bytes, then chunks:
@@ -28,6 +32,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace a1503::assets {
@@ -50,6 +55,11 @@ struct FigureInfo {
     float speed = 0;    // HEAD, in the file's unit; 0 if none
     int hold_tons = 0;  // LOGIC, meaningful for ships
     int holds = 0;
+    int gold = 0;       // price, 0 if none
+    int upkeep = 0;
+    std::string ware;      // WARE: what it counts as when built, e.g. HANDELSCHIFF1
+    std::string research;  // FORSCHTYPE: the research it needs
+    std::vector<std::pair<std::string, int>> materials;  // BAUWARE with LOGIC's tons
     std::vector<Palette> palettes;
     std::vector<FigureAnimation> animations;
 

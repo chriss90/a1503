@@ -106,7 +106,7 @@ void MapView::draw_ship_page() {
     const auto owner = std::ranges::find(players_, unit.player, &assets::Player::number);
     const int colour_index = owner == players_.end() ? std::max(0, unit.player) : owner->colour_or_default();
     const auto& colour = assets::kPlayerColours[static_cast<std::size_t>(colour_index) % assets::kPlayerColours.size()];
-    draw_side_page(unit.name.empty() ? "Ship" : unit.name, {colour.r, colour.g, colour.b, 255});
+    draw_side_page(ship_name_edit_ ? ship_name_edit_->text + "|" : unit.name.empty() ? "Ship" : unit.name, {colour.r, colour.g, colour.b, 255});
     auto& cargo = ship_cargo_;
     cargo.transfer_rows.clear();
     if (owns_selected_ship()) {
@@ -114,7 +114,11 @@ void MapView::draw_ship_page() {
             draw_ship_trade_route(unit);
             return;
         }
-        draw_panel_button(ship_route_row(0), unit.trade ? "Trade route active" : "Trade route");
+        draw_panel_button(ship_route_button(), unit.trade ? "Trade route active" : "Trade route");
+        if (ship_orders_available()) {
+            const bool sure = overboard_confirm_ == selected_unit_;
+            draw_panel_button(ship_overboard_button(), sure ? "Sure?" : "Overboard", !unit.trade && !unit.cargo.empty(), sure);
+        }
     }
     const int dock = ship_cargo_dock();
     if (dock != cargo.dock) {
@@ -160,6 +164,9 @@ void MapView::draw_ship_page() {
             eta += " | speed " + std::to_string(std::lround(100 * assets::cargo_speed_factor(unit))) + "%";
         }
         if (seconds >= 0) draw_text(renderer_, x, top + 67*s, size, kWhite, fit_text(eta, width, size));
+    }
+    if (dock < 0 && unit.route.empty() && ship_orders_available()) {
+        heading(100, ship_name_edit_ ? "Enter: rename | Esc: cancel" : "Click the name to rename", kGrey);
     }
     if (!build_message_.empty()) {
         heading(86, build_message_, kGold);

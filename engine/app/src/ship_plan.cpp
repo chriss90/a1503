@@ -167,6 +167,19 @@ void MapView::draw_ship_plan(const assets::Unit& unit) {
         draw_wrapped(run.x, y, run.w, body, kGold, "Neighbouring stops need different ports; the route needs a ware.");
         return;
     }
+    if (filled && owns_city(stop.city)) {
+        // Now, not when the ship calls.
+        const auto& stock = cities_[static_cast<std::size_t>(stop.city)].stock;
+        const auto ware = static_cast<std::size_t>(good.ware);
+        const int held = ware < stock.size() ? stock[ware] : 0;
+        const bool loads = editor.action < assets::kTradeLoadActions;
+        const int room = assets::ship_cargo_room(unit, good.ware);
+        std::string now = "Stock " + std::to_string(held);
+        if (loads) now += " | room " + std::to_string(room) + " | load " + std::to_string(std::max(0, std::min({held, room, good.tons})));
+        now += " t";
+        draw_text(renderer_, run.x, y, body, kWhite, fit_text(now, run.w, body));
+        y += kGlyph * body + 3 * s;
+    }
     for (std::size_t k = 0; k < stop.actions.size(); ++k) {
         if (stop.actions[k].empty()) continue;
         std::string line = std::string(k < static_cast<std::size_t>(assets::kTradeLoadActions) ? "+" : "-");
@@ -176,6 +189,21 @@ void MapView::draw_ship_plan(const assets::Unit& unit) {
         draw_text(renderer_, run.x, y, body, kGrey, fit_text(line, run.w, body));
         y += kGlyph * body + 3 * s;
     }
+}
+
+// A click on one of the player's warehouses on the map makes it the draft's port for the stop shown.
+bool MapView::pick_plan_port(float mx, float my) {
+    if (!plan_editor() || units_[static_cast<std::size_t>(selected_unit_)].trade || trade_route_editor_->plan.empty()) return false;
+    const auto building = building_at(mx, my);
+    const auto* info = building ? objects_.object(building->id) : nullptr;
+    if (!info || info->kind != "KONTOR") return false;
+    const int city = assets::owning_city(world(), building->island, assets::footprint(*info, building->x, building->y, building->rotation));
+    const auto ports = assets::trade_ports(world(), object_lookup());
+    if (std::ranges::find(ports, city) == ports.end()) return false;
+    clamp_plan_cursor();
+    trade_route_editor_->plan[static_cast<std::size_t>(trade_route_editor_->stop)].city = city;
+    build_message_.clear();
+    return true;
 }
 
 void MapView::cycle_ship_plan(int row, int direction) {

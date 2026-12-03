@@ -122,6 +122,10 @@ float ObjectLayer::relative_speed(std::uint32_t figure, std::uint32_t of) const 
     return figuren_ ? figuren_->relative_speed(figure, of) : 0;
 }
 
+std::vector<assets::ShipType> ObjectLayer::ship_types() const {
+    return figuren_ ? assets::load_ship_types(*figuren_) : std::vector<assets::ShipType>{};
+}
+
 std::pair<std::size_t, const assets::AnlageInfo*> ObjectLayer::lookup(std::uint16_t id) const {
     for (std::size_t i = 0; i < files_.size(); ++i) {
         if (const auto* info = files_[i].find(id)) return {i, info};

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "a1503/assets/game.hpp"
 
-#include "a1503/assets/ships.hpp"
+#include "a1503/assets/shipyards.hpp"
 
 #include "a1503/assets/chunk_file.hpp"
 #include "a1503/assets/bgruppen_file.hpp"
@@ -906,6 +906,14 @@ std::string format_savegame(const std::string& scenario, const std::vector<Actio
             out << "\n";
         } else if (a.kind == Action::Kind::StopTradeRoute) {
             out << "stop_ship_trade " << a.unit << "\n";
+        } else if (a.kind == Action::Kind::BuildShip) {
+            out << "build_ship " << a.island << " " << a.x << " " << a.y << " " << a.figure << "\n";
+        } else if (a.kind == Action::Kind::CancelShip) {
+            out << "cancel_ship " << a.island << " " << a.x << " " << a.y << "\n";
+        } else if (a.kind == Action::Kind::Jettison) {
+            out << "jettison " << a.unit << "\n";
+        } else if (a.kind == Action::Kind::RenameShip) {
+            out << "rename_ship " << a.unit << " " << a.name << "\n";
         } else if (a.kind == Action::Kind::PauseTradeRoute || a.kind == Action::Kind::ResumeTradeRoute) {
             out << (a.kind == Action::Kind::PauseTradeRoute ? "pause_ship_trade " : "resume_ship_trade ") << a.unit << "\n";
         } else {
@@ -954,7 +962,7 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
     int version = 0;
     const auto [end, error] = std::from_chars(line.data() + prefix.size(), line.data() + line.size(), version);
     if (error != std::errc{} || end != line.data() + line.size()) throw FormatError("invalid a1503 save version");
-    if (version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::ShipSpeeds)) {
+    if (version < static_cast<int>(EconomyRules::SharedStock) || version > static_cast<int>(EconomyRules::Shipyards)) {
         throw FormatError("unsupported a1503 save version " + std::to_string(version));
     }
     const auto rules = static_cast<EconomyRules>(version);
@@ -1004,6 +1012,22 @@ std::vector<Action> parse_savegame(std::string_view text, std::string& scenario,
             a.kind = Action::Kind::StartTradeRoute;
         } else if (word == "ship_plan" && rules >= EconomyRules::TradePlans && read_trade_plan(words, a)) {
             a.kind = Action::Kind::StartTradePlan;
+        } else if (word == "build_ship" && rules >= EconomyRules::Shipyards && (words >> a.island >> a.x >> a.y >> id) &&
+                   a.island >= 0 && id > 0 && id <= 65535) {
+            a.kind = Action::Kind::BuildShip;
+            a.figure = static_cast<std::uint32_t>(id);
+        } else if (word == "cancel_ship" && rules >= EconomyRules::Shipyards && (words >> a.island >> a.x >> a.y) && a.island >= 0) {
+            a.kind = Action::Kind::CancelShip;
+        } else if (word == "jettison" && rules >= EconomyRules::Shipyards && (words >> a.unit) && a.unit >= 0) {
+            a.kind = Action::Kind::Jettison;
+        } else if (word == "rename_ship" && rules >= EconomyRules::Shipyards && (words >> a.unit) && a.unit >= 0) {
+            a.kind = Action::Kind::RenameShip;
+            std::string rest;
+            std::getline(words, rest);
+            a.name = clean_ship_name(std::string_view(rest).substr(0, rest.find('#')));
+            if (a.name.empty()) throw invalid();
+            actions.push_back(std::move(a));
+            continue;
         } else if (word == "stop_ship_trade" && (words >> a.unit) && a.unit >= 0) {
             a.kind = Action::Kind::StopTradeRoute;
         } else if ((word == "pause_ship_trade" || word == "resume_ship_trade") && (words >> a.unit) &&
@@ -1258,6 +1282,11 @@ std::size_t replay(const World& scenario, const ObjectLookup& lookup, const std:
                    const std::vector<Action>& actions, Economy* economy, StepReport* last_step) {
     World world = scenario;
     if (economy) world.economy = economy;
+    for (const auto& a : actions) {
+        if (a.kind == Action::Kind::BuildShip && !find_ship_type(world, a.figure)) {
+            throw FormatError("the savegame builds ship type " + std::to_string(a.figure) + ", which Figuren.dat does not have");
+        }
+    }
     std::size_t done = 0;
     // The scenario's houses are full before the player does anything.
     if (economy && !economy->settled) settle(*economy, world, lookup);
@@ -1284,6 +1313,17 @@ std::size_t replay(const World& scenario, const ObjectLookup& lookup, const std:
         }
         if (a.kind == Action::Kind::StartTradePlan) {
             if (start_trade_plan(world, lookup, a.unit, a.plan) == TradeRouteResult::Started) ++done;
+            continue;
+        }
+        if (a.kind == Action::Kind::BuildShip || a.kind == Action::Kind::CancelShip) {
+            const bool ok = economy && (a.kind == Action::Kind::BuildShip
+                ? order_ship(*economy, world, lookup, a.island, a.x, a.y, a.figure)
+                : cancel_ship(*economy, world, lookup, a.island, a.x, a.y));
+            if (ok) ++done;
+            continue;
+        }
+        if (a.kind == Action::Kind::Jettison || a.kind == Action::Kind::RenameShip) {
+            if (a.kind == Action::Kind::Jettison ? jettison(world, a.unit) > 0 : rename_ship(world, a.unit, a.name)) ++done;
             continue;
         }
         if (a.kind == Action::Kind::PauseTradeRoute || a.kind == Action::Kind::ResumeTradeRoute) {

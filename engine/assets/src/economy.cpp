@@ -2,7 +2,7 @@
 #include "a1503/assets/economy.hpp"
 
 #include "a1503/assets/bgruppen_file.hpp"
-#include "a1503/assets/ships.hpp"
+#include "a1503/assets/shipyards.hpp"
 #include "a1503/assets/terrain.hpp"
 #include "foot_routes.hpp"
 #include "fires.hpp"
@@ -41,6 +41,9 @@ constexpr std::array<ResearchDefinition, kResearchTopics.size()> kResearch{{
     {"Doctor", EconomyRules::CityHealth, Action::Kind::ResearchDoctor, "research_doctor", {50, 200, 60}},
     {"Faster healing", EconomyRules::CityHealth, Action::Kind::ResearchFasterHealing, "research_faster_healing",
      {60, 500, 60}, true, ResearchTopic::Doctor},
+    {"Medium trader", EconomyRules::Shipyards, Action::Kind::ResearchMediumTrader, "research_medium_trader", {25, 400, 60}},
+    {"Large trader", EconomyRules::Shipyards, Action::Kind::ResearchLargeTrader, "research_large_trader",
+     {50, 800, 60}, false, ResearchTopic::MediumTrader},
 }};
 
 const ResearchDefinition& research_definition(ResearchTopic topic) {
@@ -2212,6 +2215,12 @@ StepReport step(Economy& economy, const World& world, const ObjectLookup& lookup
         std::erase_if(economy.tavern_deliveries, [&](const auto& delivery) { return !active_taverns.contains(delivery.first); });
     }
     report.arrived = sail(world, 1.0f);
+    if (economy.economy_rules >= EconomyRules::Shipyards) {
+        const double upkeep = ship_upkeep(world);
+        economy.owed += upkeep/60;
+        report.upkeep_per_minute += upkeep;
+        report.launched = step_shipyards(economy, world, lookup);
+    }
     survey_islands(world, player.number);
     const auto warnings = [&] {
         int sum = 0;

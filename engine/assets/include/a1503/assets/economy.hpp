@@ -122,15 +122,22 @@ struct CashFlow {
     std::int64_t net() const { return operating() + trader_sales - trader_purchases; }
 };
 
-enum class ResearchTopic { StoneBridge, WeavingMill, LargeOreMine, Well, DeepWell, FireBrigade, Library, Doctor, FasterHealing };
+enum class ResearchTopic { StoneBridge, WeavingMill, LargeOreMine, Well, DeepWell, FireBrigade, Library, Doctor, FasterHealing, MediumTrader, LargeTrader };
 inline constexpr std::array kResearchTopics{ResearchTopic::StoneBridge, ResearchTopic::WeavingMill, ResearchTopic::LargeOreMine,
                                              ResearchTopic::Well, ResearchTopic::DeepWell, ResearchTopic::FireBrigade, ResearchTopic::Library,
-                                             ResearchTopic::Doctor, ResearchTopic::FasterHealing};
+                                             ResearchTopic::Doctor, ResearchTopic::FasterHealing,
+                                             ResearchTopic::MediumTrader, ResearchTopic::LargeTrader};
 
 struct ResearchProject {
     int city = -1;
     int seconds_left = 0;
     bool complete = false;
+};
+
+struct ShipOrder {
+    std::uint32_t figure = 0;
+    int seconds = 0;       // in all
+    int seconds_left = 0;  // 0: finished, waiting for water
 };
 
 struct ResearchCost {
@@ -179,6 +186,7 @@ struct Economy {
     std::array<ResearchProject, kResearchTopics.size()> projects{};
     const ResearchProject& research(ResearchTopic topic) const { return projects[static_cast<std::size_t>(topic)]; }
     ResearchProject& research(ResearchTopic topic) { return projects[static_cast<std::size_t>(topic)]; }
+    std::map<std::tuple<int, int, int>, ShipOrder> ship_orders;  // island, shipyard x, y (shipyards.hpp)
     std::array<CashFlow, 60> cash_by_second{};
     mutable std::map<int, detail::ResidentAccess> resident_access;  // by island, also read while paused
 };
@@ -252,6 +260,7 @@ struct StepReport {
     int risen = 0;     // houses that rose to the next class (the map needs drawing again)
     int fallen = 0;    // houses that fell back to the class below (the same)
     int arrived = 0;   // ships that reached the end of their route
+    int launched = 0;  // new ships, appended to World::units
     bool trade_departed = false;
     int trade_route_warnings = 0; // route actions skipped for the third time running
     bool research_finished = false;

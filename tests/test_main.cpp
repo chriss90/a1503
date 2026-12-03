@@ -8,7 +8,7 @@
 #include "a1503/assets/chunk_file.hpp"
 #include "a1503/assets/construction.hpp"
 #include "a1503/assets/economy.hpp"
-#include "a1503/assets/ships.hpp"
+#include "a1503/assets/shipyards.hpp"
 #include "a1503/assets/game.hpp"
 #include "a1503/assets/figuren_file.hpp"
 #include "a1503/assets/font_file.hpp"
@@ -5222,7 +5222,7 @@ void test_ship_trade_plans() {
     CHECK(rejects("25\nscenario a\nship_plan 0 2 0 1 4 1 5 1 0"));
     CHECK(rejects("25\nscenario a\nship_plan 0 2 0 1 0 1 0 1 0"));
     CHECK(rejects("25\nscenario a\nship_plan 0 2 0 1 0 1 5 1 0 7"));
-    CHECK(rejects("27\nscenario a"));
+    CHECK(rejects("28\nscenario a"));
 }
 
 void test_ship_speeds() {
@@ -5286,6 +5286,163 @@ void test_ship_speeds() {
     CHECK(run(EconomyRules::TradePlans, 4.0f / 3, 50) == old && run(EconomyRules::TradeContinuity, 0.8f, 50) == old);
     CHECK(run(EconomyRules::ShipSpeeds, 4.0f / 3, 0) > old + 15);
     CHECK(run(EconomyRules::ShipSpeeds, 1, 50) < old - 9);
+}
+
+void test_shipyards() {
+    // An island of 20x20 fields: land, with the sea from x = 14 and a pond around (3, 3).
+    std::vector<Island> islands(1);
+    auto& island = islands[0];
+    island.x = 10; island.y = 10; island.width = island.height = 20;
+    island.heights.assign(400, 48);
+    for (std::size_t y = 0; y < 20; ++y) for (std::size_t x = 14; x < 20; ++x) island.heights[y*20 + x] = 0;
+    island.heights[3*20 + 7] = 0;
+    island.buildings = {{kSmallShipyard, 0, 0, 48, 8, 4}, {kLargeShipyard, 0, 0, 48, 8, 10}};
+    AnlageInfo small; small.id = kSmallShipyard; small.kind = "WERFT"; small.size_x = small.size_y = 5;
+    AnlageInfo large = small; large.id = kLargeShipyard; large.size_x = large.size_y = 4;
+    const ObjectLookup lookup = [&](std::uint16_t id) -> const AnlageInfo* {
+        return id == small.id ? &small : id == large.id ? &large : nullptr;
+    };
+    std::vector<City> cities(1);
+    cities[0].island = 0; cities[0].territory = {{0, 0, ~0ull}, {8, 0, ~0ull}, {0, 8, ~0ull}, {8, 8, ~0ull}};
+    cities[0].stock = {0, 100, 100, 100};
+    std::vector<Player> players(1); players[0].kind = 8; players[0].money = 5000;
+    const std::vector<std::string> wares{"UNUSED", "HOLZ", "STOFFE", "SEILE"};
+    const std::vector<ShipType> types{
+        {101, 1, 4, 1000, 60, 1, true, {{"HOLZ", 10}, {"SEILE", 5}}, ""},
+        {102, 1.5f, 6, 2000, 120, 2, true, {{"STOFFE", 10}}, "MITTLERES_HANDEL"},
+        {103, 1, 8, 3000, 0, 3, true, {{"NONE", 0}}, "GROSSES_HANDEL"},
+        {104, 1, 2, 1000, 0, 1, false, {}, ""}};
+    const std::vector<std::string> names{"Alma", "Bo # ra", "Cyma"};
+    std::vector<Unit> ships(1);
+    ships[0].x = 2.5f; ships[0].y = 2.5f; ships[0].holds = 2; ships[0].name = "Alma"; ships[0].figure = 999;
+    ships[0].cargo = {{1, 50}, {2, 10}};
+    Economy economy; economy.economy_rules = EconomyRules::Shipyards;
+    World world{islands, cities, players, wares, nullptr, &ships, nullptr, nullptr, &economy, 64, 64, &types, &names};
+    const auto start_cities = cities; const auto start_players = players; const auto start_ships = ships; const auto start_islands = islands;
+    const auto state = [&](int x, int y, std::uint32_t figure) { return check_ship_order(economy, world, lookup, 0, x, y, figure).state; };
+
+    // Which yard builds what, and what is missing.
+    CHECK(shipyard_types(world, kSmallShipyard).size() == 1 && shipyard_types(world, kLargeShipyard).size() == 3);
+    CHECK(shipyard_types(world, 7).empty());
+    CHECK(state(8, 4, 101) == ShipOrderState::Ready && state(8, 4, 102) == ShipOrderState::WrongShipyard);
+    CHECK(state(8, 10, 102) == ShipOrderState::NeedsResearch && state(8, 10, 104) == ShipOrderState::WrongShipyard);
+    CHECK(state(8, 10, 5) == ShipOrderState::NotAvailable && state(0, 0, 101) == ShipOrderState::NoShipyard);
+    economy.economy_rules = EconomyRules::ShipSpeeds;
+    CHECK(state(8, 4, 101) == ShipOrderState::NotAvailable && !research_available(EconomyRules::ShipSpeeds, ResearchTopic::MediumTrader));
+    economy.economy_rules = EconomyRules::Shipyards;
+    economy.research(ResearchTopic::MediumTrader).complete = true;
+    CHECK(state(8, 10, 102) == ShipOrderState::Ready && state(8, 10, 103) == ShipOrderState::NeedsResearch);
+    players[0].money = 900; cities[0].stock[3] = 1;
+    CHECK(check_ship_order(economy, world, lookup, 0, 8, 4, 101).missing == "100 gold, 4 SEILE");
+    CHECK(!order_ship(economy, world, lookup, 0, 8, 4, 101) && players[0].money == 900);
+    players = start_players; cities = start_cities;
+
+    // Paid at once, given back when cancelled, one order a yard.
+    CHECK(order_ship(economy, world, lookup, 0, 8, 4, 101));
+    CHECK(players[0].money == 4000 && cities[0].stock == std::vector<int>({0, 90, 100, 95}));
+    CHECK(state(8, 4, 101) == ShipOrderState::Busy && state(8, 10, 101) == ShipOrderState::Ready);
+    CHECK(cancel_ship(economy, world, lookup, 0, 8, 4) && !cancel_ship(economy, world, lookup, 0, 8, 4));
+    CHECK(players[0].money == 5000 && cities[0].stock == start_cities[0].stock);
+
+    // Launched after the build time on the sea, not on the pond next to the yard.
+    CHECK(order_ship(economy, world, lookup, 0, 8, 4, 101));
+    const int seconds = ship_build_seconds(types[0]);
+    CHECK(seconds == 80);
+    for (int s = 1; s < seconds; ++s) CHECK(step(economy, world, lookup).launched == 0);
+    CHECK(step(economy, world, lookup).launched == 1 && ships.size() == 2 && economy.ship_orders.empty());
+    CHECK(is_water(world, static_cast<int>(ships[1].x), static_cast<int>(ships[1].y)) && (ships[1].x != 17.5f || ships[1].y != 13.5f));
+    CHECK(std::abs(distance_to(world, ships[1], 0, {8, 4, 5, 5}) - kLaunchClearance) < 1);
+    CHECK(ships[1].name == "Bo  ra" && ships[1].holds == 4 && ships[1].speed == 1 && ships[1].figure == 101);
+    CHECK(order_sail(world, 1, 60.5f, 60.5f));
+    ships[1].route.clear();
+
+    // Its upkeep per minute; none before rules 27.
+    CHECK(ship_upkeep(world) == 60);
+    CHECK(step(economy, world, lookup).upkeep_per_minute == 60);
+    economy.economy_rules = EconomyRules::ShipSpeeds;
+    CHECK(step(economy, world, lookup).upkeep_per_minute == 0);
+    economy.economy_rules = EconomyRules::Shipyards;
+
+    // A second ship takes another field. Without water at hand the finished ship waits.
+    CHECK(order_ship(economy, world, lookup, 0, 8, 4, 101));
+    world.width = world.height = 1;  // no water anywhere
+    for (int s = 0; s < seconds + 5; ++s) CHECK(step(economy, world, lookup).launched == 0);
+    CHECK(economy.ship_orders.size() == 1 && economy.ship_orders.begin()->second.seconds_left == 0);
+    world.width = world.height = 64;
+    CHECK(step(economy, world, lookup).launched == 1 && ships[2].name == "Cyma");
+    CHECK(std::pair(ships[2].x, ships[2].y) != std::pair(ships[1].x, ships[1].y));
+
+    // Nor does it lie under the part of the shipyard that stands in the water.
+    std::ranges::find(islands[0].buildings, kLargeShipyard, &IslandObject::id)->x = 12;
+    CHECK(order_ship(economy, world, lookup, 0, 12, 10, 101));
+    for (int s = 0; s < seconds; ++s) step(economy, world, lookup);
+    CHECK(ships.size() == 4 && (ships[3].x > 26 || ships[3].y < 20 || ships[3].y > 24));
+    ships.pop_back();
+    std::ranges::find(islands[0].buildings, kLargeShipyard, &IslandObject::id)->x = 8;
+
+    // A material of no tons needs no ware.
+    players[0].money = 5000; economy.research(ResearchTopic::LargeTrader).complete = true;
+    CHECK(order_ship(economy, world, lookup, 0, 8, 10, 103) && cancel_ship(economy, world, lookup, 0, 8, 10) && players[0].money == 5000);
+
+    // A shipyard that is gone loses its order; the other one works on.
+    players[0].money = 5000;
+    CHECK(order_ship(economy, world, lookup, 0, 8, 4, 101) && order_ship(economy, world, lookup, 0, 8, 10, 101));
+    std::erase_if(islands[0].buildings, [](const IslandObject& b) { return b.id == kSmallShipyard; });
+    step(economy, world, lookup);
+    CHECK(economy.ship_orders.size() == 1 && economy.ship_orders.contains({0, 8, 10}));
+    CHECK(!cancel_ship(economy, world, lookup, 0, 8, 4));
+
+    // Cargo overboard and names, only for the player's own ships.
+    CHECK(jettison(world, 0) == 60 && ships[0].cargo.empty() && jettison(world, 0) == 0 && jettison(world, 99) == 0);
+    ships[0].cargo = {{1, 5}}; ships[0].trade.emplace();
+    CHECK(jettison(world, 0) == 0 && ships[0].cargo.size() == 1);
+    ships[0].trade.reset(); ships[0].player = 1;
+    CHECK(jettison(world, 0) == 0 && !rename_ship(world, 0, "Nie"));
+    ships[0].player = 0;
+    CHECK(clean_ship_name("  a\tb#c\n ") == "abc" && clean_ship_name(" # ").empty());
+    CHECK(clean_ship_name("a" + std::string(46, 'b') + "\xc5\xbb").size() == 47);
+    CHECK(rename_ship(world, 0, " \xc5\xbb\xc3\xb3\xc5\x82w II ") && ships[0].name == "\xc5\xbb\xc3\xb3\xc5\x82w II");
+    CHECK(!rename_ship(world, 0, "  ") && !rename_ship(world, 0, ships[0].name));
+
+    // The journal: a built ship keeps its place, so that later actions find it.
+    const std::vector<Action> history{
+        Action{.kind = Action::Kind::BuildShip, .island = 0, .x = 8, .y = 4, .figure = 101},
+        Action{.kind = Action::Kind::CancelShip, .island = 0, .x = 8, .y = 4},
+        Action{.kind = Action::Kind::BuildShip, .island = 0, .x = 8, .y = 4, .figure = 101},
+        Action{.kind = Action::Kind::Wait, .seconds = 80},
+        Action{.kind = Action::Kind::RenameShip, .unit = 1, .name = "\xc5\xbb\xc3\xb3\xc5\x82w II"},
+        Action{.kind = Action::Kind::Jettison, .unit = 0},
+        Action{.kind = Action::Kind::Sail, .x = 50, .y = 50, .unit = 1},
+        Action{.kind = Action::Kind::Wait, .seconds = 7}};
+    std::string scenario; EconomyRules parsed;
+    const auto text = format_savegame("yard.sze", history, EconomyRules::Shipyards);
+    const auto restored = parse_savegame(text, scenario, &parsed);
+    CHECK(restored == history && parsed == EconomyRules::Shipyards);
+    std::vector<Unit> first;
+    for (int round = 0; round < 2; ++round) {
+        islands = start_islands; cities = start_cities; players = start_players; ships = start_ships;
+        economy = {}; economy.economy_rules = parsed;
+        CHECK(replay(world, lookup, {}, round ? restored : history, &economy) == history.size());
+        CHECK(ships.size() == 2 && ships[1].name == "\xc5\xbb\xc3\xb3\xc5\x82w II" && ships[0].cargo.empty() && !ships[1].route.empty());
+        if (round == 0) first = ships;
+        else CHECK(ships[1].x == first[1].x && ships[1].y == first[1].y && ships[1].route == first[1].route);
+    }
+    auto unknown = history;
+    unknown[2].figure = 77;
+    CHECK(throws<FormatError>([&] { replay(world, lookup, {}, unknown, &economy); }));
+    world.ship_types = nullptr;
+    CHECK(throws<FormatError>([&] { replay(world, lookup, {}, history, &economy); }));
+    const auto rejects = [&](const std::string& body) {
+        return throws<FormatError>([&] { parse_savegame("a1503-save " + body + "\n", scenario); });
+    };
+    for (const std::string line : {"build_ship 0 8 4 101", "cancel_ship 0 8 4", "jettison 0", "rename_ship 0 Alma",
+                                   "research_medium_trader 0", "research_large_trader 0"}) {
+        CHECK(rejects("26\nscenario a\n" + line));
+        CHECK(!rejects("27\nscenario a\n" + line));
+    }
+    CHECK(!rejects("27\nscenario a\nrename_ship 0 Alma # note"));
+    CHECK(rejects("27\nscenario a\nrename_ship 0 # note") && rejects("27\nscenario a\nrename_ship 0"));
+    CHECK(rejects("27\nscenario a\nbuild_ship 0 8 4 0") && rejects("27\nscenario a\nbuild_ship 0 8 4 101 5") && rejects("27\nscenario a\njettison -1"));
 }
 
 void test_ship_route_continuity() {
@@ -6021,6 +6178,14 @@ void test_original_data() {
     }
     CHECK(odd_ships == 0);
     CHECK(figuren.relative_speed(kSmallTrader, kSmallTrader) == 1 && figuren.relative_speed(0xffffffff, kSmallTrader) == 0);
+    const auto types = load_ship_types(figuren);
+    CHECK(types.size() == 6 && types[0].figure == kSmallTrader && std::ranges::count(types, true, &ShipType::trader) == 3);
+    for (const auto& type : types) {
+        CHECK(type.gold > 0 && type.upkeep > 0 && type.speed > 0 && type.materials.size() == 3);
+        CHECK(type.research.empty() == (type.size == 1));
+        for (const auto& [ware, tons] : type.materials) CHECK(!ware.empty() && tons > 0);
+    }
+    CHECK(types[1].research == "MITTLERES_HANDEL" && types[2].research == "GROSSES_HANDEL" && types[1].gold < types[2].gold);
     CHECK(figuren.find(1503)->speed > figuren.find(1505)->speed && figuren.find(1505)->speed > figuren.find(1502)->speed);
     for (const auto id : unit_figures) {
         const auto* figure = figuren.find(id);
@@ -6634,6 +6799,7 @@ int main() {
         {"ship route continuity", test_ship_route_continuity},
         {"ship trade plans", test_ship_trade_plans},
         {"ship speeds", test_ship_speeds},
+        {"shipyards", test_shipyards},
         {"island survey", test_island_survey},
         {"sprite overlap", test_sprite_overlap},
         {"text", test_text},     {"island", test_island}, {"camera", test_camera}, {"anlagen", test_anlagen}, {"scenario", test_scenario}, {"units", test_units}, {"construction", test_construction}, {"roads_and_costs", test_roads_and_costs}, {"savegame_text", test_savegame_text}, {"founding", test_founding}, {"market territory", test_market_territory}, {"economy", test_economy}, {"cities", test_cities}, {"fonts", test_fonts}, {"bgruppen", test_bgruppen}, {"inhabitants", test_inhabitants}, {"rising", test_rising}, {"service area", test_service_area}, {"ships", test_ships}, {"island_objects", test_island_objects}, {"relief", test_relief}, {"game_folder", test_game_folder}, {"original_data", test_original_data},

@@ -5,7 +5,7 @@
 // A savegame does not copy the world: it names the scenario and lists the player's actions in order.
 // Loading opens the scenario afresh and does them again with the same rules, so gold, stock and road
 // pieces come out as they were. Text, one action per line:
-//   a1503-save 26         (older versions retain their previous economy)
+//   a1503-save 27         (older versions retain their previous economy)
 //   scenario Languages/Eng/Scenes/0201SingleAddOn/single39.sze
 //   build <island> <object id> <x> <y> <rotation>
 //   found <island> <warehouse id> <x> <y> <rotation>
@@ -20,6 +20,11 @@
 //   upgrade_warehouse <island> <new warehouse id> <x> <y>
 //   demolish <island> <x> <y>
 //   ship_plan <ship> <stops> then per stop: <city> <goods> and per good: <action 0..3> <ware> <tons>
+//   build_ship <island> <shipyard x> <shipyard y> <figure id>   (from version 27, like the next three)
+//   cancel_ship <island> <shipyard x> <shipyard y>
+//   jettison <ship>
+//   rename_ship <ship> <name>   (the rest of the line, or up to '#')
+//   research_medium_trader <city>, research_large_trader <city>   (from version 27)
 //   wait <seconds>          (game time passing before the next action; see economy.hpp)
 //   sell <city> <ware> <keep>  (sell what the city holds above <keep> tons of ware <ware> to the
 //                           trader; -1: stop selling it. City: index in the scenario's cities)
@@ -56,6 +61,7 @@ namespace a1503::assets {
 struct BGruppen;
 struct Economy;
 struct StepReport;
+struct ShipType;
 
 // References to the parts of a scenario the player changes (also through a const World).
 struct World {
@@ -70,6 +76,8 @@ struct World {
     const Economy* economy = nullptr;                       // the inhabitants, for the levels buildings need
     int width = 0;                                          // the world in fields (0: not known)
     int height = 0;
+    const std::vector<ShipType>* ship_types = nullptr;      // Figuren.dat (shipyards.hpp)
+    const std::vector<std::string>* ship_names = nullptr;   // Texte.dat [SHIPS], for new ships
 };
 
 constexpr int kWarehouseRadius = 25;
@@ -167,7 +175,8 @@ struct Economy;
 struct Action {
     enum class Kind { Build, Demolish, Wait, Sell, Buy, Sail, Load, Unload, Found, Market, ResearchStoneBridge, UpgradeWarehouse,
                       ClearArea, SetProduction, StartTradeRoute, StopTradeRoute, ResearchWeavingMill, ResearchLargeOreMine,
-                      ResearchWell, ResearchDeepWell, ResearchFireBrigade, ResearchLibrary, ResearchDoctor, ResearchFasterHealing, PauseTradeRoute, ResumeTradeRoute, StartTradePlan };
+                      ResearchWell, ResearchDeepWell, ResearchFireBrigade, ResearchLibrary, ResearchDoctor, ResearchFasterHealing, PauseTradeRoute, ResumeTradeRoute, StartTradePlan,
+                      ResearchMediumTrader, ResearchLargeTrader, BuildShip, CancelShip, Jettison, RenameShip };
     Kind kind = Kind::Build;
     std::uint16_t id = 0;  // Build, Found, Market, UpgradeWarehouse
     int island = 0;
@@ -184,6 +193,8 @@ struct Action {
     ProductionPolicy production{};  // SetProduction
     ShipTradeOrder trade{};         // StartTradeRoute
     TradePlan plan{};               // StartTradePlan
+    std::uint32_t figure = 0;       // BuildShip, at the shipyard (island, x, y)
+    std::string name{};             // RenameShip, as clean_ship_name leaves it
     friend bool operator==(const Action&, const Action&) = default;
 };
 
@@ -230,7 +241,7 @@ RoadLine build_road_line(const World& world, const ObjectLookup& lookup, const s
 enum class EconomyRules {
     SharedStock = 1, MarketRange = 2, ResidentSales = 3, NaturalResources = 4, RoadCollection = 5, TimedCollection = 6,
     CropGrowthAndTaverns = 7, TavernDeliveries = 8, HarvestCycles = 9, Pastures = 10, ProductionControls = 11, ResearchUnlocks = 12,
-    MiningResearch = 13, MountainMines = 14, CivicResearch = 15, CityFires = 16, BuildingEntrances = 17, ResidentServices = 18, CityHealth = 19, OreReserves = 20, MountainResources = 21, ShipCapacity = 22, CropSuitability = 23, TradeContinuity = 24, TradePlans = 25, ShipSpeeds = 26
+    MiningResearch = 13, MountainMines = 14, CivicResearch = 15, CityFires = 16, BuildingEntrances = 17, ResidentServices = 18, CityHealth = 19, OreReserves = 20, MountainResources = 21, ShipCapacity = 22, CropSuitability = 23, TradeContinuity = 24, TradePlans = 25, ShipSpeeds = 26, Shipyards = 27
 };
 
 std::string format_savegame(const std::string& scenario, const std::vector<Action>& actions,
@@ -244,7 +255,8 @@ std::int64_t savegame_seconds(const std::vector<Action>& actions);
 std::vector<Action> compact_savegame(const std::vector<Action>& actions);
 
 // Does the actions again; returns how many could be done (the others are skipped). Waits run
-// `economy` (without one they are skipped).
+// `economy` (without one they are skipped). Throws FormatError, before doing anything, if the actions
+// build a ship type the world does not know: later actions name ships by their place in World::units.
 std::size_t replay(const World& world, const ObjectLookup& lookup, const std::vector<std::uint16_t>& all_ids,
                    const std::vector<Action>& actions, Economy* economy = nullptr, StepReport* last_step = nullptr);
 

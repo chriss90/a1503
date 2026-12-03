@@ -12,6 +12,7 @@
 #include "a1503/assets/figuren_file.hpp"
 #include "a1503/assets/island_file.hpp"
 #include "a1503/assets/scenario_file.hpp"
+#include "a1503/assets/shipyards.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -37,6 +38,7 @@ public:
     bool load_figures(const std::filesystem::path& figuren);
     // FigurenFile::relative_speed, 0 without figures.
     float relative_speed(std::uint32_t figure, std::uint32_t of) const;
+    std::vector<assets::ShipType> ship_types() const;
     // The islands of the map, each at its position (island.x, island.y) in the world, and the units
     // standing on it (soldiers take the height of their island's field). Flags take the colour of the
     // player whose city territory they stand in (`cities` refer to `islands` by index), units the

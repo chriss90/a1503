@@ -11,6 +11,7 @@ add_executable(a1503 WIN32 MACOSX_BUNDLE
     src/ship_plan.cpp
     src/ship_route.cpp
     src/ship_cargo.cpp
+    src/shipyard_panel.cpp
     src/settlement_panels.cpp
     src/research_panel.cpp
     src/ware_navigation.cpp

@@ -45,6 +45,7 @@ void parse_figures(Bytes data, std::map<std::uint32_t, FigureInfo>& figures) {
         if (entry.name != "ENTRY" || entry.data.size() < 8) continue;
         FigureInfo figure;
         figure.id = read_u32(entry.data, 4);
+        Bytes amounts;  // of the materials, whichever chunk comes first
         for (const auto& chunk : parse_chunks_lenient(entry.data.subspan(8))) {
             if (chunk.name == "PATH") {
                 figure.path = cp1252_to_utf8(zero_terminated(chunk.data));
@@ -54,6 +55,21 @@ void parse_figures(Bytes data, std::map<std::uint32_t, FigureInfo>& figures) {
             } else if (chunk.name == "LOGIC" && chunk.data.size() >= 20) {
                 figure.hold_tons = chunk.data[17];
                 figure.holds = chunk.data[19];
+                if (chunk.data.size() >= 24) {
+                    figure.upkeep = chunk.data[21];
+                    figure.gold = read_u16(chunk.data, 22);
+                }
+                if (chunk.data.size() > 32) amounts = chunk.data.subspan(32);
+            } else if (chunk.name == "WARE") {
+                figure.ware = cp1252_to_utf8(zero_terminated(chunk.data));
+            } else if (chunk.name == "FORSCHTYPE") {
+                figure.research = cp1252_to_utf8(zero_terminated(chunk.data));
+            } else if (chunk.name == "BAUWARE") {
+                for (auto rest = chunk.data; !rest.empty();) {
+                    const auto name = zero_terminated(rest);
+                    if (!name.empty()) figure.materials.emplace_back(cp1252_to_utf8(name), 0);
+                    rest = rest.subspan(std::min(rest.size(), name.size() + 1));
+                }
             } else if (chunk.name == "COLORS") {
                 std::map<std::uint32_t, Palette> palettes;
                 detail::parse_palettes(chunk.data, palettes);
@@ -62,6 +78,7 @@ void parse_figures(Bytes data, std::map<std::uint32_t, FigureInfo>& figures) {
                 for (const auto& set : parse_chunks_lenient(chunk.data)) figure.animations.push_back(parse_animation(set));
             }
         }
+        for (std::size_t i = 0; i < figure.materials.size() && i < amounts.size(); ++i) figure.materials[i].second = amounts[i];
         figures[figure.id] = std::move(figure);
     }
 }

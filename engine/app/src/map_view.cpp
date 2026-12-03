@@ -365,7 +365,10 @@ void MapView::open_current() {
     actions_.clear();
     unlocked_.clear();
     economy_ = {};
-    economy_.economy_rules = assets::EconomyRules::ShipSpeeds;
+    economy_.economy_rules = assets::EconomyRules::Shipyards;
+    finish_ship_name(false);
+    overboard_confirm_ = -1;
+    ship_types_ = objects_.ship_types();
     research_page_ = 0;
     ship_route_escape_held_ = false;
     player_drawn_stamp_.reset();
@@ -1149,6 +1152,7 @@ void MapView::build_impostor(Mesh& mesh, const std::string& key) {
 Screen MapView::handle(const SDL_Event& event) {
     const Screen self = source_ == MapSource::Islands ? Screen::Island : Screen::Scenario;
     if (handle_city_ware_search(event)) return self;
+    if (handle_ship_orders(event)) return self;
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
         click_status_bar(event.button.x, event.button.y)) return self;
     if (!dragging_ && !road_drag_ && !area_drag_ && !minimap_drag_window_) {
@@ -1247,6 +1251,7 @@ Screen MapView::handle(const SDL_Event& event) {
                 if (used) break;
             }
             if (hud_active() && event.button.button == SDL_BUTTON_LEFT && click_research(event.button.x, event.button.y)) break;
+            if (hud_active() && event.button.button == SDL_BUTTON_LEFT && click_shipyard(event.button.x, event.button.y)) break;
             if (hud_active() && event.button.button == SDL_BUTTON_LEFT && click_warehouse_upgrade(event.button.x, event.button.y)) break;
             if (hud_active() && event.button.button == SDL_BUTTON_LEFT && click_production_controls(event.button.x, event.button.y)) break;
             if (hud_active() && event.button.button == SDL_BUTTON_LEFT && click_house_details(event.button.x, event.button.y)) break;
@@ -1319,6 +1324,10 @@ Screen MapView::handle(const SDL_Event& event) {
             std::abs(event.button.y - press_y_) < 4) {
             const float mx = event.button.x - map_rect_.x;
             const float my = event.button.y - map_rect_.y;
+            if (hud_active() && !build_ && side_tab_ == SideTab::Info && pick_plan_port(mx, my)) {
+                dragging_ = false;
+                break;
+            }
             // A ship first, then a building (their panels need the frame), else a city's territory.
             const int previous_unit = selected_unit_;
             selected_unit_ = hud_active() ? unit_at(mx, my) : -1;
@@ -2502,6 +2511,10 @@ void MapView::draw_building_side_panel() {
     }
     if (const int city = selected_research_city(); city >= 0) {
         draw_research(city);
+        return;
+    }
+    if (const auto yard = selected_shipyard()) {
+        draw_shipyard(*yard);
         return;
     }
     // Costs: tools, wood, bricks, marble beside their icons, gold in the long box.
@@ -4625,7 +4638,12 @@ void MapView::advance_one_second() {
     }
     plant_islands_changed_.insert(last_step_.plant_islands_changed.begin(), last_step_.plant_islands_changed.end());
     ++unlogged_seconds_;
-    if (last_step_.arrived > 0 || last_step_.trade_departed) {
+    if (last_step_.launched > 0) {
+        build_message_ = units_.back().name + " is ready";
+        SDL_Log("Game time %lld s: %d ship(s) launched, the last one \"%s\"", static_cast<long long>(economy_.seconds),
+                last_step_.launched, units_.back().name.c_str());
+    }
+    if (last_step_.arrived > 0 || last_step_.trade_departed || last_step_.launched > 0) {
         objects_.set_islands(islands_, units_, cities_, players_, camera_.rotation);
     }
     if (last_step_.risen > 0) {
